@@ -87,3 +87,9 @@ prism.io.write("marble.png", result)
 ## Licences
 
 PrismRT is released under the [Apache License 2.0](https://github.com/joaovbs96/prism-rt/blob/main/LICENSE). The wheels bundle third-party libraries that keep their own licences. Their licence texts are installed with the packages, in the `licenses` folder of each package (for example `prismrt/licenses/` in `site-packages`).
+
+## AI usage
+
+PrismRT's code and documentation are written with the help of AI coding assistants; the author reviews, edits and tests every change.
+
+Two of the scenes and materials shown on this page, in the repository and on the website are the project's own and were made the same way: the car paint material and the glass mug of beads scene. Every other scene, model, material and texture is the work of its credited authors (see [assets/ATTRIBUTION.md](https://github.com/joaovbs96/prism-rt/blob/main/assets/ATTRIBUTION.md)); the project's changes to them, such as format conversions, are listed there.

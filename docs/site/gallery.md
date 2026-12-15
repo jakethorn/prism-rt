@@ -111,7 +111,7 @@ hide:
   ![A clear glass mug full of red, orange, amber and smoky glass beads on a dark wooden table](../images/gallery/glass_mug_beads.jpg){ loading=lazy }
   <figcaption markdown="span">**Glass mug of beads**
     <span data-k="Device">CPU, 1024 samples per pixel, denoised</span>
-    <span data-k="Author">PrismRT</span>
+    <span data-k="Author">PrismRT; created with AI assistance and reviewed and edited by the author</span>
     <span data-k="Licence">[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
     <span data-k="About">A glass mug of coloured absorbing beads in a dark room, with OpenPBR glass, a warm key light, a warm fill and a rim light linked to the mug and the beads only, seen through an 85 mm lens at f/16</span>
   </figcaption>
@@ -245,7 +245,7 @@ hide:
   ![The shaderball with a red car paint, on Metal](../images/gallery/device_shaderball_metal.jpg){ loading=lazy data-label="Metal" }
   <figcaption markdown="span">**Shaderball, car paint**
     <span data-k="Geometry">[Standard Shader Ball](https://github.com/usd-wg/assets/tree/main/full_assets/StandardShaderBall), Chris Rydalch, USD Working Group assets, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
-    <span data-k="Material">`assets/materials/open_pbr_car_paint.mtlx`, PrismRT, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
+    <span data-k="Material">`assets/materials/open_pbr_car_paint.mtlx`, PrismRT; created with AI assistance and reviewed and edited by the author; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
   </figcaption>
 </figure>
 

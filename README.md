@@ -91,3 +91,9 @@ The `cpu` device runs on all three. PrismRT uses the GPU if it can, else the CPU
 - The project's own renders, images and materials are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Third-party assets keep their own licences. [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md) lists the bundled assets and the scenes of the header image, which are not included; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the third-party libraries.
 - The material preview uses the USD Working Group's [Standard Shader Ball](https://github.com/usd-wg/assets/tree/main/full_assets/StandardShaderBall), unchanged, under CC BY 4.0 ([attribution](resources/shaderball/ATTRIBUTION.md)).
+
+## AI usage
+
+PrismRT's code and documentation are written with the help of AI coding assistants; the author reviews, edits and tests every change.
+
+Two of the scenes and materials shown in this repository and on the website are the project's own and were made the same way: the car paint material and the glass mug of beads scene. Every other scene, model, material and texture is the work of its credited authors (see [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md)); the project's changes to them, such as format conversions, are listed there.

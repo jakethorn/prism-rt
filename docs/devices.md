@@ -51,7 +51,7 @@ In C++ and Python, `allowFallback` (`allow_fallback=True`) selects the CPU inste
   ![The shaderball with a red car paint, on Metal](images/gallery/device_shaderball_metal.jpg){ loading=lazy data-label="Metal" }
   <figcaption markdown="span">The same render on the three devices, with equal sample counts (1024 per pixel on every device), no denoiser and adaptive sampling off: they agree within sampling noise. More in the [gallery](site/gallery.md#devices).
     <span data-k="Geometry">[Standard Shader Ball](https://github.com/usd-wg/assets/tree/main/full_assets/StandardShaderBall), Chris Rydalch, USD Working Group assets, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
-    <span data-k="Material">`assets/materials/open_pbr_car_paint.mtlx`, PrismRT, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
+    <span data-k="Material">`assets/materials/open_pbr_car_paint.mtlx`, PrismRT; created with AI assistance and reviewed and edited by the author; [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
   </figcaption>
 </figure>
 

@@ -12,7 +12,7 @@
 | - Sportscar | Author Yasutoshi Mori, from [pbrt-v4-scenes](https://github.com/mmp/pbrt-v4-scenes), as a pbrt scene. Changes: the body paint replaced by `assets/materials/open_pbr_car_paint.mtlx`; converted to USD by the pbrt plugin at load time. | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | - OpenPBR Shader Playground | Author Adobe, from the [OpenPBR Shader Playground](https://github.com/DigitalProductionExampleLibrary/OpenPBRShaderPlayground) of the Digital Production Example Library. Copyright 2024 Adobe. All rights reserved. | [ASWF Digital Assets License v1.1](https://github.com/DigitalProductionExampleLibrary/OpenPBRShaderPlayground/blob/main/LICENSE.md) |
 | - The Open Chess Set | Author: [USD Working Group](https://github.com/usd-wg/assets), Academy Software Foundation. Environment "Studio Small 08" from [Poly Haven](https://polyhaven.com/a/studio_small_08). | CC BY 4.0 (scene), CC0 (environment) |
-| - Glass mug of beads | The project's own scene. | CC BY 4.0 |
+| - Glass mug of beads | The project's own scene, created with AI assistance and reviewed and edited by the author. | CC BY 4.0 |
 | - Iridescent Dish with Olives | Author Wayfair, LLC, artist Eric Chadwick, from the [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets). Changes: converted to USD; the olives subdivided (Loop, two levels) after welding their seams. | CC BY 4.0 |
 | `examples/python/12_material_preview/preview.png`, `previews.png`; `tests/hydra/fixtures/material_preview/reference_marble.exr` | PrismRT renders of the shaderball above with the example's materials, and with the marble document as a test reference. | CC BY 4.0 (the shaderball) |
 
@@ -25,7 +25,7 @@ The marble document is included unmodified.
 | Item | Licence |
 |---|---|
 | `scenes/*_sky.exr` | Unchanged: not covered by the CC BY 4.0 grant below. |
-| `materials/open_pbr_car_paint.mtlx` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (SPDX `CC-BY-4.0`), copyright 2025-2026 João Vítor Silva. The legal code is at <https://creativecommons.org/licenses/by/4.0/legalcode>. |
+| `materials/open_pbr_car_paint.mtlx` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (SPDX `CC-BY-4.0`), copyright 2025-2026 João Vítor Silva. Created with AI assistance and reviewed and edited by the author. The legal code is at <https://creativecommons.org/licenses/by/4.0/legalcode>. |
 | `examples/python/03_turntable/turntable.webp`, `examples/python/05_progressive_preview/progressive.webp`, `examples/python/20_simulation_motion_blur/simulation_motion_blur.webp` | PrismRT renders of the InOneWeekend scene and of the example's simulation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (SPDX `CC-BY-4.0`), copyright 2025-2026 João Vítor Silva. |
 
 The source code is licensed under the Apache License 2.0 (see [LICENSE](../LICENSE)).
