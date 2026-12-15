@@ -18,12 +18,20 @@ on:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       test-jobs:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -363,6 +371,7 @@ jobs:
           if ($LASTEXITCODE) { throw "build failed" }
 
       - name: Test (CPU only)
+        if: inputs.full-tests
         run: |
           . ./prism_env.ps1
           $env:PRISM_DISABLE_VULKAN = "1"
@@ -419,6 +428,7 @@ jobs:
           if (-not (Test-Path "$dir\smoke.png")) { throw "no image rendered" }
 
       - name: Smoke-test usdview startup
+        if: inputs.full-tests
         # Qt needs an OpenGL implementation; hosted runners may not have one.
         continue-on-error: true
         run: |

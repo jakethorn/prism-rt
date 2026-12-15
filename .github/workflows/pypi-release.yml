@@ -84,6 +84,8 @@ jobs:
     needs: [version]
     if: inputs.from-run == ''
     uses: ./.github/workflows/windows.yml
+    with:
+      full-tests: false # the release checks the wheels and packages it ships
 
   linux:
     needs: [version]
@@ -92,11 +94,15 @@ jobs:
     permissions:
       contents: read
       packages: write # the layer cache in the registry
+    with:
+      full-tests: false # the release checks the wheels and packages it ships
 
   macos:
     needs: [version]
     if: inputs.from-run == ''
     uses: ./.github/workflows/macos.yml
+    with:
+      full-tests: false # the release checks the wheels and packages it ships
 
   dists:
     name: Check the wheels

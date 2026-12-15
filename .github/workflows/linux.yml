@@ -22,12 +22,20 @@ on:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       test-jobs:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -261,6 +269,7 @@ jobs:
       # no Vulkan driver reachable, so the CPU tests run as on a user's machine
       # without a GPU.
       - name: Test (CPU only)
+        if: inputs.full-tests
         env:
           TEST_JOBS: ${{ inputs.test-jobs }}
         run: |

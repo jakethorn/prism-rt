@@ -28,12 +28,20 @@ on:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       test-jobs:
         description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
         type: number
         default: 1
+      full-tests:
+        description: Run the full test suite (the release checks only the wheels and packages it ships)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -398,6 +406,7 @@ jobs:
         run: cmake --build build-mac --parallel "$JOBS"
 
       - name: Test (CPU only)
+        if: inputs.full-tests
         run: |
           ctest --test-dir build-mac --output-on-failure --timeout 1800 \
             -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
