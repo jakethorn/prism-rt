@@ -15,7 +15,11 @@ roots="$work/roots.txt"; files="$work/files.txt"; hits="$work/hits.txt"
 : > "$roots"; : > "$hits"
 api='IRCompiler[A-Z][A-Za-z]*|IRObject(CreateFrom[A-Za-z]*|Destroy|Get[A-Za-z]*)|IRRootSignature[A-Za-z]*|IRVersionedRootSignature[A-Za-z]*|IRShaderIdentifier[A-Za-z]*|IRMetalLib[A-Za-z]*|IRDescriptorTable[A-Za-z]*|IRRaytracing[A-Za-z]*|IRRayTracingPipelineConfiguration[A-Za-z]*|IRRuntime[A-Za-z]*|IRShaderReflection[A-Za-z]*|IRError(GetCode|GetPayload|Destroy|Create)|IRDispatchRaysArgument|IRBytecodeOwnership[A-Za-z]*'
 sympat="(^|[^A-Za-z0-9_])_?($api)([^A-Za-z0-9_]|\$)"
-strpat="metalirconverter|metal_irconverter|metal-shaderconverter|IR_PRIVATE_IMPLEMENTATION|PRISM_METAL_IR_CONVERTER|$sympat"
+# The variable name PRISM_METAL_IR_CONVERTER is not a pattern: every build
+# carries it in the environment-variable table (core/environment_variables.h)
+# that warns about unsupported overrides. The converter's own library names
+# and API are what a build with the converter would contain.
+strpat="metalirconverter|metal_irconverter|metal-shaderconverter|IR_PRIVATE_IMPLEMENTATION|$sympat"
 hit() { printf '%s\n' "$1" >> "$hits"; printf 'HIT: %s\n' "$1"; }
 n=0
 for p in "$@"; do
