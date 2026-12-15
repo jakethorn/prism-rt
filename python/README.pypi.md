@@ -2,7 +2,7 @@
 
 # PrismRT
 
-**A physically based path tracer for OpenUSD, glTF and OBJ scenes with MaterialX materials, on the CPU and the GPU.**
+**A physically based path tracer for OpenUSD, glTF and OBJ scenes with MaterialX materials, on CPU and GPU.**
 
 `prismrt` is the Python package of PrismRT. Build a scene from NumPy arrays or load a USD, glTF or OBJ file, render it on the CPU, Vulkan or Metal, and get the images back as NumPy arrays. Materials are MaterialX OpenPBR, Standard Surface, glTF PBR and UsdPreviewSurface, plus custom networks of MaterialX BSDF nodes, all compiled through NVIDIA MDL. pbrt-v4 and Mitsuba 3 scenes open through two optional OpenUSD file-format plugins that ship in the wheel.
 
