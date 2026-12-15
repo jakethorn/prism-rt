@@ -392,6 +392,9 @@ jobs:
       # sanitized environment, against the build tree's images.
       - name: Test the wheels
         run: |
+          # The build tree's reference render and prism_compare_images need the
+          # dependency DLLs on PATH; the wheel itself runs in a sanitized environment.
+          . ./prism_env.ps1
           python tests/python/wheel_install_test.py --wheel-dir "$env:OUT\wheels" --build-dir build `
             --compare build\hydra\plugin\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
           if ($LASTEXITCODE) { throw "wheel install test failed" }
