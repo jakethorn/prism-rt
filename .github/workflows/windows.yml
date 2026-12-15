@@ -384,7 +384,7 @@ jobs:
       - name: Test the wheels
         run: |
           python tests/python/wheel_install_test.py --wheel-dir "$env:OUT\wheels" --build-dir build `
-            --compare build\RelWithDebInfo\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
+            --compare build\hydra\plugin\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
           if ($LASTEXITCODE) { throw "wheel install test failed" }
 
       - name: Package
