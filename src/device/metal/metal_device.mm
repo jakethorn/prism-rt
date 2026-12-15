@@ -1,0 +1,2800 @@
+// Metal render device. The kernel is shaders/gpu/kernel.hlsl with the
+// scene's MDL code, compiled DXC (HLSL -> DXIL) -> Metal shader converter
+// (DXIL -> metallib) and cached by source hash. Resources are bound through
+// Metal shader converter's descriptor heaps; the host mirrors the scene with
+// one primitive acceleration structure per prototype and one instance
+// acceleration structure. Motion blur places the scene at one instant per
+// pass and refits the structures (setInstant).
+//
+// Material sets of several programs, and scenes whose program set changed
+// after their first preparation, take the callable layout instead
+// (PRISM_METAL_CALLABLES, layout_rules.h CallablesByPrograms): the
+// integrator compiles alone as the shader converter's raygen kernel, each
+// program as a callable of its ray tracing pipeline (a visible function,
+// compiled to a binary function), linked into the raygen kernel's pipeline
+// and called through its visible function table. Each callable's library is
+// cached by its own source, which holds the program's code and not its index
+// in the set, so an edit compiles only the programs it adds.
+//
+// With SPIRV-Cross (PRISM_HAS_METAL_SPIRV_CROSS builds),
+// PRISM_METAL_SHADER_PATH=spirv-cross selects a second path for the compute
+// kernel: DXC (HLSL -> SPIR-V, shaders/gpu/metal_spirv) -> SPIRV-Cross
+// (SPIR-V -> MSL) -> Metal's source compiler, with one argument buffer in place
+// of the descriptor heaps (metal_spirv_cross.h). Its callable layout keeps the
+// compute kernel, which calls each program as a visible function through a
+// table in the argument buffer (compileSpirvCrossCallables).
+//
+// A build without the shader converter (PRISM_HAS_METAL_IRCONVERTER 0, the
+// default) has the SPIRV-Cross path only: none of the converter's code, no
+// descriptor heaps, no raygen pipeline.
+
+#ifndef PRISM_HAS_METAL_SPIRV_CROSS
+#define PRISM_HAS_METAL_SPIRV_CROSS 0
+#endif
+#ifndef PRISM_HAS_METAL_IRCONVERTER
+#define PRISM_HAS_METAL_IRCONVERTER 0
+#endif
+#if !PRISM_HAS_METAL_IRCONVERTER && !PRISM_HAS_METAL_SPIRV_CROSS
+#error "the Metal device needs the shader converter's headers or SPIRV-Cross"
+#endif
+#import <Metal/Metal.h>
+#if PRISM_HAS_METAL_IRCONVERTER
+#define IR_PRIVATE_IMPLEMENTATION
+#include <metal_irconverter/metal_irconverter.h>
+#include <metal_irconverter_runtime/metal_irconverter_runtime.h>
+#endif
+
+#include "metal_device.h"
+#if PRISM_HAS_METAL_SPIRV_CROSS
+#include "metal_spirv_cross.h"
+#else
+namespace prism::device::metal {
+inline uint32_t SpirvImageBase() { return 0; }
+inline std::string SpirvToMslSignature() { return {}; }
+inline uint32_t MaterialFunctionTableSlot() { return 0; }
+inline bool SpirvToMsl(std::vector<uint32_t> const&, std::string*, std::string* error)
+{
+    if (error) *error = "built without SPIRV-Cross";
+    return false;
+}
+} // namespace prism::device::metal
+#endif
+#include "renderer/logger.h"
+#if PRISM_HAS_METAL_OIDN
+#include "metal_denoiser.h"
+#endif
+
+#include "device/gpu/gpu_device.h"
+#include "device/gpu/gpu_motion.h"
+#include "device/gpu/program_set_cache.h"
+#include "device/gpu/program_set_code.h"
+#include "device/gpu/gpu_scene.h"
+#include "device/gpu/texture_budget.h"
+#include "device/gpu/hlsl_compiler.h"
+#include "device/gpu/hlsl_fp32_rewrite.h"
+#include "device/gpu/kernel_features.h"
+#include "device/gpu/metal_material_callable.h"
+#include "device/gpu/shader_sources.h"
+#include "core/load_profile.h"
+#include "material/program/layout_rules.h"
+#include "material/program/texcoord_sets.h"
+#include "scene/scene_manager.h"
+#include "core/progress.h"
+#include "core/system_utils.h"
+#include "texture/gpu_file.h"
+#include "texture/texture_service.h"
+
+#include <tbb/parallel_for.h>
+#include <tbb/task_group.h>
+#include <OpenImageIO/imageio.h>
+
+#if PRISM_HAS_METAL_IRCONVERTER
+#include <dlfcn.h>
+#endif
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <thread>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace prism::device {
+
+using prism::device::gpu::GpuSceneData;
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double SecondsSince(Clock::time_point start)
+{
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+// The MDL code of the compute kernel: from the programs translated alone (on
+// the worker pool, each kept on disk) instead of translating the set as one
+// link unit, as on Vulkan; the link unit when a program's code is not
+// recognised. PRISM_METAL_KERNEL_FROM_PROGRAMS=0 (diagnostics): the link unit.
+std::shared_ptr<const gpu::MdlShaderCode> KernelShaderCode(std::vector<Material const*> const& materials)
+{
+    static const bool fromPrograms = [] {
+        const char* value = std::getenv("PRISM_METAL_KERNEL_FROM_PROGRAMS");
+        return !(value && std::string_view(value) == "0");
+    }();
+    if (fromPrograms) {
+        std::string why;
+        if (auto code = gpu::CachedProgramKernelCode(materials, &why)) return code;
+        if (gpu::GpuVerbose()) std::cerr << "PrismRT Metal: the kernel's MDL code as one link unit (" << why << ")\n";
+    }
+    return gpu::CachedMdlShaderCode(materials);
+}
+
+// Whether two MDL codes compile to the same pipelines: the compute kernel's
+// code text, or the per-program layout's programs (each callable's code) and
+// the set's flags its raygen kernel compiles in. Edits of material arguments
+// make new code with the same text.
+bool SameShaderText(gpu::MdlShaderCode const& a, gpu::MdlShaderCode const& b)
+{
+    if (&a == &b) return true;
+    if (a.perProgram != b.perProgram) return false;
+    if (!a.perProgram) return a.code == b.code;
+    if (a.varyingEmitters != b.varyingEmitters || a.nestedDielectrics != b.nestedDielectrics ||
+        a.programs.size() != b.programs.size())
+        return false;
+    for (size_t p = 0; p < a.programs.size(); ++p)
+        if (a.programs[p] != b.programs[p] && a.programs[p]->code != b.programs[p]->code) return false;
+    return true;
+}
+
+// PRISM_METAL_CALLABLES (layout_rules.h, CallablesByPrograms): unset or
+// `auto`, the program-count and edit rule; `0` the compute kernel; `1` (any
+// other value) callables.
+prism::material::CallableMode MetalCallableMode()
+{
+    static const auto mode = prism::material::ParseCallableMode(std::getenv("PRISM_METAL_CALLABLES"));
+    return mode;
+}
+
+// PRISM_METAL_SHADER_SALT=<n> changes the code of every kernel and callable,
+// so DXC, the shader converter and Metal's own shader cache compile anew:
+// cold measurements. Unset: nothing.
+std::string ShaderSaltDefine()
+{
+    static const std::string define = [] {
+        const char* value = std::getenv("PRISM_METAL_SHADER_SALT");
+        return value && *value
+            ? std::format("#define PRISM_SHADER_SALT {}u\n", std::strtoul(value, nullptr, 10) | 0x80000000u)
+            : std::string();
+    }();
+    return define;
+}
+
+bool Verbose()
+{
+    // The calling thread's logger shows "gpu" debug output (PRISM_GPU_VERBOSE).
+    return prism::logging::Debug("gpu");
+}
+
+#if PRISM_HAS_METAL_IRCONVERTER
+struct IrConverter;
+IrConverter const* LoadIrConverter(std::string* error);
+#endif
+
+// PRISM_METAL_SHADER_PATH: "converter" (Metal shader converter) or
+// "spirv-cross" (the SPIRV-Cross path, if built). Unset, the converter when its
+// library loads, else the SPIRV-Cross path: PrismRT does not ship the
+// converter, and a machine without it still gets a Metal device. A build
+// without the converter's headers always takes the SPIRV-Cross path.
+bool SpirvCrossPath()
+{
+    static const bool spirvCross = [] {
+        const char* value = std::getenv("PRISM_METAL_SHADER_PATH");
+        const std::string_view path = value ? value : "";
+#if !PRISM_HAS_METAL_IRCONVERTER
+        if (path == "converter")
+            std::cerr << "PrismRT Metal: this build has no Metal shader converter support; using the SPIRV-Cross "
+                         "path\n";
+        else if (!path.empty() && path != "spirv-cross")
+            std::cerr << std::format("PrismRT Metal: unknown PRISM_METAL_SHADER_PATH \"{}\" (converter or "
+                                     "spirv-cross); using the SPIRV-Cross path\n", path);
+        return true;
+#else
+        if (path == "converter") return false;
+        if (path == "spirv-cross") {
+            if (PRISM_HAS_METAL_SPIRV_CROSS) return true;
+            std::cerr << "PrismRT Metal: PRISM_METAL_SHADER_PATH=spirv-cross, but this build has no SPIRV-Cross; "
+                         "using the Metal shader converter\n";
+            return false;
+        }
+        if (!path.empty())
+            std::cerr << std::format("PrismRT Metal: unknown PRISM_METAL_SHADER_PATH \"{}\" (converter or "
+                                     "spirv-cross); choosing as if unset\n", path);
+        if (!PRISM_HAS_METAL_SPIRV_CROSS || LoadIrConverter(nullptr)) return false;
+        std::cerr << "PrismRT Metal: Metal shader converter not found; using the SPIRV-Cross path\n";
+        return true;
+#endif
+    }();
+    return spirvCross;
+}
+
+// A Metal resource's ID as an argument buffer entry holds it (8 bytes).
+uint64_t ResourceId(MTLResourceID id)
+{
+    static_assert(sizeof(MTLResourceID) == sizeof(uint64_t));
+    uint64_t value;
+    std::memcpy(&value, &id, sizeof(value));
+    return value;
+}
+
+// The SPIRV-Cross path's math mode (PRISM_METAL_MATH_MODE: safe, relaxed or
+// fast; default safe, as IEEE as the shader converter's DXIL).
+MTLMathMode SpirvCrossMathMode()
+{
+    const char* value = std::getenv("PRISM_METAL_MATH_MODE");
+    const std::string_view mode = value ? value : "";
+    return mode == "fast" ? MTLMathModeFast : mode == "relaxed" ? MTLMathModeRelaxed : MTLMathModeSafe;
+}
+
+// The SPIRV-Cross path's math mode on the compile options. mathMode exists
+// from macOS 15; before it, fastMathEnabled (on by default) is the only
+// switch: safe and relaxed compile without fast math, fast with it.
+// PRISM_METAL_LEGACY_MATH_OPTIONS=1 takes the earlier systems' branch on any
+// system, so tests reach it where mathMode exists.
+void SetSpirvCrossMathMode(MTLCompileOptions* options)
+{
+    static const bool legacy = [] {
+        const char* value = std::getenv("PRISM_METAL_LEGACY_MATH_OPTIONS");
+        const bool forced = value && std::string_view(value) == "1";
+        if (forced)
+            std::cerr << "PrismRT Metal: PRISM_METAL_LEGACY_MATH_OPTIONS: setting the math mode through "
+                         "fastMathEnabled, as before macOS 15\n";
+        return forced;
+    }();
+    const MTLMathMode mode = SpirvCrossMathMode();
+    if (@available(macOS 15.0, *)) {
+        if (!legacy) {
+            options.mathMode = mode;
+            return;
+        }
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    options.fastMathEnabled = mode == MTLMathModeFast;
+#pragma clang diagnostic pop
+}
+
+#if PRISM_HAS_METAL_IRCONVERTER
+// Metal shader converter's library, loaded on first use instead of linked:
+// PrismRT does not ship it, and a machine without it must still load
+// libprism. The Metal device then uses the SPIRV-Cross path if the build has
+// it (SpirvCrossPath()), and is unavailable otherwise.
+// PRISM_METAL_IR_CONVERTER names the library to load (and only that one);
+// otherwise @rpath (the build's copy, if it found one) and the installer's
+// /usr/local/lib are tried.
+struct IrConverter {
+    decltype(&IRCompilerCreate) compilerCreate = nullptr;
+    decltype(&IRCompilerDestroy) compilerDestroy = nullptr;
+    decltype(&IRCompilerSetEntryPointName) compilerSetEntryPointName = nullptr;
+    decltype(&IRCompilerAllocCompileAndLink) compilerAllocCompileAndLink = nullptr;
+    decltype(&IRObjectCreateFromDXIL) objectCreateFromDXIL = nullptr;
+    decltype(&IRObjectDestroy) objectDestroy = nullptr;
+    decltype(&IRObjectGetMetalLibBinary) objectGetMetalLibBinary = nullptr;
+    decltype(&IRErrorGetCode) errorGetCode = nullptr;
+    decltype(&IRErrorGetPayload) errorGetPayload = nullptr;
+    decltype(&IRErrorDestroy) errorDestroy = nullptr;
+    decltype(&IRMetalLibBinaryCreate) metalLibBinaryCreate = nullptr;
+    decltype(&IRMetalLibBinaryDestroy) metalLibBinaryDestroy = nullptr;
+    decltype(&IRMetalLibGetBytecodeSize) metalLibGetBytecodeSize = nullptr;
+    decltype(&IRMetalLibGetBytecode) metalLibGetBytecode = nullptr;
+    // The ray tracing pipeline's stages (the callable layout).
+    decltype(&IRCompilerSetRayTracingPipelineConfiguration) compilerSetRayTracingConfiguration = nullptr;
+    decltype(&IRCompilerSetGlobalRootSignature) compilerSetGlobalRootSignature = nullptr;
+    decltype(&IRRayTracingPipelineConfigurationCreate) rayTracingConfigurationCreate = nullptr;
+    decltype(&IRRayTracingPipelineConfigurationDestroy) rayTracingConfigurationDestroy = nullptr;
+    decltype(&IRRayTracingPipelineConfigurationSetMaxRecursiveDepth) rayTracingConfigurationSetMaxRecursiveDepth = nullptr;
+    decltype(&IRRayTracingPipelineConfigurationSetRayGenerationCompilationMode)
+        rayTracingConfigurationSetRayGenerationCompilationMode = nullptr;
+    decltype(&IRRayTracingPipelineConfigurationSetIntrinsicMasks) rayTracingConfigurationSetIntrinsicMasks = nullptr;
+    decltype(&IRRootSignatureCreateFromDescriptor) rootSignatureCreateFromDescriptor = nullptr;
+};
+
+// dlerror's text for a library that could not be loaded. dyld lists every
+// path it tried (each rpath for @rpath); when none of them exists, that is
+// "not found". Other reasons (architecture, code signature) are kept whole.
+std::string LoadFailure(const char* text)
+{
+    const std::string message = text ? text : "not loaded";
+    bool missing = false;
+    for (size_t at = message.find("' ("); at != std::string::npos; at = message.find("' (", at)) {
+        at += 3;
+        const size_t end = message.find(')', at);
+        if (end == std::string::npos || message.compare(at, end - at, "no such file") != 0) return message;
+        missing = true;
+    }
+    return missing ? "not found" : message;
+}
+
+// The loaded library, or null with the reason in *error. The library stays
+// loaded for the life of the process.
+IrConverter const* LoadIrConverter(std::string* error)
+{
+    static IrConverter converter;
+    static std::string failure;
+    static std::once_flag once;
+    std::call_once(once, [] {
+        std::vector<std::string> candidates;
+        const char* overridePath = std::getenv("PRISM_METAL_IR_CONVERTER");
+        if (overridePath && *overridePath) {
+            candidates.emplace_back(overridePath);
+        } else {
+            candidates = {"@rpath/libmetalirconverter.dylib", "/usr/local/lib/libmetalirconverter.dylib"};
+        }
+        void* library = nullptr;
+        std::string tried;
+        for (std::string const& path : candidates) {
+            library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+            if (library) break;
+            tried += std::format("\n  {}: {}", path, LoadFailure(dlerror()));
+        }
+        if (!library) {
+            failure = "Metal shader converter (libmetalirconverter.dylib) could not be loaded. Install Apple's "
+                      "Metal Shader Converter (developer.apple.com/metal/shader-converter; its installer puts "
+                      "the library in /usr/local/lib), or set PRISM_METAL_IR_CONVERTER to the path of an "
+                      "installed libmetalirconverter.dylib." +
+                      std::string(PRISM_HAS_METAL_SPIRV_CROSS
+                                      ? " Or leave PRISM_METAL_SHADER_PATH unset to use the SPIRV-Cross path."
+                                      : "") +
+                      " Tried:" + tried;
+            return;
+        }
+        std::string missing;
+        auto bind = [&](auto& function, const char* name) {
+            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(dlsym(library, name));
+            if (!function) missing += std::string(missing.empty() ? "" : ", ") + name;
+        };
+        bind(converter.compilerCreate, "IRCompilerCreate");
+        bind(converter.compilerDestroy, "IRCompilerDestroy");
+        bind(converter.compilerSetEntryPointName, "IRCompilerSetEntryPointName");
+        bind(converter.compilerAllocCompileAndLink, "IRCompilerAllocCompileAndLink");
+        bind(converter.objectCreateFromDXIL, "IRObjectCreateFromDXIL");
+        bind(converter.objectDestroy, "IRObjectDestroy");
+        bind(converter.objectGetMetalLibBinary, "IRObjectGetMetalLibBinary");
+        bind(converter.errorGetCode, "IRErrorGetCode");
+        bind(converter.errorGetPayload, "IRErrorGetPayload");
+        bind(converter.errorDestroy, "IRErrorDestroy");
+        bind(converter.metalLibBinaryCreate, "IRMetalLibBinaryCreate");
+        bind(converter.metalLibBinaryDestroy, "IRMetalLibBinaryDestroy");
+        bind(converter.metalLibGetBytecodeSize, "IRMetalLibGetBytecodeSize");
+        bind(converter.metalLibGetBytecode, "IRMetalLibGetBytecode");
+        bind(converter.compilerSetRayTracingConfiguration, "IRCompilerSetRayTracingPipelineConfiguration");
+        bind(converter.compilerSetGlobalRootSignature, "IRCompilerSetGlobalRootSignature");
+        bind(converter.rayTracingConfigurationCreate, "IRRayTracingPipelineConfigurationCreate");
+        bind(converter.rayTracingConfigurationDestroy, "IRRayTracingPipelineConfigurationDestroy");
+        bind(converter.rayTracingConfigurationSetMaxRecursiveDepth, "IRRayTracingPipelineConfigurationSetMaxRecursiveDepth");
+        bind(converter.rayTracingConfigurationSetRayGenerationCompilationMode,
+             "IRRayTracingPipelineConfigurationSetRayGenerationCompilationMode");
+        bind(converter.rayTracingConfigurationSetIntrinsicMasks, "IRRayTracingPipelineConfigurationSetIntrinsicMasks");
+        bind(converter.rootSignatureCreateFromDescriptor, "IRRootSignatureCreateFromDescriptor");
+        if (!missing.empty()) {
+            failure = "Metal shader converter's library lacks " + missing + " (an incompatible version?)";
+            converter = IrConverter{};
+            dlclose(library);
+        }
+    });
+    if (!converter.compilerCreate && error) *error = failure;
+    return converter.compilerCreate ? &converter : nullptr;
+}
+
+// The compute kernel (`main`), or a stage of the shader converter's ray
+// tracing pipeline from a DXIL library (`entry`): the raygen kernel, compiled
+// as a compute kernel, or a material callable. Both reach every resource
+// through the descriptor heaps, as the compute kernel does: the global root
+// signature has no parameters.
+bool ConvertToMetallib(std::vector<char> const& dxil, std::vector<char>* metallib, std::string* error,
+                       const char* entry = "main", IRShaderStage stage = IRShaderStageCompute)
+{
+    IrConverter const* ir = LoadIrConverter(error);
+    if (!ir) return false;
+    IRCompiler* compiler = ir->compilerCreate();
+    ir->compilerSetEntryPointName(compiler, entry);
+    IRRayTracingPipelineConfiguration* rayTracing = nullptr;
+    if (stage != IRShaderStageCompute) {
+        static IRRootSignature* const root = [&] {
+            IRVersionedRootSignatureDescriptor descriptor{};
+            descriptor.version = IRRootSignatureVersion_1_1;
+            descriptor.desc_1_1.Flags = IRRootSignatureFlags(IRRootSignatureFlagCBVSRVUAVHeapDirectlyIndexed |
+                                                             IRRootSignatureFlagSamplerHeapDirectlyIndexed);
+            IRError* ignored = nullptr;
+            IRRootSignature* created = ir->rootSignatureCreateFromDescriptor(&descriptor, &ignored);
+            if (ignored) ir->errorDestroy(ignored);
+            return created; // kept for the life of the process
+        }();
+        if (!root) {
+            if (error) *error = "Metal shader converter: no root signature for the ray tracing stages";
+            ir->compilerDestroy(compiler);
+            return false;
+        }
+        rayTracing = ir->rayTracingConfigurationCreate();
+        ir->rayTracingConfigurationSetMaxRecursiveDepth(rayTracing, 1);
+        ir->rayTracingConfigurationSetRayGenerationCompilationMode(rayTracing, IRRayGenerationCompilationKernel);
+        ir->rayTracingConfigurationSetIntrinsicMasks(rayTracing, 0, 0, 0, IRIntrinsicMaskCallableShaderAll);
+        ir->compilerSetRayTracingConfiguration(compiler, rayTracing);
+        ir->compilerSetGlobalRootSignature(compiler, root);
+    }
+    IRObject* input = ir->objectCreateFromDXIL(reinterpret_cast<const uint8_t*>(dxil.data()), dxil.size(),
+                                               IRBytecodeOwnershipNone);
+    IRError* irError = nullptr;
+    IRObject* output = ir->compilerAllocCompileAndLink(compiler, stage == IRShaderStageCompute ? nullptr : entry,
+                                                        input, &irError);
+    bool ok = output != nullptr;
+    if (!ok && error) {
+        const char* payload = irError ? static_cast<const char*>(ir->errorGetPayload(irError)) : nullptr;
+        *error = std::format("Metal shader converter failed ({}): {}",
+                             irError ? ir->errorGetCode(irError) : 0u, payload ? payload : "no details");
+    }
+    if (irError) ir->errorDestroy(irError);
+    if (ok) {
+        IRMetalLibBinary* binary = ir->metalLibBinaryCreate();
+        ok = ir->objectGetMetalLibBinary(output, stage, binary);
+        if (ok) {
+            metallib->resize(ir->metalLibGetBytecodeSize(binary));
+            ir->metalLibGetBytecode(binary, reinterpret_cast<uint8_t*>(metallib->data()));
+        } else if (error) {
+            *error = std::format("Metal shader converter produced no {} library", entry);
+        }
+        ir->metalLibBinaryDestroy(binary);
+        ir->objectDestroy(output);
+    }
+    ir->objectDestroy(input);
+    ir->compilerDestroy(compiler);
+    if (rayTracing) ir->rayTracingConfigurationDestroy(rayTracing);
+    return ok;
+}
+#endif // PRISM_HAS_METAL_IRCONVERTER
+
+bool ReadFile(std::filesystem::path const& path, std::vector<char>* bytes)
+{
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    bytes->assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    return true;
+}
+
+void WriteFileAtomically(std::filesystem::path const& path, const void* data, size_t size)
+{
+    const auto staging = path.string() + std::format(".{}.tmp", std::hash<std::thread::id>{}(std::this_thread::get_id()));
+    {
+        std::ofstream file(staging, std::ios::binary);
+        file.write(static_cast<const char*>(data), std::streamsize(size));
+    }
+    std::error_code ignored;
+    std::filesystem::rename(staging, path, ignored);
+}
+
+// The SPIRV-Cross path compiles its kernel from MSL, and the GPU back end's
+// compile of a large kernel takes seconds whenever the system's shader cache
+// no longer holds it. A binary archive in the shader cache keeps that compiled
+// pipeline. Archives hold code for one GPU and OS: the file name carries both
+// and the math mode, and a pipeline the archive does not hold is compiled and
+// archived again. PRISM_METAL_BINARY_ARCHIVE=0 turns the archive off.
+bool BinaryArchiveEnabled()
+{
+    static const bool enabled = [] {
+        const char* value = std::getenv("PRISM_METAL_BINARY_ARCHIVE");
+        return !(value && std::string_view(value) == "0");
+    }();
+    return enabled;
+}
+
+std::filesystem::path BinaryArchivePath(id<MTLDevice> device, std::filesystem::path const& directory,
+                                        std::string const& key, MTLMathMode mathMode)
+{
+    const std::string target = std::format("{} {} math {}", device.name.UTF8String,
+                                           NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String,
+                                           int(mathMode));
+    return directory / std::format("{}-{}.binarchive", key, gpu::SourceDigest(target).substr(0, 16));
+}
+
+// The compute pipeline from the archive at `path` when it holds it, else
+// compiled (and then archived at `path`). *fromArchive tells which.
+id<MTLComputePipelineState> ArchivedComputePipeline(id<MTLDevice> device, MTLComputePipelineDescriptor* descriptor,
+                                                    std::filesystem::path const& path, bool* fromArchive,
+                                                    NSError** nsError)
+{
+    *fromArchive = false;
+    if (!BinaryArchiveEnabled())
+        return [device newComputePipelineStateWithDescriptor:descriptor options:MTLPipelineOptionNone
+                                                  reflection:nil error:nsError];
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) {
+        MTLBinaryArchiveDescriptor* archiveDescriptor = [MTLBinaryArchiveDescriptor new];
+        archiveDescriptor.url = url;
+        NSError* archiveError = nil;
+        id<MTLBinaryArchive> archive = [device newBinaryArchiveWithDescriptor:archiveDescriptor error:&archiveError];
+        if (archive) {
+            descriptor.binaryArchives = @[ archive ];
+            id<MTLComputePipelineState> state =
+                [device newComputePipelineStateWithDescriptor:descriptor
+                                                      options:MTLPipelineOptionFailOnBinaryArchiveMiss
+                                                   reflection:nil error:&archiveError];
+            descriptor.binaryArchives = nil;
+            if (state) {
+                *fromArchive = true;
+                return state;
+            }
+        }
+    }
+    id<MTLComputePipelineState> state = [device newComputePipelineStateWithDescriptor:descriptor
+                                                                              options:MTLPipelineOptionNone
+                                                                           reflection:nil error:nsError];
+    if (!state) return nil;
+    // Archive the pipeline; a failure here only costs the next run a compile.
+    MTLBinaryArchiveDescriptor* archiveDescriptor = [MTLBinaryArchiveDescriptor new];
+    NSError* archiveError = nil;
+    id<MTLBinaryArchive> archive = [device newBinaryArchiveWithDescriptor:archiveDescriptor error:&archiveError];
+    if (archive && [archive addComputePipelineFunctionsWithDescriptor:descriptor error:&archiveError]) {
+        const auto staging =
+            path.string() + std::format(".{}.{}.tmp", ::getpid(), std::hash<std::thread::id>{}(std::this_thread::get_id()));
+        NSURL* stagingUrl = [NSURL fileURLWithPath:[NSString stringWithUTF8String:staging.c_str()]];
+        if ([archive serializeToURL:stagingUrl error:&archiveError]) {
+            std::filesystem::rename(staging, path, ec);
+            if (ec) std::filesystem::remove(staging, ec);
+        }
+    }
+    if (archiveError && Verbose())
+        std::cerr << "PrismRT Metal: binary archive not written: " << archiveError.localizedDescription.UTF8String
+                  << '\n';
+    return state;
+}
+
+} // namespace
+
+struct MetalDevice::Impl {
+    id<MTLDevice> device = nil;
+    id<MTLCommandQueue> queue = nil;
+        std::atomic<bool> dirty{true};
+    SceneManager const* boundScene = nullptr;
+    // The scene that could not be prepared, and why: not tried again until it changes.
+    SceneManager const* failedScene = nullptr;
+    std::string failedError;
+
+    // Scene resources.
+    std::unique_ptr<GpuSceneData> data;
+    uint32_t mdlTextureCount = 1;
+    id<MTLComputePipelineState> pipeline = nil;
+    // By source digest; pipelinesMutex (PrepareAhead adds to them while the device renders).
+    std::mutex pipelinesMutex;
+    std::unordered_map<std::string, id<MTLComputePipelineState>> pipelines;
+    std::unordered_map<std::string, std::string> failedPipelines; // source digest -> error
+    // The generated MDL code `pipeline` was built from, and the kernel features
+    // it compiles in (kernel_features.h; the scene's, as on Vulkan).
+    std::shared_ptr<const gpu::MdlShaderCode> pipelineCode;
+    uint32_t pipelineFeatures = gpu::kAllKernelFeatures;
+    // The light AOV variant of `pipeline` (PRISM_LIGHT_AOVS), built for
+    // `aovBase` (the pipelineCode it varies); frames with kFrameLightAovs run it.
+    id<MTLComputePipelineState> aovPipeline = nil;
+    std::atomic<bool> usesAovs{false}; // frames asked for the variant
+    std::shared_ptr<const gpu::MdlShaderCode> aovBase;
+    uint32_t aovFeatures = 0;
+    // Frames will ask for the light AOVs (ExpectLightAovs, or a frame did):
+    // buildPipeline then compiles the variant on a thread of its own while it
+    // compiles the kernel (DXC and the shader converter use one core per
+    // compile), and prepareLightAovs joins the one of its kernel (the variant
+    // is then in `pipelines`). Finished ones are joined when the next starts,
+    // the rest when the device goes.
+    struct AovCompile {
+        std::shared_ptr<const gpu::MdlShaderCode> base;
+        uint32_t features = 0;
+        std::shared_ptr<std::atomic<bool>> done;
+        std::thread worker;
+    };
+    std::atomic<bool> expectAovs{false};
+    std::mutex aovCompileMutex;
+    std::vector<AovCompile> aovCompiles;
+    // The kernel buildPipeline is compiling (aovCompileMutex): a hint that
+    // comes during its compile starts the variant at once.
+    std::shared_ptr<const gpu::MdlShaderCode> kernelCompiling;
+    uint32_t kernelCompilingFeatures = 0;
+    void startAovCompile(std::shared_ptr<const gpu::MdlShaderCode> const& base, uint32_t features);
+    void joinAovCompiles(std::shared_ptr<const gpu::MdlShaderCode> const* base);
+
+    // The callable layout (header comment): the raygen kernel's pipeline with
+    // its material callables linked, their visible function table (one
+    // function per program, in the set's program order) and the callable
+    // shader table (two identifiers per program, both its function: the
+    // raygen kernel calls 2 x program, as on Vulkan). Null for the compute kernel.
+    struct CallablePipeline {
+        id<MTLComputePipelineState> state = nil;
+        id<MTLVisibleFunctionTable> functions = nil;
+        id<MTLBuffer> shaderTable = nil;
+    };
+    std::shared_ptr<const CallablePipeline> callables;    // `pipeline`'s
+    std::shared_ptr<const CallablePipeline> aovCallables; // `aovPipeline`'s
+    // By the raygen kernel's and the callables' source digests, and the
+    // callables' binary functions by their source digest (pipelinesMutex).
+    std::unordered_map<std::string, std::shared_ptr<const CallablePipeline>> callablePipelines;
+    std::unordered_map<std::string, id<MTLFunction>> binaryFunctions;
+    // The raygen kernel's dispatch arguments (IRDispatchRaysArgument) and its
+    // empty global root signature (every resource is in the descriptor heaps).
+    id<MTLBuffer> dispatchArguments = nil;
+    id<MTLBuffer> globalRoot = nil;
+    // The edit rule (CallablesByPrograms): the program digests of the first
+    // material set with programs this device prepared, and whether a later
+    // set differed (structural edits then take callables).
+    std::vector<std::string> firstPrograms;
+    std::atomic<bool> programSetEdited{false};
+    // The scene's MDL code in the layout it takes: the per-program code of
+    // its program set (the callable layout) or the compute kernel's. `track`
+    // notes the program set for the edit rule (the scene being prepared).
+    std::shared_ptr<const gpu::MdlShaderCode> layoutCode(std::vector<Material const*> const& materials, bool track,
+                                                         std::string* reason);
+    // The pipeline of `code`'s layout (per-program code: callables), with the
+    // light AOVs its PRISM_LIGHT_AOVS variant; `calls` null for the compute kernel.
+    bool compileLayout(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                       id<MTLComputePipelineState>* state, std::shared_ptr<const CallablePipeline>* calls,
+                       std::string* error);
+#if PRISM_HAS_METAL_IRCONVERTER
+    bool compileCallables(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                          std::shared_ptr<const CallablePipeline>* result, std::string* error);
+#endif
+    // The callable layout on the SPIRV-Cross path: the compute kernel calling
+    // the programs as visible functions (metal_spirv/material_function.hlsl).
+    bool compileSpirvCrossCallables(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                                    std::shared_ptr<const CallablePipeline>* result, std::string* error);
+    id<MTLBuffer> buffers[kSlotCount] = {};
+    std::vector<id<MTLTexture>> images;
+    // Uploaded images by prepared resource, reused across scene rebuilds.
+    struct CachedImage {
+        std::weak_ptr<const prism::TextureResource> resource;
+        id<MTLTexture> texture = nil;
+        bool floatPrecision = false;
+        int shift = 0;   // resolution halvings (texture budget)
+        bool sixteen = false; // prism:materials:gpuTexturePrecision 16
+    };
+    std::unordered_map<const prism::TextureResource*, CachedImage> imageCache;
+    // Writes the GPU copies of textures uploaded without one, one texture at
+    // a time on a background task, after their upload: the render does not
+    // wait for them, and the next load reads them.
+    void writeCopies(std::vector<std::shared_ptr<const prism::TextureResource>> resources,
+                     std::shared_ptr<prism::TextureService> service, bool sixteen);
+    tbb::task_group copyWriter;
+    std::atomic<bool> stopCopyWriter{false};
+    size_t reportedReducedImages = 0;
+    size_t reportedCappedImages = 0;
+    std::vector<id<MTLAccelerationStructure>> primitiveStructures;
+    std::vector<uint32_t> structureOfPrototype; // prototype -> primitiveStructures index
+    // Per primitive structure: the prototype key it was built for, and whether
+    // a blurring render refits it (its geometry then moves, so it is not kept
+    // for another scene).
+    std::vector<gpu::PrototypeKey> primitiveKeys;
+    std::vector<bool> primitiveRefits;
+    // The last build's primitive structures kept and built.
+    uint32_t keptStructures = 0, builtStructures = 0;
+    // Their sums over the scene builds (AccelerationStats), read from other threads.
+    std::atomic<uint64_t> totalKeptStructures{0}, totalBuiltStructures{0};
+    std::shared_ptr<const GpuSceneData::EnvironmentTables> uploadedEnvironmentTables;
+    id<MTLAccelerationStructure> instanceStructure = nil;
+    id<MTLBuffer> accelerationHeader = nil;
+    id<MTLBuffer> resourceHeap = nil;
+    id<MTLBuffer> samplerHeap = nil;
+    std::vector<id<MTLSamplerState>> samplers;
+    // The SPIRV-Cross path's argument buffer (SpirvCrossPath()), in place of the heaps.
+    id<MTLBuffer> argumentBuffer = nil;
+    NSMutableArray<id<MTLResource>>* readResources = nil;
+    double lastBuildSeconds = 0.0;
+
+    bool ensureScene(SceneManager& scene, std::string* error);
+    bool buildPipeline(std::string* error);
+    // The kernel for `code` (with the light AOVs: its PRISM_LIGHT_AOVS variant).
+    // compileKernel's SPIRV-Cross path: `source` is the assembled kernel, `key` its cache key.
+    bool compileSpirvCrossKernel(std::string const& source, std::string const& key, uint32_t programCount,
+                                 bool lightAovs, id<MTLLibrary>* library, bool* fromCache, std::string* error);
+    bool compileKernel(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                       id<MTLComputePipelineState>* result, std::string* error);
+    bool prepareLightAovs(std::string* error);
+    void uploadBuffers(bool keepGeometry);
+    void uploadImages();
+    // With `motionMode` (a blurring render, motion.overlay set) the deforming
+    // prototypes' structures and the instance structure allow refits, and
+    // keep what their refits need (motion).
+    bool buildAccelerationStructures(bool keepPrimitives, std::string* error, bool motionMode = false);
+
+    // Motion blur (docs/motion_blur.md), as on Vulkan: a blurring render binds
+    // the motion overlay's light data in place of the static scene's, and
+    // before each pass writes the instant's entries into the shared buffers
+    // (instances, deformed vertices, moving lights; GpuMotion::at) and refits
+    // the deforming primitive structures and the instance structure (rebuilt
+    // every kTopLevelRebuild refits). Motion blur off binds the static scene
+    // again.
+    struct Motion {
+        std::unique_ptr<gpu::GpuMotion> overlay;
+        bool bound = false;   // the slots and structures hold the overlay
+        double time = 0.0;    // the instant they hold
+        bool placed = false;  // `time` is valid
+        uint32_t refits = 0;  // instance structure refits since its last build
+        id<MTLBuffer> instances = nil; // the instance descriptors
+        MTLInstanceAccelerationStructureDescriptor* top = nil;
+        NSUInteger topScratchOffset = 0;
+        struct Refit {
+            uint32_t structure = 0;
+            MTLPrimitiveAccelerationStructureDescriptor* descriptor = nil;
+            id<MTLBuffer> boxes = nil; // a sphere prototype's bounding boxes
+            NSUInteger scratchOffset = 0;
+        };
+        std::unordered_map<uint32_t, Refit> refitOfPrototype;
+        id<MTLBuffer> scratch = nil;
+    } motion;
+    static constexpr uint32_t kTopLevelRebuild = 16;
+    bool setInstant(SceneManager& scene, std::shared_ptr<const prism::motion::Layer> const& layer, double time,
+                    std::string* error);
+    void releaseMotion();
+    void writeHeap();
+    id<MTLBuffer> buffer(const void* bytes, size_t size);
+    void setBuffer(int slot, id<MTLBuffer> buffer);
+    // Resizes a per-render buffer slot to at least `size` bytes.
+    id<MTLBuffer> renderBuffer(int slot, size_t size);
+    bool dispatch(GpuFrame const& frame, uint32_t threads, double* gpuSeconds, std::string* error);
+
+#if PRISM_HAS_METAL_OIDN
+    // The denoiser (OIDN's Metal device), created at its first use, which
+    // logs once which denoiser the device uses.
+    std::mutex denoiserMutex;
+    bool denoiserTried = false;
+    std::string denoiseUnavailable;
+    std::shared_ptr<MetalDenoiser> denoiser;
+    std::shared_ptr<MetalDenoiser> gpuDenoiser();
+#endif
+    ~Impl();
+};
+
+#if PRISM_HAS_METAL_OIDN
+std::shared_ptr<MetalDenoiser> MetalDevice::Impl::gpuDenoiser()
+{
+    std::lock_guard lock(denoiserMutex);
+    if (!denoiserTried) {
+        denoiserTried = true;
+        if (!MetalGpuDenoiserWanted()) {
+            denoiseUnavailable = "PRISM_GPU_DENOISER=cpu";
+        } else {
+            const auto start = Clock::now();
+            denoiser = MetalDenoiser::Create(device, queue, &denoiseUnavailable);
+            if (denoiser && Verbose())
+                std::cerr << std::format("PrismRT Metal: OIDN's Metal device set up in {:.1f} ms\n",
+                                         SecondsSince(start) * 1e3);
+        }
+        if (denoiser)
+            std::cerr << "PrismRT Metal: denoising on the GPU with " << denoiser->Name() << '\n';
+        else
+            std::cerr << "PrismRT Metal: denoising with OIDN's CPU device on host copies (" << denoiseUnavailable
+                      << ")\n";
+    }
+    return denoiser;
+}
+#endif
+
+MetalDevice::Impl::~Impl()
+{
+    // A copy being written finishes (its file is published whole or not at
+    // all); the rest are left for a later run.
+    stopCopyWriter = true;
+    copyWriter.wait();
+    joinAovCompiles(nullptr);
+#if PRISM_HAS_METAL_OIDN
+    // A frontend may still hold the denoiser (the delegate's denoise jobs):
+    // its Metal and OIDN objects go now, later calls use the CPU device.
+    if (denoiser) denoiser->Shutdown();
+#endif
+}
+
+id<MTLBuffer> MetalDevice::Impl::buffer(const void* bytes, size_t size)
+{
+    const size_t length = std::max<size_t>(16, (size + 15) & ~size_t(15));
+    id<MTLBuffer> result = [device newBufferWithLength:length options:MTLResourceStorageModeShared];
+    if (bytes && size) std::memcpy(result.contents, bytes, size);
+    return result;
+}
+
+void MetalDevice::Impl::setBuffer(int slot, id<MTLBuffer> value) { buffers[slot] = value; }
+
+id<MTLBuffer> MetalDevice::Impl::renderBuffer(int slot, size_t size)
+{
+    if (!buffers[slot] || buffers[slot].length < size) {
+        // Below maxBufferLength an allocation can still fail for memory; the
+        // slot keeps its buffer.
+        id<MTLBuffer> allocated = buffer(nullptr, size);
+        if (!allocated)
+            throw std::runtime_error(std::format(
+                "PrismRT Metal: out of device memory: a render buffer of {} bytes could not be allocated", size));
+        buffers[slot] = allocated;
+        writeHeap();
+    }
+    return buffers[slot];
+}
+
+template <class T>
+static size_t Bytes(std::vector<T> const& v) { return v.size() * sizeof(T); }
+
+void MetalDevice::Impl::uploadBuffers(bool keepGeometry)
+{
+    GpuSceneData const& d = *data;
+    if (!keepGeometry) {
+        setBuffer(kSlotPositions, buffer(d.positions.data(), Bytes(d.positions)));
+        setBuffer(kSlotNormals, buffer(d.normals.data(), Bytes(d.normals)));
+        setBuffer(kSlotTexcoords, buffer(d.texcoords.data(), Bytes(d.texcoords)));
+        setBuffer(kSlotTangents, buffer(d.tangents.data(), Bytes(d.tangents)));
+        setBuffer(kSlotIndices, buffer(d.indices.data(), Bytes(d.indices)));
+        setBuffer(kSlotPrototypes, buffer(d.prototypes.data(), Bytes(d.prototypes)));
+        setBuffer(kSlotSpheres, buffer(d.spheres.data(), Bytes(d.spheres)));
+    }
+    setBuffer(kSlotInstances, buffer(d.instances.data(), Bytes(d.instances)));
+    setBuffer(kSlotPrimitiveMaterials, buffer(d.primitiveMaterials.data(), Bytes(d.primitiveMaterials)));
+    setBuffer(kSlotMaterials, buffer(d.materials.data(), Bytes(d.materials)));
+    setBuffer(kSlotLegacyTextures, buffer(d.legacyTextures.data(), Bytes(d.legacyTextures)));
+    setBuffer(kSlotEnvironment, buffer(d.environments.data(), Bytes(d.environments)));
+    setBuffer(kSlotLights, buffer(d.lights.data(), Bytes(d.lights)));
+    setBuffer(kSlotLightAlias, buffer(d.lightAlias.data(), Bytes(d.lightAlias)));
+    setBuffer(kSlotPrimvarValues, buffer(d.primvarValues.data(), Bytes(d.primvarValues)));
+    setBuffer(kSlotPrimvarDirectory, buffer(d.primvars.data(), Bytes(d.primvars)));
+    if (!d.environmentTables || d.environmentTables != uploadedEnvironmentTables) {
+        static const GpuSceneData::EnvironmentTables none;
+        auto const& tables = d.environmentTables ? *d.environmentTables : none;
+        setBuffer(kSlotEnvTexelPdf, buffer(tables.texelPdf.data(), Bytes(tables.texelPdf)));
+        setBuffer(kSlotEnvRowStart, buffer(tables.rowStart.data(), Bytes(tables.rowStart)));
+        setBuffer(kSlotEnvColumnStart, buffer(tables.columnStart.data(), Bytes(tables.columnStart)));
+        uploadedEnvironmentTables = d.environmentTables;
+    }
+    setBuffer(kSlotMdlTextures, buffer(d.mdlTextures.data(), Bytes(d.mdlTextures)));
+    setBuffer(kSlotMdlTiles, buffer(d.mdlTiles.data(), Bytes(d.mdlTiles)));
+    setBuffer(kSlotBsdfData, buffer(d.bsdfData.data(), Bytes(d.bsdfData)));
+    if (!buffers[kSlotFrame]) setBuffer(kSlotFrame, buffer(nullptr, sizeof(GpuFrame)));
+    for (int slot : {kSlotPixels, kSlotRng, kSlotOutput, kSlotAccumulation})
+        if (!buffers[slot]) setBuffer(slot, buffer(nullptr, 16));
+}
+
+// Uploads (or reuses) one image: values that are exactly k/255 (8-bit
+// data) are stored losslessly in 8 bits, other material images as half
+// floats and the environment as floats. Three channels are padded with a
+// zero alpha, matching lookups of absent channels. With sixteen
+// (prism:materials:gpuTexturePrecision 16) the k/255 images that have mip
+// levels are stored in 16-bit UNORM instead: their level 0 stays exact, and
+// the filtered levels keep the filtered values (8 bits would round them to
+// k/255). Every Metal GPU with ray tracing filters 16-bit UNORM.
+// The levels below 0 are gpu_texture::BuildMipChain's, the CPU's prepared
+// levels as Vulkan uploads them: generateMipmapsForTexture filters each level
+// from the previous one rounded to the storage format, with the driver's own
+// filter, so filters that read the coarser levels (the reference texture
+// filter) would differ from the CPU there. PRISM_GPU_TEXTURE_BLIT_MIPS=1
+// generates them with the blit as before (diagnostics).
+static bool BlitMips()
+{
+    static const bool blits = [] {
+        const char* value = std::getenv("PRISM_GPU_TEXTURE_BLIT_MIPS");
+        return value && *value == '1';
+    }();
+    return blits;
+}
+
+// PRISM_GPU_TEXTURE_COPIES=0 uploads from the float .tx.exr files instead
+// of the GPU copies (as on Vulkan).
+static bool CopiesEnabled()
+{
+    static const bool enabled = [] {
+        const char* value = std::getenv("PRISM_GPU_TEXTURE_COPIES");
+        return !value || std::string_view(value) != "0";
+    }();
+    return enabled;
+}
+
+static MTLPixelFormat PixelFormat(gpu_texture::Component component, int stored)
+{
+    switch (component) {
+    case gpu_texture::Component::Unorm8:
+        return stored == 1 ? MTLPixelFormatR8Unorm : stored == 2 ? MTLPixelFormatRG8Unorm : MTLPixelFormatRGBA8Unorm;
+    case gpu_texture::Component::Unorm16:
+        return stored == 1 ? MTLPixelFormatR16Unorm : stored == 2 ? MTLPixelFormatRG16Unorm : MTLPixelFormatRGBA16Unorm;
+    case gpu_texture::Component::Float16:
+        return stored == 1 ? MTLPixelFormatR16Float : stored == 2 ? MTLPixelFormatRG16Float : MTLPixelFormatRGBA16Float;
+    default:
+        return stored == 1 ? MTLPixelFormatR32Float : stored == 2 ? MTLPixelFormatRG32Float : MTLPixelFormatRGBA32Float;
+    }
+}
+
+static id<MTLTexture> NewTexture(id<MTLDevice> device, gpu_texture::Component component, int width, int height,
+                                 int stored, int levels)
+{
+    MTLTextureDescriptor* descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:PixelFormat(component, stored)
+        width:NSUInteger(width) height:NSUInteger(height) mipmapped:YES];
+    descriptor.mipmapLevelCount = NSUInteger(levels);
+    descriptor.usage = MTLTextureUsageShaderRead;
+    descriptor.storageMode = MTLStorageModeShared;
+    return [device newTextureWithDescriptor:descriptor];
+}
+
+static gpu_texture::Component StorageOf(bool quantized, float peak, bool floatPrecision, bool sixteen, bool mips)
+{
+    if (floatPrecision) return gpu_texture::Component::Float32;
+    if (quantized) return sixteen && mips ? gpu_texture::Component::Unorm16 : gpu_texture::Component::Unorm8;
+    return peak < 60000.0f ? gpu_texture::Component::Float16 : gpu_texture::Component::Float32;
+}
+
+// The storage of a GPU copy's texels, as on Vulkan: integer copies keep
+// their precision (16-bit sources stay 16-bit UNORM, exact, where their
+// float texels would be rounded to half); half and float copies follow the
+// rule above from the k/255 test of their texels (gpu_texture::kQuantized8)
+// and their peak.
+static gpu_texture::Component CopyStorage(gpu_texture::Header const& h, bool floatPrecision, bool sixteen)
+{
+    const bool mips = h.width > 1 || h.height > 1;
+    switch (h.component) {
+    case gpu_texture::Component::Unorm8:
+    case gpu_texture::Component::Unorm16:
+        return floatPrecision ? gpu_texture::Component::Float32 : h.component;
+    default:
+        return StorageOf((h.flags & gpu_texture::kQuantized8) != 0, h.peak, floatPrecision, sixteen, mips);
+    }
+}
+
+// Uploads float texels (level 0, reduced by `shift` halvings) in the storage
+// the rule above picks, with gpu_texture::BuildMipChain's levels.
+static id<MTLTexture> UploadPixels(id<MTLDevice> device, std::vector<float>& pixels, int width, int height,
+                                   int channels, bool floatPrecision, int shift, bool sixteen)
+{
+    gpu::Downsample(pixels, width, height, channels, shift);
+    bool quantized = !floatPrecision;
+    float peak = 0.0f;
+    for (float v : pixels) {
+        if (quantized) {
+            const float k = v * 255.0f;
+            if (!(v >= 0.0f && v <= 1.0f) || std::abs(k - std::round(k)) > 1e-3f) quantized = false;
+        }
+        if (std::isfinite(v)) peak = std::max(peak, std::abs(v));
+    }
+    const int stored = channels == 3 ? 4 : channels;
+    const int levels = int(gpu_texture::FullChainLevels(uint32_t(width), uint32_t(height)));
+    const gpu_texture::Component component = StorageOf(quantized, peak, floatPrecision, sixteen, levels > 1);
+    const int componentBytes = int(gpu_texture::ComponentBytes(component));
+    id<MTLTexture> texture = NewTexture(device, component, width, height, stored, levels);
+    std::vector<uint8_t> staging(size_t(width) * height * stored * componentBytes);
+    for (size_t p = 0; p < size_t(width) * height; ++p) {
+        for (int c = 0; c < stored; ++c) {
+            const float v = c < channels ? pixels[p * channels + c] : 0.0f;
+            uint8_t* out = staging.data() + (p * stored + c) * componentBytes;
+            if (component == gpu_texture::Component::Unorm8) *out = uint8_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+            else if (component == gpu_texture::Component::Unorm16) {
+                const uint16_t u = uint16_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 65535.0f));
+                std::memcpy(out, &u, 2);
+            }
+            else if (component == gpu_texture::Component::Float16) { _Float16 h = _Float16(v); std::memcpy(out, &h, 2); }
+            else std::memcpy(out, &v, 4);
+        }
+    }
+    if (levels == 1 || BlitMips()) {
+        [texture replaceRegion:MTLRegionMake2D(0, 0, NSUInteger(width), NSUInteger(height)) mipmapLevel:0
+                     withBytes:staging.data() bytesPerRow:NSUInteger(width * stored * componentBytes)];
+        return texture;
+    }
+    const gpu_texture::Header header =
+        gpu_texture::MakeHeader(uint32_t(width), uint32_t(height), uint32_t(stored), component, 0, 0.0f, 0);
+    const std::vector<uint8_t> chain =
+        gpu_texture::BuildMipChain(staging.data(), uint32_t(width), uint32_t(height), uint32_t(stored), component);
+    for (uint32_t l = 0; l < header.levelCount && l < uint32_t(levels); ++l) {
+        gpu_texture::Level const& level = header.levels[l];
+        [texture replaceRegion:MTLRegionMake2D(0, 0, level.width, level.height) mipmapLevel:l
+                     withBytes:chain.data() + level.offset
+                   bytesPerRow:NSUInteger(level.width) * stored * componentBytes];
+    }
+    return texture;
+}
+
+// Uploads an image from its GPU copy (gpu_file.h), without decoding the float
+// .tx.exr: the copy's stored mip chain when the image keeps the copy's
+// storage at full resolution (the chain is BuildMipChain's, as UploadPixels
+// builds it), else its level 0 through UploadPixels. Nil when the copy cannot
+// be read.
+static id<MTLTexture> UploadCopy(id<MTLDevice> device, std::filesystem::path const& path,
+                                 gpu_texture::Header const& h, bool floatPrecision, int shift, bool sixteen)
+{
+    std::unique_ptr<uint8_t[]> payload(new (std::nothrow) uint8_t[size_t(h.payloadBytes)]);
+    std::string reason;
+    if (!payload || !gpu_texture::ReadLevels(path, h, 0, 1, payload.get(), &reason)) return nil;
+    const int channels = int(h.channels), stored = channels == 3 ? 4 : channels;
+    const gpu_texture::Component component = CopyStorage(h, floatPrecision, sixteen);
+    const uint32_t levels = gpu_texture::FullChainLevels(h.width, h.height);
+    if (shift > 0 || component != h.component || h.levelCount != levels || (levels > 1 && BlitMips())) {
+        // Through float, as the .tx.exr holds the texels.
+        std::vector<float> pixels(size_t(h.width) * h.height * channels);
+        OIIO::TypeDesc type = OIIO::TypeDesc::FLOAT;
+        switch (h.component) {
+        case gpu_texture::Component::Unorm8: type = OIIO::TypeDesc::UINT8; break;
+        case gpu_texture::Component::Unorm16: type = OIIO::TypeDesc::UINT16; break;
+        case gpu_texture::Component::Float16: type = OIIO::TypeDesc::HALF; break;
+        default: break;
+        }
+        if (!OIIO::convert_pixel_values(type, payload.get(), OIIO::TypeDesc::FLOAT, pixels.data(), int(pixels.size())))
+            return nil;
+        payload.reset();
+        return UploadPixels(device, pixels, int(h.width), int(h.height), channels, floatPrecision, shift, sixteen);
+    }
+    if (levels > 1 &&
+        !gpu_texture::ReadLevels(path, h, 1, levels - 1, payload.get() + h.levels[1].offset, &reason))
+        return nil;
+    const size_t componentBytes = gpu_texture::ComponentBytes(component);
+    id<MTLTexture> texture = NewTexture(device, component, int(h.width), int(h.height), stored, int(levels));
+    std::vector<uint8_t> padded;
+    for (uint32_t l = 0; l < levels; ++l) {
+        gpu_texture::Level const& level = h.levels[l];
+        uint8_t const* texels = payload.get() + level.offset;
+        if (stored != channels) {
+            // Three channels padded with a zero fourth.
+            const size_t count = size_t(level.width) * level.height, in = channels * componentBytes,
+                         out = stored * componentBytes;
+            padded.assign(count * out, 0);
+            for (size_t p = 0; p < count; ++p) std::memcpy(padded.data() + p * out, texels + p * in, in);
+            texels = padded.data();
+        }
+        [texture replaceRegion:MTLRegionMake2D(0, 0, level.width, level.height) mipmapLevel:l
+                     withBytes:texels bytesPerRow:NSUInteger(level.width) * stored * componentBytes];
+    }
+    return texture;
+}
+
+// Uploads one image: from its GPU copy when the cache has one, else from the
+// float .tx.exr. `withoutCopy` is set for a texture whose copy is missing
+// (prepared before a GPU device asked for copies, or evicted): the caller
+// writes it afterwards, off the upload's path.
+static id<MTLTexture> UploadImage(id<MTLDevice> device, prism::TextureService& service,
+                                  prism::TextureResource const& resource, bool floatPrecision, int shift,
+                                  bool sixteen, bool* withoutCopy, bool* fromCopy)
+{
+    int width = resource.width(), height = resource.height();
+    const int channels = std::clamp(resource.channels(), 1, 4);
+    std::filesystem::path const& copy = resource.gpuCopyPath();
+    gpu_texture::Header header{};
+    if (CopiesEnabled() && !copy.empty() && gpu_texture::Read(copy, &header, nullptr, nullptr)) {
+        // At 16 bits, the 8-bit copies with mip levels come from their 16-bit
+        // sibling (TextureService::gpuImage writes it once).
+        std::string reason;
+        std::filesystem::path path = copy;
+        if (sixteen) {
+            path = service.gpuImage(resource, 16, &reason);
+            if (path != copy && (path.empty() || !gpu_texture::Read(path, &header, nullptr, &reason))) path.clear();
+        }
+        if (!path.empty() && int(header.width) == width && int(header.height) == height &&
+            int(header.channels) == channels) {
+            if (id<MTLTexture> texture = UploadCopy(device, path, header, floatPrecision, shift, sixteen)) {
+                *fromCopy = true;
+                return texture;
+            }
+        }
+    } else if (CopiesEnabled() && !copy.empty()) {
+        *withoutCopy = true;
+    }
+    std::vector<float> pixels(size_t(width) * height * channels);
+    if (!service.readPixels(resource, 0, 0, width, height, 0, channels, pixels.data()))
+        std::fill(pixels.begin(), pixels.end(), 0.0f);
+    return UploadPixels(device, pixels, width, height, channels, floatPrecision, shift, sixteen);
+}
+
+void MetalDevice::Impl::writeCopies(std::vector<std::shared_ptr<const prism::TextureResource>> resources,
+                                    std::shared_ptr<prism::TextureService> service, bool sixteen)
+{
+    if (resources.empty() || !service) return;
+    copyWriter.run([this, resources = std::move(resources), service = std::move(service), sixteen] {
+        for (auto const& resource : resources) {
+            if (stopCopyWriter) return;
+            std::string reason;
+            if (service->gpuImage(*resource, sixteen ? 16 : 8, &reason).empty() && Verbose())
+                std::cerr << std::format("PrismRT Metal: no GPU copy of {}: {}\n",
+                                         resource->gpuCopyPath().filename().string(), reason);
+        }
+    });
+}
+
+void MetalDevice::Impl::uploadImages()
+{
+    GpuSceneData& d = *data;
+    images.assign(d.images.size(), nil);
+    std::vector<GpuImage> info(d.images.size());
+    std::vector<bool> floatPrecision(d.images.size(), false);
+    for (auto const& environment : d.environments)
+        if (environment.info.y != kImageNone && environment.info.y < d.images.size())
+            floatPrecision[environment.info.y] = true;
+    // Images beyond the memory budget are uploaded at lower resolutions.
+    // At 16-bit precision the k/255 images take 2 bytes per component; which
+    // ones are k/255 is known only once read, so every non-float one counts 2.
+    // The reference texture filter reads the CPU's levels at 16 bits, as on
+    // Vulkan: 8-bit storage would round the k/255 images' minified levels it
+    // filters (a mean of 0.5 stored as 128/255).
+    const bool sixteen = boundScene && (boundScene->gpuTextureFilter == prism::GpuTextureFilter::Reference ||
+                                        boundScene->gpuTexturePrecision == 16);
+    std::vector<gpu::ImageFootprint> footprints(d.images.size());
+    for (size_t i = 0; i < d.images.size(); ++i) {
+        const int channels = std::clamp(d.images[i]->channels(), 1, 4);
+        footprints[i] = {d.images[i]->width(), d.images[i]->height(), channels == 3 ? 4 : channels,
+                         floatPrecision[i] ? 4 : sixteen ? 2 : 1, floatPrecision[i]};
+    }
+    std::vector<int> shift = gpu::FitImages(footprints, gpu::TextureBudget(device.recommendedMaxWorkingSetSize, boundScene ? boundScene->gpuTextureBudgetMiB : 0));
+    size_t reduced = 0;
+    for (int s : shift) reduced += s > 0 ? 1 : 0;
+    if (reduced && reduced != reportedReducedImages) {
+        std::cerr << "PrismRT Metal: " << reduced << " of " << d.images.size()
+                  << " images uploaded at reduced resolution to fit GPU memory "
+                     "(prism:materials:gpuTextureBudgetMiB)\n";
+        reportedReducedImages = reduced;
+    }
+    // Metal creates no 2D texture with a side over 16384 px (every Apple GPU
+    // with ray tracing): larger images are halved to fit it.
+    const size_t capped = gpu::CapImageDimension(footprints, shift, 16384);
+    if (capped && capped != reportedCappedImages) {
+        std::cerr << "PrismRT Metal: " << capped << " of " << d.images.size()
+                  << " images uploaded at reduced resolution to fit the largest texture size (16384 px)\n";
+        reportedCappedImages = capped;
+    }
+    std::vector<size_t> missing;
+    for (size_t i = 0; i < d.images.size(); ++i) {
+        auto const& resource = d.images[i];
+        // w: the finest resident level. Metal uploads each image's whole
+        // chain (no streaming), so its level 0 is resident; the reference
+        // filter reads texels at levels counted from it.
+        info[i].info = {uint32_t(std::max(1, resource->width() >> shift[i])),
+                        uint32_t(std::max(1, resource->height() >> shift[i])),
+                        uint32_t(resource->channels()), 0u};
+        auto found = imageCache.find(resource.get());
+        if (found != imageCache.end() && !found->second.resource.expired() &&
+            found->second.floatPrecision == floatPrecision[i] && found->second.shift == shift[i] &&
+            found->second.sixteen == sixteen)
+            images[i] = found->second.texture;
+        else
+            missing.push_back(i);
+    }
+    // Drop superseded uploads before allocating their replacements.
+    for (size_t i : missing) imageCache.erase(d.images[i].get());
+    auto service = prism::TextureService::Acquire();
+    std::vector<char> withoutCopy(missing.size(), 0), fromCopy(missing.size(), 0);
+    tbb::parallel_for(size_t(0), missing.size(), [&](size_t m) {
+        @autoreleasepool {
+            const size_t i = missing[m];
+            bool without = false, copied = false;
+            images[i] = UploadImage(device, *service, *d.images[i], floatPrecision[i], shift[i], sixteen, &without,
+                                    &copied);
+            withoutCopy[m] = without;
+            fromCopy[m] = copied;
+        }
+    });
+    std::vector<std::shared_ptr<const prism::TextureResource>> uncopied;
+    for (size_t m = 0; m < missing.size(); ++m)
+        if (withoutCopy[m]) uncopied.push_back(d.images[missing[m]]);
+    writeCopies(std::move(uncopied), std::move(service), sixteen);
+    if (!missing.empty() && BlitMips()) {
+        id<MTLCommandBuffer> commands = [queue commandBuffer];
+        id<MTLBlitCommandEncoder> blit = [commands blitCommandEncoder];
+        for (size_t i : missing)
+            if (images[i].mipmapLevelCount > 1) [blit generateMipmapsForTexture:images[i]];
+        [blit endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+    }
+    // Drop images no longer referenced by any live resource.
+    for (auto it = imageCache.begin(); it != imageCache.end();)
+        it = it->second.resource.expired() ? imageCache.erase(it) : std::next(it);
+    for (size_t i : missing)
+        imageCache[d.images[i].get()] = {d.images[i], images[i], floatPrecision[i], shift[i], sixteen};
+    setBuffer(kSlotImages, buffer(info.data(), Bytes(info)));
+    if (Verbose()) {
+        size_t bytes = 0;
+        for (id<MTLTexture> t : images) bytes += t.allocatedSize;
+        const size_t copied = size_t(std::count(fromCopy.begin(), fromCopy.end(), 1));
+        std::cerr << std::format("PrismRT Metal: {} images ({} uploaded, {} from GPU copies), {:.0f} MiB\n",
+                                 images.size(), missing.size(), copied, bytes / 1048576.0);
+    }
+}
+
+static id<MTLAccelerationStructure> BuildStructure(id<MTLDevice> device, id<MTLCommandQueue> queue,
+                                                   MTLAccelerationStructureDescriptor* descriptor)
+{
+    MTLAccelerationStructureSizes sizes = [device accelerationStructureSizesWithDescriptor:descriptor];
+    id<MTLAccelerationStructure> structure = [device newAccelerationStructureWithSize:sizes.accelerationStructureSize];
+    id<MTLBuffer> scratch = [device newBufferWithLength:std::max<NSUInteger>(sizes.buildScratchBufferSize, 16)
+                                                options:MTLResourceStorageModePrivate];
+    id<MTLCommandBuffer> commands = [queue commandBuffer];
+    id<MTLAccelerationStructureCommandEncoder> encoder = [commands accelerationStructureCommandEncoder];
+    [encoder buildAccelerationStructure:structure descriptor:descriptor scratchBuffer:scratch scratchBufferOffset:0];
+    [encoder endEncoding];
+    [commands commit];
+    [commands waitUntilCompleted];
+    return commands.status == MTLCommandBufferStatusCompleted ? structure : nil;
+}
+
+bool MetalDevice::Impl::buildAccelerationStructures(bool keepPrimitives, std::string* error, bool motionMode)
+{
+    GpuSceneData const& d = *data;
+    // A blurring render's deforming prototypes (refit per pass).
+    std::unordered_set<uint32_t> deforming;
+    if (motionMode && motion.overlay)
+        deforming.insert(motion.overlay->deformingPrototypes.begin(), motion.overlay->deformingPrototypes.end());
+    motion.refitOfPrototype.clear();
+    motion.instances = nil;
+    motion.top = nil;
+    motion.scratch = nil;
+    motion.topScratchOffset = 0;
+    std::vector<id<MTLBuffer>> boxes;
+    std::vector<MTLPrimitiveAccelerationStructureDescriptor*> descriptors;
+    std::vector<uint32_t> builtStructure; // per descriptor: its primitiveStructures index
+    // Without the whole primitive level kept, the structures of prototypes
+    // whose geometry did not change (the same key: an edit of other meshes)
+    // are still kept; the others are built. Structures a blurring render
+    // refits are never kept: their geometry moved.
+    std::vector<id<MTLAccelerationStructure>> previousLevel;
+    std::unordered_map<gpu::PrototypeKey, uint32_t, gpu::PrototypeKeyHash> previousOf;
+    if (!keepPrimitives) {
+        previousLevel = std::move(primitiveStructures);
+        primitiveStructures.clear();
+        for (uint32_t i = 0; i < previousLevel.size(); ++i)
+            if (d.keyed && i < primitiveKeys.size() && !primitiveRefits[i] && previousLevel[i])
+                previousOf.emplace(primitiveKeys[i], i);
+        primitiveKeys.clear();
+        primitiveRefits.clear();
+        structureOfPrototype.assign(d.prototypes.size(), ~0u);
+    } else if (d.keyed) {
+        // The same content under new keys (geometry converted again).
+        for (size_t p = 0; p < d.prototypes.size() && p < structureOfPrototype.size(); ++p)
+            if (structureOfPrototype[p] < primitiveKeys.size()) primitiveKeys[structureOfPrototype[p]] = d.prototypeKeys[p];
+    }
+    keptStructures = keepPrimitives ? uint32_t(primitiveStructures.size()) : 0u;
+    builtStructures = 0;
+    for (size_t p = 0; p < d.prototypes.size() && !keepPrimitives; ++p) {
+        GpuPrototype const& proto = d.prototypes[p];
+        if (proto.info.w == 0) continue;
+        const bool refits = deforming.contains(uint32_t(p));
+        const gpu::PrototypeKey key = d.keyed ? d.prototypeKeys[p] : gpu::PrototypeKey{};
+        if (!refits) {
+            if (auto kept = previousOf.find(key); kept != previousOf.end()) {
+                structureOfPrototype[p] = uint32_t(primitiveStructures.size());
+                primitiveStructures.push_back(previousLevel[kept->second]);
+                primitiveKeys.push_back(key);
+                primitiveRefits.push_back(false);
+                previousLevel[kept->second] = nil;
+                previousOf.erase(kept);
+                ++keptStructures;
+                continue;
+            }
+        }
+        MTLAccelerationStructureGeometryDescriptor* geometry = nil;
+        if (proto.info.x == kProtoSpheres) {
+            std::vector<MTLAxisAlignedBoundingBox> bounds(proto.info.w);
+            for (uint32_t s = 0; s < proto.info.w; ++s) {
+                float4 const& sphere = d.spheres[proto.info.z + s];
+                const float r = std::abs(sphere.w);
+                bounds[s].min = {sphere.x - r, sphere.y - r, sphere.z - r};
+                bounds[s].max = {sphere.x + r, sphere.y + r, sphere.z + r};
+            }
+            id<MTLBuffer> boxBuffer = buffer(bounds.data(), Bytes(bounds));
+            boxes.push_back(boxBuffer);
+            auto* box = [MTLAccelerationStructureBoundingBoxGeometryDescriptor descriptor];
+            box.boundingBoxBuffer = boxBuffer;
+            box.boundingBoxCount = proto.info.w;
+            box.boundingBoxStride = sizeof(MTLAxisAlignedBoundingBox);
+            box.opaque = NO;
+            geometry = box;
+        } else {
+            auto* triangles = [MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
+            triangles.vertexBuffer = buffers[kSlotPositions];
+            triangles.vertexBufferOffset = NSUInteger(proto.info.y) * 12;
+            triangles.vertexStride = 12;
+            triangles.vertexFormat = MTLAttributeFormatFloat3;
+            triangles.indexBuffer = buffers[kSlotIndices];
+            triangles.indexBufferOffset = NSUInteger(proto.info.z) * 12;
+            triangles.indexType = MTLIndexTypeUInt32;
+            triangles.triangleCount = proto.info.w;
+            triangles.opaque = YES;
+            geometry = triangles;
+        }
+        auto* descriptor = [MTLPrimitiveAccelerationStructureDescriptor descriptor];
+        descriptor.geometryDescriptors = @[geometry];
+        const uint32_t structure = uint32_t(primitiveStructures.size());
+        if (refits) {
+            descriptor.usage = MTLAccelerationStructureUsageRefit;
+            Motion::Refit refit;
+            refit.structure = structure;
+            refit.descriptor = descriptor;
+            if (proto.info.x == kProtoSpheres) refit.boxes = boxes.back();
+            motion.refitOfPrototype.emplace(uint32_t(p), refit);
+        }
+        structureOfPrototype[p] = structure;
+        primitiveStructures.push_back(nil); // made below, with the sizes
+        primitiveKeys.push_back(key);
+        primitiveRefits.push_back(refits);
+        builtStructure.push_back(structure);
+        descriptors.push_back(descriptor);
+        ++builtStructures;
+    }
+    // The kept structures of prototypes the scene no longer has are released
+    // with previousLevel.
+    // All primitive structures build in one command buffer, sharing one
+    // scratch allocation (scenes can hold thousands of small prototypes).
+    std::vector<NSUInteger> scratchOffsets(descriptors.size());
+    std::vector<NSUInteger> refitScratch(primitiveStructures.size(), 0); // per structure
+    NSUInteger scratchSize = 0;
+    for (size_t i = 0; i < descriptors.size(); ++i) {
+        MTLAccelerationStructureSizes sizes = [device accelerationStructureSizesWithDescriptor:descriptors[i]];
+        primitiveStructures[builtStructure[i]] = [device newAccelerationStructureWithSize:sizes.accelerationStructureSize];
+        scratchOffsets[i] = scratchSize;
+        scratchSize += (sizes.buildScratchBufferSize + 255) & ~NSUInteger(255);
+        refitScratch[builtStructure[i]] = sizes.refitScratchBufferSize;
+    }
+    // The refits' scratch: one allocation, kept with the structures.
+    NSUInteger refitScratchSize = 0;
+    for (auto& [prototype, refit] : motion.refitOfPrototype) {
+        refit.scratchOffset = refitScratchSize;
+        refitScratchSize += (refitScratch[refit.structure] + 255) & ~NSUInteger(255);
+    }
+    if (!descriptors.empty()) {
+        id<MTLBuffer> scratch = [device newBufferWithLength:std::max<NSUInteger>(scratchSize, 256)
+                                                    options:MTLResourceStorageModePrivate];
+        id<MTLCommandBuffer> commands = [queue commandBuffer];
+        id<MTLAccelerationStructureCommandEncoder> encoder = [commands accelerationStructureCommandEncoder];
+        for (size_t i = 0; i < descriptors.size(); ++i)
+            [encoder buildAccelerationStructure:primitiveStructures[builtStructure[i]] descriptor:descriptors[i]
+                                  scratchBuffer:scratch scratchBufferOffset:scratchOffsets[i]];
+        [encoder endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+        if (commands.status != MTLCommandBufferStatusCompleted) {
+            if (error) *error = "primitive acceleration structure build failed";
+            return false;
+        }
+    }
+
+    const size_t count = d.instances.size();
+    id<MTLBuffer> instanceBuffer = buffer(nullptr, std::max<size_t>(1, count) * sizeof(MTLAccelerationStructureInstanceDescriptor));
+    auto* instances = static_cast<MTLAccelerationStructureInstanceDescriptor*>(instanceBuffer.contents);
+    for (size_t i = 0; i < count; ++i) {
+        auto& instance = instances[i];
+        std::memset(&instance, 0, sizeof(instance));
+        auto const& m = d.instanceTransforms[i]; // row-major 3x4
+        for (int c = 0; c < 4; ++c)
+            instance.transformationMatrix.columns[c] = MTLPackedFloat3Make(m[c], m[4 + c], m[8 + c]);
+        instance.options = MTLAccelerationStructureInstanceOptionDisableTriangleCulling;
+        // prism:geometry:honorDoubleSided: the trace skips culled back faces itself.
+        if ((d.instances[i].info.y & kInstanceCullBackFaces) != 0u)
+            instance.options |= MTLAccelerationStructureInstanceOptionNonOpaque;
+        instance.mask = (d.instances[i].info.y & kInstanceOpaque) != 0u ? kMaskOpaque : kMaskNonOpaque;
+        instance.accelerationStructureIndex = structureOfPrototype[d.instances[i].info.x];
+    }
+    NSMutableArray<id<MTLAccelerationStructure>>* structures = [NSMutableArray array];
+    for (id<MTLAccelerationStructure> s : primitiveStructures) [structures addObject:s];
+    auto* descriptor = [MTLInstanceAccelerationStructureDescriptor descriptor];
+    descriptor.instancedAccelerationStructures = structures;
+    descriptor.instanceCount = count;
+    descriptor.instanceDescriptorBuffer = instanceBuffer;
+    if (motionMode) {
+        // A blurring render refits the instance structure per pass: it keeps
+        // its descriptors.
+        descriptor.usage = MTLAccelerationStructureUsageRefit;
+        MTLAccelerationStructureSizes sizes = [device accelerationStructureSizesWithDescriptor:descriptor];
+        motion.instances = instanceBuffer;
+        motion.top = descriptor;
+        motion.topScratchOffset = refitScratchSize;
+        const NSUInteger topScratch = std::max(sizes.refitScratchBufferSize, sizes.buildScratchBufferSize);
+        motion.scratch = [device newBufferWithLength:std::max<NSUInteger>(refitScratchSize + topScratch, 256)
+                                             options:MTLResourceStorageModePrivate];
+    }
+    instanceStructure = BuildStructure(device, queue, descriptor);
+    if (!instanceStructure) {
+        if (error) *error = "instance acceleration structure build failed";
+        return false;
+    }
+#if PRISM_HAS_METAL_IRCONVERTER
+    // The shader converter's kernels reach the structure through this header
+    // (the SPIRV-Cross path binds the structure itself).
+    const size_t headerSize = sizeof(IRRaytracingAccelerationStructureGPUHeader);
+    accelerationHeader = buffer(nullptr, headerSize + sizeof(uint32_t) * std::max<size_t>(1, count));
+    std::vector<uint32_t> contributions(std::max<size_t>(1, count), 0);
+    auto* header = static_cast<uint8_t*>(accelerationHeader.contents);
+    IRRaytracingSetAccelerationStructure(header, instanceStructure.gpuResourceID, header + headerSize,
+                                         accelerationHeader.gpuAddress + headerSize, contributions.data(),
+                                         contributions.size());
+#endif
+    return true;
+}
+
+void MetalDevice::Impl::releaseMotion()
+{
+    motion.overlay.reset();
+    motion.bound = false;
+    motion.placed = false;
+    motion.refits = 0;
+    motion.refitOfPrototype.clear();
+    motion.instances = nil;
+    motion.top = nil;
+    motion.scratch = nil;
+}
+
+// Writes `size` bytes at `offset` of a scene slot (shared storage: the host
+// writes it in place, with no dispatch in flight).
+static void WriteEntries(id<MTLBuffer> buffer, size_t offset, const void* bytes, size_t size)
+{
+    if (!size || !buffer || offset + size > buffer.length) return;
+    std::memcpy(static_cast<uint8_t*>(buffer.contents) + offset, bytes, size);
+}
+
+bool MetalDevice::Impl::setInstant(SceneManager& scene, std::shared_ptr<const prism::motion::Layer> const& layer,
+                                   double time, std::string* error)
+{
+    GpuSceneData const& d = *data;
+    auto bindSlots = [&](std::vector<LightRecord> const& lights, std::vector<float4> const& alias,
+                         std::vector<GpuMaterial> const& materials, std::vector<GpuInstance> const& instances,
+                         std::vector<uint32_t> const& primitiveMaterials) {
+        setBuffer(kSlotLights, buffer(lights.data(), Bytes(lights)));
+        setBuffer(kSlotLightAlias, buffer(alias.data(), Bytes(alias)));
+        setBuffer(kSlotMaterials, buffer(materials.data(), Bytes(materials)));
+        setBuffer(kSlotInstances, buffer(instances.data(), Bytes(instances)));
+        setBuffer(kSlotPrimitiveMaterials, buffer(primitiveMaterials.data(), Bytes(primitiveMaterials)));
+    };
+    if (!layer) {
+        // Motion blur off: the static scene again (its light data, the
+        // deformed prototypes' geometry, structures without refits).
+        if (!motion.bound) return true;
+        if (!motion.overlay->deformingPrototypes.empty()) {
+            WriteEntries(buffers[kSlotPositions], 0, d.positions.data(), Bytes(d.positions));
+            WriteEntries(buffers[kSlotNormals], 0, d.normals.data(), Bytes(d.normals));
+            WriteEntries(buffers[kSlotTangents], 0, d.tangents.data(), Bytes(d.tangents));
+            WriteEntries(buffers[kSlotSpheres], 0, d.spheres.data(), Bytes(d.spheres));
+        }
+        releaseMotion();
+        bindSlots(d.lights, d.lightAlias, d.materials, d.instances, d.primitiveMaterials);
+        if (!buildAccelerationStructures(false, error)) return false;
+        writeHeap();
+        return true;
+    }
+    if (!motion.overlay || motion.overlay->layer() != layer) {
+        // Another shutter: back to the static scene first.
+        if (motion.bound && !setInstant(scene, nullptr, 0.0, error)) return false;
+        auto const start = Clock::now();
+        motion.overlay = std::make_unique<gpu::GpuMotion>(scene, d, layer);
+        if (gpu::GpuVerbose())
+            std::cerr << std::format("PrismRT Metal: motion blur overlay in {:.3f} s ({} deforming prototypes)\n",
+                                     SecondsSince(start), motion.overlay->deformingPrototypes.size());
+    }
+    if (!motion.bound) {
+        gpu::GpuMotion const& o = *motion.overlay;
+        bindSlots(o.lights, o.lightAlias, o.materials, o.instances, o.primitiveMaterials);
+        if (!buildAccelerationStructures(false, error, true)) return false;
+        writeHeap();
+        motion.bound = true;
+        motion.placed = false;
+        motion.refits = 0;
+    }
+    if (motion.placed && motion.time == time) return true;
+    gpu::GpuInstant instant;
+    motion.overlay->at(time, instant);
+    auto* descriptors = static_cast<MTLAccelerationStructureInstanceDescriptor*>(motion.instances.contents);
+    const size_t instanceCount = d.instances.size();
+    for (auto const& entry : instant.instances) {
+        if (entry.index >= instanceCount) continue;
+        WriteEntries(buffers[kSlotInstances], size_t(entry.index) * sizeof(GpuInstance), &entry.record,
+                     sizeof(GpuInstance));
+        auto const& m = entry.transform; // row-major 3x4
+        for (int c = 0; c < 4; ++c)
+            descriptors[entry.index].transformationMatrix.columns[c] = MTLPackedFloat3Make(m[c], m[4 + c], m[8 + c]);
+    }
+    for (auto const& [index, record] : instant.lights)
+        WriteEntries(buffers[kSlotLights], size_t(index) * sizeof(LightRecord), &record, sizeof(LightRecord));
+    for (auto const& [index, entry] : instant.lightAlias)
+        WriteEntries(buffers[kSlotLightAlias], size_t(index) * sizeof(float4), &entry, sizeof(float4));
+    for (auto const& run : instant.densities)
+        WriteEntries(buffers[kSlotPrimitiveMaterials], size_t(run.first) * 4, run.values.data(), run.values.size() * 4);
+    for (auto const& v : instant.vertices) {
+        WriteEntries(buffers[kSlotPositions], size_t(v.first) * 12, v.positions.data(), v.positions.size() * 4);
+        WriteEntries(buffers[kSlotNormals], size_t(v.first) * 12, v.normals.data(), v.normals.size() * 4);
+        WriteEntries(buffers[kSlotTangents], size_t(v.first) * 16, v.tangents.data(), v.tangents.size() * 4);
+    }
+    for (auto const& sp : instant.spheres) {
+        WriteEntries(buffers[kSlotSpheres], size_t(sp.first) * sizeof(float4), sp.spheres.data(),
+                     sp.spheres.size() * sizeof(float4));
+        auto refit = motion.refitOfPrototype.find(sp.prototype);
+        if (refit == motion.refitOfPrototype.end() || !refit->second.boxes) continue;
+        auto* bounds = static_cast<MTLAxisAlignedBoundingBox*>(refit->second.boxes.contents);
+        const size_t n = std::min<size_t>(sp.spheres.size(), refit->second.boxes.length / sizeof(MTLAxisAlignedBoundingBox));
+        for (size_t i = 0; i < n; ++i) {
+            float4 const& c = sp.spheres[i];
+            const float r = std::abs(c.w);
+            bounds[i].min = {c.x - r, c.y - r, c.z - r};
+            bounds[i].max = {c.x + r, c.y + r, c.z + r};
+        }
+    }
+    const bool deforms = !instant.vertices.empty() || !instant.spheres.empty();
+    if (!deforms && instant.instances.empty()) {
+        motion.time = time;
+        motion.placed = true;
+        return true;
+    }
+    @autoreleasepool {
+        id<MTLCommandBuffer> commands = [queue commandBuffer];
+        if (deforms && !motion.refitOfPrototype.empty()) {
+            id<MTLAccelerationStructureCommandEncoder> refits = [commands accelerationStructureCommandEncoder];
+            for (auto const& [prototype, refit] : motion.refitOfPrototype)
+                [refits refitAccelerationStructure:primitiveStructures[refit.structure] descriptor:refit.descriptor
+                                       destination:nil scratchBuffer:motion.scratch
+                               scratchBufferOffset:refit.scratchOffset];
+            [refits endEncoding];
+        }
+        // The instance structure, in an encoder after the primitive refits:
+        // refitted, or rebuilt every kTopLevelRebuild passes (refits keep the
+        // first build's hierarchy, which degrades as instances travel).
+        id<MTLAccelerationStructureCommandEncoder> encoder = [commands accelerationStructureCommandEncoder];
+        const bool rebuild = ++motion.refits >= kTopLevelRebuild;
+        if (rebuild) motion.refits = 0;
+        if (rebuild)
+            [encoder buildAccelerationStructure:instanceStructure descriptor:motion.top scratchBuffer:motion.scratch
+                            scratchBufferOffset:motion.topScratchOffset];
+        else
+            [encoder refitAccelerationStructure:instanceStructure descriptor:motion.top destination:nil
+                                  scratchBuffer:motion.scratch scratchBufferOffset:motion.topScratchOffset];
+        [encoder endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+        if (commands.status != MTLCommandBufferStatusCompleted) {
+            if (error) *error = std::string("Metal acceleration structure refit failed: ") +
+                (commands.error ? commands.error.localizedDescription.UTF8String : "unknown error");
+            return false;
+        }
+    }
+    motion.time = time;
+    motion.placed = true;
+    return true;
+}
+
+void MetalDevice::Impl::writeHeap()
+{
+#if PRISM_HAS_METAL_IRCONVERTER
+    const size_t entries = kSlotImageBase + std::max<size_t>(1, images.size());
+    if (!resourceHeap || resourceHeap.length < entries * sizeof(IRDescriptorTableEntry))
+        resourceHeap = buffer(nullptr, entries * sizeof(IRDescriptorTableEntry));
+    auto* heap = static_cast<IRDescriptorTableEntry*>(resourceHeap.contents);
+    std::memset(heap, 0, entries * sizeof(IRDescriptorTableEntry));
+    for (int slot = 0; slot < kSlotCount; ++slot) {
+        if (slot == kSlotAccel || !buffers[slot]) continue;
+        IRDescriptorTableSetBuffer(&heap[slot], buffers[slot].gpuAddress, buffers[slot].length);
+    }
+    if (accelerationHeader) IRDescriptorTableSetAccelerationStructure(&heap[kSlotAccel], accelerationHeader.gpuAddress);
+    for (size_t i = 0; i < images.size(); ++i)
+        IRDescriptorTableSetTexture(&heap[kSlotImageBase + i], images[i], 0.0f, 0);
+#endif
+    if (SpirvCrossPath()) {
+        // One 8-byte entry per binding (metal_spirv_cross.h).
+        const size_t count = metal::SpirvImageBase() + std::max<size_t>(1, images.size());
+        if (!argumentBuffer || argumentBuffer.length < count * sizeof(uint64_t))
+            argumentBuffer = buffer(nullptr, count * sizeof(uint64_t));
+        auto* table = static_cast<uint64_t*>(argumentBuffer.contents);
+        std::memset(table, 0, count * sizeof(uint64_t));
+        for (int slot = 0; slot < kSlotCount; ++slot)
+            if (slot != kSlotAccel && buffers[slot]) table[slot] = buffers[slot].gpuAddress;
+        if (instanceStructure) table[kSlotAccel] = ResourceId(instanceStructure.gpuResourceID);
+        for (size_t i = 0; i < samplers.size(); ++i) table[kSlotImageBase + i] = ResourceId(samplers[i].gpuResourceID);
+        for (size_t i = 0; i < images.size(); ++i)
+            table[metal::SpirvImageBase() + i] = ResourceId(images[i].gpuResourceID);
+    }
+
+    readResources = [NSMutableArray array];
+    for (int slot = 0; slot < kSlotCount; ++slot)
+        if (buffers[slot]) [readResources addObject:buffers[slot]];
+    for (id<MTLTexture> t : images) [readResources addObject:t];
+    for (id<MTLAccelerationStructure> s : primitiveStructures) [readResources addObject:s];
+    if (instanceStructure) [readResources addObject:instanceStructure];
+    if (accelerationHeader) [readResources addObject:accelerationHeader];
+}
+
+bool MetalDevice::Impl::buildPipeline(std::string* error)
+{
+    auto const start = Clock::now();
+    std::string layoutReason;
+    const auto shared = layoutCode(data->mdlMaterials, /*track=*/true, &layoutReason);
+    gpu::MdlShaderCode const& code = *shared;
+    if (!code.success)
+        std::cerr << "PrismRT Metal: MDL materials unavailable on the GPU (" << code.error << ")\n";
+    for (size_t i = 0; i < code.materials.size(); ++i)
+        if (code.success && !code.materials[i].valid)
+            std::cerr << "PrismRT Metal: MDL material rendered as invalid: " << code.materials[i].error << '\n';
+    gpu::ApplyMdlShaderCode(*data, code);
+    mdlTextureCount = uint32_t(data->mdlTextures.size());
+    setBuffer(kSlotArgumentBlocks, buffer(code.argumentBlocks.data(), code.argumentBlocks.size()));
+    setBuffer(kSlotRoData, buffer(code.roData.data(), code.roData.size()));
+    // The kernel features the scene may use (kernel_features.h): the others are
+    // compiled out, so a kernel carries no code of features it cannot reach. An
+    // edit that turns one on (a light added, a cutout material) builds it again.
+    const uint32_t features = gpu::SceneKernelFeatures(*data, code, /*textureFeedback=*/false) |
+        gpu::ForcedKernelFeatures();
+    // The same generated code and features keep their pipelines (the light AOV
+    // variant's too). An edit of material arguments makes new code with the
+    // same text: the argument blocks, bound above, are all that differs.
+    if (pipeline && pipelineCode && features == pipelineFeatures && SameShaderText(*shared, *pipelineCode))
+        return true;
+    pipelineCode = nullptr;
+    pipeline = nil;
+    callables = nullptr;
+    if (gpu::GpuVerbose())
+        std::cerr << "PrismRT Metal: kernel features: without " << gpu::AbsentKernelFeatures(features) << '\n';
+    if (shared->perProgram && (Verbose() || gpu::GpuVerbose()))
+        std::cerr << "PrismRT Metal: material callables (" << layoutReason << ")\n";
+    // Frames will ask for the light AOVs: their variant compiles alongside this kernel.
+    {
+        std::lock_guard lock(aovCompileMutex);
+        kernelCompiling = shared;
+        kernelCompilingFeatures = features;
+    }
+    if (expectAovs.load()) startAovCompile(shared, features);
+    // A local for the out parameter: ARC does not write back through the address of a member.
+    id<MTLComputePipelineState> compiled = nil;
+    std::shared_ptr<const CallablePipeline> calls;
+    const bool kernelCompiled = compileLayout(code, features, false, &compiled, &calls, error);
+    {
+        std::lock_guard lock(aovCompileMutex);
+        kernelCompiling.reset();
+    }
+    if (!kernelCompiled) return false;
+    pipeline = compiled;
+    callables = std::move(calls);
+    pipelineCode = shared;
+    pipelineFeatures = features;
+    if (Verbose()) std::cerr << std::format("PrismRT Metal: total shader setup {:.1f} s\n", SecondsSince(start));
+    return true;
+}
+
+bool MetalDevice::Impl::prepareLightAovs(std::string* error)
+{
+    if (!pipelineCode || !pipeline) {
+        if (error) *error = "no pipeline";
+        return false;
+    }
+    usesAovs = true;
+    if (aovBase == pipelineCode && aovFeatures == pipelineFeatures && aovPipeline) return true;
+    expectAovs.store(true);
+    // The variant compiling alongside the kernel: then a lookup in `pipelines`.
+    auto const waitStart = Clock::now();
+    joinAovCompiles(&pipelineCode);
+    const double waitSeconds = SecondsSince(waitStart);
+    auto const kernelStart = Clock::now();
+    id<MTLComputePipelineState> variant = nil;
+    std::shared_ptr<const CallablePipeline> calls;
+    if (!compileLayout(*pipelineCode, pipelineFeatures, true, &variant, &calls, error)) return false;
+    if (prism::load_profile::Enabled())
+        prism::load_profile::Mark("metal.light_aovs", std::format("wait_s={:.3f} kernel_s={:.3f}", waitSeconds,
+                                                                  SecondsSince(kernelStart)));
+    aovPipeline = variant;
+    aovCallables = std::move(calls);
+    aovBase = pipelineCode;
+    aovFeatures = pipelineFeatures;
+    return true;
+}
+
+void MetalDevice::Impl::startAovCompile(std::shared_ptr<const gpu::MdlShaderCode> const& base, uint32_t features)
+{
+    std::vector<std::thread> finished;
+    {
+        std::lock_guard lock(aovCompileMutex);
+        // Before any finished worker is taken out: a return must not leave a
+        // joinable thread to be destroyed (std::terminate).
+        for (auto const& compile : aovCompiles)
+            if (compile.base == base && compile.features == features) return;
+        for (auto it = aovCompiles.begin(); it != aovCompiles.end();) {
+            if (it->done->load()) {
+                finished.push_back(std::move(it->worker));
+                it = aovCompiles.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        aovCompiles.push_back({base, features, done, std::thread([this, base, features, done] {
+            @autoreleasepool {
+                id<MTLComputePipelineState> variant = nil;
+                std::string ignored; // a failure shows when prepareLightAovs asks for the variant
+                compileLayout(*base, features, true, &variant, nullptr, &ignored);
+            }
+            done->store(true);
+        })});
+    }
+    for (auto& worker : finished) worker.join();
+}
+
+void MetalDevice::Impl::joinAovCompiles(std::shared_ptr<const gpu::MdlShaderCode> const* base)
+{
+    std::vector<std::thread> workers;
+    {
+        std::lock_guard lock(aovCompileMutex);
+        for (auto it = aovCompiles.begin(); it != aovCompiles.end();) {
+            if (!base || it->base == *base) {
+                workers.push_back(std::move(it->worker));
+                it = aovCompiles.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    for (auto& worker : workers) worker.join();
+}
+
+bool MetalDevice::Impl::compileKernel(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                                      id<MTLComputePipelineState>* result, std::string* error)
+{
+    std::string mdlCode;
+    if (!gpu::RewriteHlslToFp32(code.code, &mdlCode, error)) return false;
+    std::string source;
+    const bool spirvCross = SpirvCrossPath();
+    if (!gpu::AssembleShader("gpu/kernel.hlsl", {spirvCross ? "gpu/metal_spirv" : "gpu/metal"}, mdlCode, &source,
+                             error))
+        return false;
+    source = gpu::KernelFeatureDefines(features) + source;
+    // Programs translated alone keep their own resource tables in the kernel.
+    if (code.form != prism::material::ProgramForm::HlslSource) source = "#define PRISM_MDL_PROGRAM_TABLES 1\n" + source;
+    if (lightAovs) source = "#define PRISM_LIGHT_AOVS 1\n" + source;
+    source = ShaderSaltDefine() + source;
+    // The SPIRV-Cross path's keys differ by the translation's signature as well.
+    const std::string key = spirvCross ? gpu::SourceDigest(source + metal::SpirvToMslSignature())
+                                       : gpu::SourceDigest(source);
+    {
+        std::lock_guard lock(pipelinesMutex);
+        if (auto found = pipelines.find(key); found != pipelines.end()) {
+            *result = found->second;
+            return true;
+        }
+        // A kernel that failed to compile fails again: do not retry it every frame.
+        if (auto failed = failedPipelines.find(key); failed != failedPipelines.end()) {
+            if (error) *error = failed->second;
+            return false;
+        }
+    }
+    auto remember = [&](bool ok) {
+        if (!ok) {
+            std::lock_guard lock(pipelinesMutex);
+            failedPipelines[key] = error ? *error : std::string("GPU kernel compilation failed");
+        }
+        return ok;
+    };
+    const auto cacheDirectory = gpu::ShaderCacheDirectory("metal");
+    const auto cached = cacheDirectory / (key + ".metallib");
+    std::vector<char> metallib;
+    auto const kernelStart = Clock::now();
+    double dxcSeconds = 0.0, convertSeconds = 0.0;
+    // The metallib (converter) or the MSL (SPIRV-Cross path) came from the cache.
+    bool fromDisk = !spirvCross && ReadFile(cached, &metallib);
+    id<MTLLibrary> library = nil;
+    NSError* nsError = nil;
+    auto const libraryStart = Clock::now();
+    if (spirvCross) {
+        if (!remember(compileSpirvCrossKernel(source, key, code.programCount, lightAovs, &library, &fromDisk, error)))
+            return false;
+    }
+#if PRISM_HAS_METAL_IRCONVERTER
+    else if (!fromDisk) {
+        std::cerr << "PrismRT Metal: compiling the GPU kernel" << (lightAovs ? " with light AOVs" : "") << " ("
+                  << code.programCount << " MDL programs); this happens once per material set\n";
+        auto const dxcStart = Clock::now();
+        std::vector<char> dxil;
+        if (!remember(gpu::CompileHlsl(source, gpu::HlslTarget::Dxil, cacheDirectory, &dxil, error)))
+            return false;
+        dxcSeconds = SecondsSince(dxcStart);
+        auto const convertStart = Clock::now();
+        if (!remember(ConvertToMetallib(dxil, &metallib, error))) return false;
+        convertSeconds = SecondsSince(convertStart);
+        WriteFileAtomically(cached, metallib.data(), metallib.size());
+        std::cerr << std::format("PrismRT Metal: DXC {:.1f} s, shader converter {:.1f} s\n", dxcSeconds,
+                                 convertSeconds);
+    }
+#endif
+    if (!spirvCross) {
+        dispatch_data_t bytes = dispatch_data_create(metallib.data(), metallib.size(), nullptr,
+                                                     DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+        library = [device newLibraryWithData:bytes error:&nsError];
+    }
+    if (!library) {
+        if (error) *error = std::string("Metal library: ") + nsError.localizedDescription.UTF8String;
+        return remember(false);
+    }
+    const double librarySeconds = SecondsSince(libraryStart);
+    auto const pipelineStart = Clock::now();
+    id<MTLFunction> function = [library newFunctionWithName:library.functionNames.firstObject];
+    if (!function) {
+        if (error) *error = "Metal library: no kernel function";
+        return remember(false);
+    }
+    id<MTLComputePipelineState> state = nil;
+    bool fromArchive = false;
+    if (spirvCross) {
+        // The kernel's threadgroups are 64 threads (numthreads, dispatch), a
+        // bound MSL does not carry; the shader converter's pipelines have it
+        // from numthreads.
+        MTLComputePipelineDescriptor* descriptor = [MTLComputePipelineDescriptor new];
+        descriptor.computeFunction = function;
+        descriptor.maxTotalThreadsPerThreadgroup = 64;
+        state = ArchivedComputePipeline(device, descriptor,
+                                        BinaryArchivePath(device, cacheDirectory, key, SpirvCrossMathMode()),
+                                        &fromArchive, &nsError);
+    } else {
+        state = [device newComputePipelineStateWithFunction:function error:&nsError];
+    }
+    if (!state) {
+        if (error) *error = std::string("Metal pipeline: ") + nsError.localizedDescription.UTF8String;
+        return remember(false);
+    }
+    {
+        std::lock_guard lock(pipelinesMutex);
+        pipelines[key] = state;
+    }
+    *result = state;
+    if (prism::load_profile::Enabled())
+        prism::load_profile::Mark("metal.kernel",
+            std::format("variant={} metallib={} archive={} dxc_ms={:.0f} convert_ms={:.0f} library_ms={:.0f} "
+                        "pipeline_ms={:.0f} total_ms={:.0f} kb={}", lightAovs ? "light_aovs" : "main",
+                        fromDisk ? "cached" : "compiled", fromArchive ? "hit" : "miss",
+                        dxcSeconds * 1e3, convertSeconds * 1e3, librarySeconds * 1e3,
+                        SecondsSince(pipelineStart) * 1e3, SecondsSince(kernelStart) * 1e3, metallib.size() / 1024));
+    if (Verbose() || SecondsSince(pipelineStart) > 1.0)
+        std::cerr << std::format("PrismRT Metal: pipeline {:.1f} s{}\n", SecondsSince(pipelineStart),
+                                 fromArchive ? " (binary archive)" : "");
+    return true;
+}
+
+bool MetalDevice::Impl::compileSpirvCrossKernel(std::string const& source, std::string const& key,
+                                                uint32_t programCount, bool lightAovs, id<MTLLibrary>* library,
+                                                bool* fromCache, std::string* error)
+{
+    const auto cacheDirectory = gpu::ShaderCacheDirectory("metal");
+    const auto cached = cacheDirectory / (key + ".metal");
+    std::vector<char> msl;
+    *fromCache = ReadFile(cached, &msl);
+    if (!*fromCache) {
+        std::cerr << "PrismRT Metal: compiling the GPU kernel (SPIRV-Cross path)" << (lightAovs ? " with light AOVs" : "")
+                  << " (" << programCount << " MDL programs); this happens once per material set\n";
+        auto const dxcStart = Clock::now();
+        std::vector<char> bytes;
+        if (!gpu::CompileHlsl(source, gpu::HlslTarget::SpirvOptimized, cacheDirectory, &bytes, error)) return false;
+        const double dxcSeconds = SecondsSince(dxcStart);
+        auto const crossStart = Clock::now();
+        std::vector<uint32_t> spirv(bytes.size() / sizeof(uint32_t));
+        std::memcpy(spirv.data(), bytes.data(), spirv.size() * sizeof(uint32_t));
+        std::string text;
+        if (!metal::SpirvToMsl(spirv, &text, error)) return false;
+        msl.assign(text.begin(), text.end());
+        WriteFileAtomically(cached, msl.data(), msl.size());
+        std::cerr << std::format("PrismRT Metal: DXC (SPIR-V) {:.2f} s, SPIRV-Cross {:.2f} s, {} KB of MSL\n",
+                                 dxcSeconds, SecondsSince(crossStart), msl.size() >> 10);
+    }
+    MTLCompileOptions* options = [MTLCompileOptions new];
+    options.languageVersion = MTLLanguageVersion3_1;
+    SetSpirvCrossMathMode(options);
+    NSString* text = [[NSString alloc] initWithBytes:msl.data() length:msl.size() encoding:NSUTF8StringEncoding];
+    NSError* nsError = nil;
+    *library = [device newLibraryWithSource:text options:options error:&nsError];
+    if (!*library) {
+        if (error) *error = std::string("Metal library (MSL): ") + nsError.localizedDescription.UTF8String;
+        return false;
+    }
+    return true;
+}
+
+std::shared_ptr<const gpu::MdlShaderCode> MetalDevice::Impl::layoutCode(std::vector<Material const*> const& materials,
+                                                                         bool track, std::string* reason)
+{
+    const prism::material::CallableMode mode = MetalCallableMode();
+    if (mode != prism::material::CallableMode::Never) {
+        auto set = gpu::CachedProgramShaderCode(materials);
+        bool usable = set && set->success && set->perProgram && !set->programs.empty();
+        for (size_t p = 0; usable && p < set->programs.size(); ++p)
+            usable = set->programs[p]->form == prism::material::ProgramForm::HlslSource;
+        if (usable) {
+            if (track) {
+                std::vector<std::string> digests;
+                for (auto const& program : set->programs) digests.push_back(program->digest);
+                std::sort(digests.begin(), digests.end());
+                if (firstPrograms.empty()) firstPrograms = std::move(digests);
+                else if (digests != firstPrograms) programSetEdited = true;
+            }
+            std::string why = prism::material::CallablesByPrograms(mode, uint32_t(set->programs.size()),
+                                                                  programSetEdited.load(), "PRISM_METAL_CALLABLES");
+            if (!why.empty()) {
+                if (reason) *reason = std::move(why);
+                return set;
+            }
+        }
+    }
+    return KernelShaderCode(materials);
+}
+
+bool MetalDevice::Impl::compileLayout(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                                      id<MTLComputePipelineState>* state,
+                                      std::shared_ptr<const CallablePipeline>* calls, std::string* error)
+{
+    if (calls) calls->reset();
+    if (!code.perProgram) return compileKernel(code, features, lightAovs, state, error);
+    std::shared_ptr<const CallablePipeline> built;
+#if PRISM_HAS_METAL_IRCONVERTER
+    if (!(SpirvCrossPath() ? compileSpirvCrossCallables(code, features, lightAovs, &built, error)
+                           : compileCallables(code, features, lightAovs, &built, error)))
+        return false;
+#else
+    if (!compileSpirvCrossCallables(code, features, lightAovs, &built, error)) return false;
+#endif
+    *state = built->state;
+    if (calls) *calls = std::move(built);
+    return true;
+}
+
+#if PRISM_HAS_METAL_IRCONVERTER
+bool MetalDevice::Impl::compileCallables(gpu::MdlShaderCode const& code, uint32_t features, bool lightAovs,
+                                         std::shared_ptr<const CallablePipeline>* result, std::string* error)
+{
+    auto const start = Clock::now();
+    // The raygen kernel (pieces[0]) and one callable per program, each
+    // compiled alone: DXC (a DXIL library) and the shader converter.
+    struct Piece {
+        std::string entry;
+        IRShaderStage stage = IRShaderStageCallable;
+        std::string source;
+        std::string key;               // the source digest: the metallib's cache name
+        bool needed = true;            // no binary function of it in memory
+        bool compiled = false;         // not from the shader cache
+        std::vector<char> metallib;
+        std::string error;
+        double translateSeconds = 0.0, binarySeconds = 0.0;  // the verbose log's per-program times
+    };
+    const size_t programs = code.programs.size();
+    std::vector<Piece> pieces(1 + programs);
+    {
+        Piece& raygen = pieces[0];
+        raygen.entry = "raygen";
+        raygen.stage = IRShaderStageRayGeneration;
+        if (!gpu::AssembleShader("gpu/kernel.hlsl", {"gpu/metal"}, std::string(), &raygen.source, error)) return false;
+        std::string defines = ShaderSaltDefine() + "#define PRISM_CALL_MATERIALS 1\n";
+        if (!code.nestedDielectrics) defines += "#define PRISM_NESTED_DIELECTRICS 0\n";
+        if (code.varyingEmitters) defines += "#define PRISM_VARYING_EMITTERS 1\n";
+        if (lightAovs) defines += "#define PRISM_LIGHT_AOVS 1\n";
+        raygen.source = defines + gpu::KernelFeatureDefines(features) + raygen.source;
+    }
+    for (size_t p = 0; p < programs; ++p) {
+        Piece& piece = pieces[1 + p];
+        std::string body;
+        if (!gpu::MetalMaterialCallableSource(*code.programs[p], features, &body, error)) return false;
+        body = ShaderSaltDefine() + body;
+        // The entry is named by the source, so that callables of one pipeline
+        // have distinct names and a program's callable is the same in any set.
+        static const std::string kSignature = "void material(inout MaterialCall call)";
+        const size_t at = body.find(kSignature);
+        if (at == std::string::npos) {
+            if (error) *error = "the material callable shader has no entry";
+            return false;
+        }
+        piece.entry = "material_" + gpu::SourceDigest(body).substr(0, 32);
+        body.replace(at, kSignature.size(), "void " + piece.entry + "(inout MaterialCall call)");
+        piece.source = std::move(body);
+    }
+    std::string pipelineKey;
+    for (Piece& piece : pieces) {
+        piece.key = gpu::SourceDigest(piece.source);
+        pipelineKey += piece.key + ';';
+    }
+    std::vector<id<MTLFunction>> functions(programs);
+    size_t reused = 0;
+    {
+        std::lock_guard lock(pipelinesMutex);
+        if (auto found = callablePipelines.find(pipelineKey); found != callablePipelines.end()) {
+            *result = found->second;
+            if (prism::load_profile::Enabled())
+                prism::load_profile::Mark("metal.callables",
+                    std::format("variant={} programs={} compiled=0 reused={} pipeline=kept",
+                                lightAovs ? "light_aovs" : "main", programs, programs));
+            return true;
+        }
+        if (auto failed = failedPipelines.find(pipelineKey); failed != failedPipelines.end()) {
+            if (error) *error = failed->second;
+            return false;
+        }
+        for (size_t p = 0; p < programs; ++p)
+            if (auto found = binaryFunctions.find(pieces[1 + p].key); found != binaryFunctions.end()) {
+                functions[p] = found->second;
+                pieces[1 + p].needed = false;
+                ++reused;
+            }
+    }
+    auto remember = [&](bool ok) {
+        if (!ok) {
+            std::lock_guard lock(pipelinesMutex);
+            failedPipelines[pipelineKey] = error ? *error : std::string("GPU kernel compilation failed");
+        }
+        return ok;
+    };
+    // The metallibs the binary functions and the raygen kernel need, from
+    // the shader cache or compiled, one task per piece.
+    const auto cacheDirectory = gpu::ShaderCacheDirectory("metal");
+    tbb::parallel_for(size_t(0), pieces.size(), [&](size_t i) {
+        Piece& piece = pieces[i];
+        if (!piece.needed) return;
+        const auto cached = cacheDirectory / (piece.key + ".metallib");
+        if (ReadFile(cached, &piece.metallib)) return;
+        auto const translateStart = Clock::now();
+        std::vector<char> dxil;
+        if (!gpu::CompileHlsl(piece.source, gpu::HlslTarget::Dxil, cacheDirectory, &dxil, &piece.error,
+                              gpu::HlslStage{"lib_6_6", ""}) ||
+            !ConvertToMetallib(dxil, &piece.metallib, &piece.error, piece.entry.c_str(), piece.stage))
+            return;
+        piece.compiled = true;
+        piece.translateSeconds = SecondsSince(translateStart);
+        WriteFileAtomically(cached, piece.metallib.data(), piece.metallib.size());
+    }, tbb::simple_partitioner());
+    size_t compiled = 0;
+    for (Piece const& piece : pieces) {
+        if (!piece.needed) continue;
+        if (!piece.error.empty() || piece.metallib.empty()) {
+            if (error) *error = piece.entry + ": " + (piece.error.empty() ? std::string("no library") : piece.error);
+            return remember(false);
+        }
+        compiled += piece.compiled ? 1 : 0;
+    }
+    if (compiled)
+        std::cerr << std::format("PrismRT Metal: compiled {} of {} material callables{}{}\n",
+                                 compiled - (pieces[0].compiled ? 1 : 0), programs,
+                                 pieces[0].compiled ? " and the raygen kernel" : "",
+                                 lightAovs ? " with light AOVs" : "");
+    const double translateSeconds = SecondsSince(start);
+    // The callables as binary functions, compiled once each.
+    auto const binaryStart = Clock::now();
+    tbb::parallel_for(size_t(0), programs, [&](size_t p) {
+        Piece& piece = pieces[1 + p];
+        if (!piece.needed) return;
+        @autoreleasepool {
+            auto const binaryStart = Clock::now();
+            NSError* nsError = nil;
+            dispatch_data_t bytes = dispatch_data_create(piece.metallib.data(), piece.metallib.size(), nullptr,
+                                                         DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+            id<MTLLibrary> library = [device newLibraryWithData:bytes error:&nsError];
+            id<MTLFunction> function = nil;
+            if (library) {
+                MTLFunctionDescriptor* descriptor = [MTLFunctionDescriptor functionDescriptor];
+                descriptor.name = [NSString stringWithUTF8String:piece.entry.c_str()];
+                descriptor.options = MTLFunctionOptionCompileToBinary;
+                function = [library newFunctionWithDescriptor:descriptor error:&nsError];
+            }
+            if (function) functions[p] = function;
+            else piece.error = std::string("Metal binary function: ") +
+                (nsError ? nsError.localizedDescription.UTF8String : "not created");
+            piece.binarySeconds = SecondsSince(binaryStart);
+        }
+    }, tbb::simple_partitioner());
+    if (Verbose())
+        for (size_t p = 0; p < programs; ++p)
+            if (pieces[1 + p].needed)
+                std::cerr << std::format("PrismRT Metal: {} DXC and shader converter {:.0f} ms, binary function {:.0f} ms\n",
+                                         pieces[1 + p].entry, pieces[1 + p].translateSeconds * 1e3,
+                                         pieces[1 + p].binarySeconds * 1e3);
+    for (size_t p = 0; p < programs; ++p)
+        if (!functions[p]) {
+            if (error) *error = pieces[1 + p].entry + ": " + pieces[1 + p].error;
+            return remember(false);
+        }
+    const double binarySeconds = SecondsSince(binaryStart);
+    auto const pipelineStart = Clock::now();
+    NSError* nsError = nil;
+    dispatch_data_t raygenBytes = dispatch_data_create(pieces[0].metallib.data(), pieces[0].metallib.size(), nullptr,
+                                                       DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    id<MTLLibrary> raygenLibrary = [device newLibraryWithData:raygenBytes error:&nsError];
+    if (!raygenLibrary) {
+        if (error) *error = std::string("Metal library: ") + nsError.localizedDescription.UTF8String;
+        return remember(false);
+    }
+    MTLComputePipelineDescriptor* descriptor = [MTLComputePipelineDescriptor new];
+    descriptor.computeFunction = [raygenLibrary newFunctionWithName:@"raygen"];
+    if (!descriptor.computeFunction) {
+        if (error) *error = "Metal library: no raygen kernel";
+        return remember(false);
+    }
+    // Distinct programs have distinct callables; a function linked once.
+    NSMutableArray<id<MTLFunction>>* linkedList = [NSMutableArray array];
+    for (id<MTLFunction> function : functions)
+        if (![linkedList containsObject:function]) [linkedList addObject:function];
+    MTLLinkedFunctions* linked = [MTLLinkedFunctions linkedFunctions];
+    linked.binaryFunctions = linkedList;
+    descriptor.linkedFunctions = linked;
+    id<MTLComputePipelineState> state = [device newComputePipelineStateWithDescriptor:descriptor
+                                                                              options:MTLPipelineOptionNone
+                                                                           reflection:nil
+                                                                                error:&nsError];
+    if (!state) {
+        if (error) *error = std::string("Metal raygen pipeline: ") + nsError.localizedDescription.UTF8String;
+        return remember(false);
+    }
+    MTLVisibleFunctionTableDescriptor* tableDescriptor = [MTLVisibleFunctionTableDescriptor visibleFunctionTableDescriptor];
+    tableDescriptor.functionCount = std::max<NSUInteger>(1, programs);
+    id<MTLVisibleFunctionTable> table = [state newVisibleFunctionTableWithDescriptor:tableDescriptor];
+    for (size_t p = 0; p < programs; ++p)
+        [table setFunction:[state functionHandleWithFunction:functions[p]] atIndex:p];
+    std::vector<IRShaderIdentifier> identifiers(std::max<size_t>(2, 2 * programs));
+    for (size_t i = 0; i < 2 * programs; ++i) IRShaderIdentifierInit(&identifiers[i], uint64_t(i / 2));
+    auto built = std::make_shared<CallablePipeline>();
+    built->state = state;
+    built->functions = table;
+    built->shaderTable = buffer(identifiers.data(), identifiers.size() * sizeof(IRShaderIdentifier));
+    {
+        std::lock_guard lock(pipelinesMutex);
+        for (size_t p = 0; p < programs; ++p) binaryFunctions.emplace(pieces[1 + p].key, functions[p]);
+        callablePipelines[pipelineKey] = built;
+    }
+    *result = built;
+    if (prism::load_profile::Enabled())
+        prism::load_profile::Mark("metal.callables",
+            std::format("variant={} programs={} compiled={} reused={} raygen={} pipeline=linked translate_ms={:.0f} binary_ms={:.0f} "
+                        "pipeline_ms={:.0f} total_ms={:.0f}", lightAovs ? "light_aovs" : "main", programs,
+                        compiled - (pieces[0].compiled ? 1 : 0), reused, pieces[0].compiled ? "compiled" : "cached",
+                        translateSeconds * 1e3, binarySeconds * 1e3, SecondsSince(pipelineStart) * 1e3,
+                        SecondsSince(start) * 1e3));
+    if (Verbose() || SecondsSince(pipelineStart) > 1.0)
+        std::cerr << std::format("PrismRT Metal: raygen pipeline {:.1f} s\n", SecondsSince(pipelineStart));
+    return true;
+}
+#endif // PRISM_HAS_METAL_IRCONVERTER
+
+bool MetalDevice::Impl::compileSpirvCrossCallables(gpu::MdlShaderCode const& code, uint32_t features,
+                                                   bool lightAovs, std::shared_ptr<const CallablePipeline>* result,
+                                                   std::string* error)
+{
+#if PRISM_HAS_METAL_SPIRV_CROSS
+    auto const start = Clock::now();
+    // The kernel (pieces[0]) and one visible function per program, each
+    // translated alone (DXC SPIR-V, SPIRV-Cross) and compiled from its MSL.
+    // The kernel holds no material code: it depends on the features only.
+    struct Piece {
+        std::string entry;
+        std::string source;
+        std::string key;      // the MSL's cache name
+        bool needed = true;   // no binary function of it in memory
+        bool translated = false;
+        std::string msl;
+        std::string error;
+        double frontSeconds = 0.0, backSeconds = 0.0;
+    };
+    const size_t programs = code.programs.size();
+    std::vector<Piece> pieces(1 + programs);
+    const std::string signature = metal::SpirvToMslSignature();
+    {
+        Piece& kernel = pieces[0];
+        kernel.entry = "main0";
+        if (!gpu::AssembleShader("gpu/kernel.hlsl", {"gpu/metal_spirv"}, std::string(), &kernel.source, error))
+            return false;
+        std::string defines = ShaderSaltDefine() + "#define PRISM_CALL_MATERIALS 1\n#define PRISM_MATERIAL_FUNCTIONS 1\n";
+        if (!code.nestedDielectrics) defines += "#define PRISM_NESTED_DIELECTRICS 0\n";
+        if (code.varyingEmitters) defines += "#define PRISM_VARYING_EMITTERS 1\n";
+        if (lightAovs) defines += "#define PRISM_LIGHT_AOVS 1\n";
+        kernel.source = defines + gpu::KernelFeatureDefines(features) + kernel.source;
+        kernel.key = gpu::SourceDigest(kernel.source + signature);
+    }
+    const std::string fusedLights = (features & gpu::kFeatureFusedLights) != 0u ? "#define PRISM_FUSED_LIGHTS 1\n" : "";
+    for (size_t p = 0; p < programs; ++p) {
+        gpu::MdlProgramCode const& program = *code.programs[p];
+        Piece& piece = pieces[1 + p];
+        std::string fp32;
+        if (!gpu::RewriteHlslToFp32(program.code, &fp32, error)) return false;
+        std::string body;
+        if (!gpu::AssembleShader("gpu/metal_spirv/material_function.hlsl", {"gpu/metal_spirv"}, fp32, &body, error))
+            return false;
+        body = ShaderSaltDefine() + "#define PRISM_MDL_PROGRAM_TABLES 1\n#define PRISM_MATERIAL_CALL_WHOLE 1\n" +
+            fusedLights +
+            std::format("#define PRISM_FEATURE_TEXTURE_SPACES {}\n",
+                        std::clamp<uint32_t>(program.textureSpaces, 1u, uint32_t(prism::material::kMaxTextureSpaces))) +
+            body;
+        // Named by the source: distinct in a pipeline, the same in any set.
+        piece.key = gpu::SourceDigest(body + signature);
+        piece.entry = "material_" + piece.key.substr(0, 32);
+        piece.source = std::move(body);
+    }
+    std::string pipelineKey;
+    for (Piece const& piece : pieces) pipelineKey += piece.key + ';';
+    std::vector<id<MTLFunction>> functions(programs);
+    size_t reused = 0;
+    {
+        std::lock_guard lock(pipelinesMutex);
+        if (auto found = callablePipelines.find(pipelineKey); found != callablePipelines.end()) {
+            *result = found->second;
+            if (prism::load_profile::Enabled())
+                prism::load_profile::Mark("metal.callables",
+                    std::format("variant={} programs={} compiled=0 reused={} pipeline=kept path=spirv-cross",
+                                lightAovs ? "light_aovs" : "main", programs, programs));
+            return true;
+        }
+        if (auto failed = failedPipelines.find(pipelineKey); failed != failedPipelines.end()) {
+            if (error) *error = failed->second;
+            return false;
+        }
+        for (size_t p = 0; p < programs; ++p)
+            if (auto found = binaryFunctions.find(pieces[1 + p].key); found != binaryFunctions.end()) {
+                functions[p] = found->second;
+                pieces[1 + p].needed = false;
+                ++reused;
+            }
+    }
+    auto remember = [&](bool ok) {
+        if (!ok) {
+            std::lock_guard lock(pipelinesMutex);
+            failedPipelines[pipelineKey] = error ? *error : std::string("GPU kernel compilation failed");
+        }
+        return ok;
+    };
+    // The MSL of every needed piece (the kernel's always), from the shader
+    // cache or translated, one task per piece.
+    const auto cacheDirectory = gpu::ShaderCacheDirectory("metal");
+    tbb::parallel_for(size_t(0), pieces.size(), [&](size_t i) {
+        Piece& piece = pieces[i];
+        if (!piece.needed) return;
+        const auto cached = cacheDirectory / (piece.key + ".metal");
+        std::vector<char> text;
+        if (ReadFile(cached, &text)) {
+            piece.msl.assign(text.begin(), text.end());
+            return;
+        }
+        std::vector<char> bytes;
+        if (!gpu::CompileHlsl(piece.source, gpu::HlslTarget::SpirvOptimized, cacheDirectory, &bytes, &piece.error))
+            return;
+        std::vector<uint32_t> spirv(bytes.size() / sizeof(uint32_t));
+        std::memcpy(spirv.data(), bytes.data(), spirv.size() * sizeof(uint32_t));
+        if (!metal::SpirvToMsl(spirv, &piece.msl, &piece.error)) return;
+        const bool rewritten = i == 0 ? metal::MaterialFunctionKernelMsl(&piece.msl, &piece.error)
+                                      : metal::MaterialFunctionMsl(piece.entry, &piece.msl, &piece.error);
+        if (!rewritten) {
+            piece.msl.clear();
+            return;
+        }
+        piece.translated = true;
+        WriteFileAtomically(cached, piece.msl.data(), piece.msl.size());
+    }, tbb::simple_partitioner());
+    size_t translated = 0;
+    for (Piece const& piece : pieces) {
+        if (!piece.needed) continue;
+        if (!piece.error.empty() || piece.msl.empty()) {
+            if (error) *error = piece.entry + ": " + (piece.error.empty() ? std::string("no MSL") : piece.error);
+            return remember(false);
+        }
+        translated += piece.translated ? 1 : 0;
+    }
+    // The kernel and the functions pass the call and the argument buffer by
+    // reference: one layout.
+    for (size_t p = 0; p < programs; ++p) {
+        if (!pieces[1 + p].needed) continue;
+        const std::string mismatch = metal::MaterialFunctionAbiMismatch(pieces[0].msl, pieces[1 + p].msl);
+        if (!mismatch.empty()) {
+            if (error) *error = pieces[1 + p].entry + " cannot be called from the kernel: " + mismatch;
+            return remember(false);
+        }
+    }
+    if (translated)
+        std::cerr << std::format("PrismRT Metal: translated {} of {} material functions{}{} (SPIRV-Cross path)\n",
+                                 translated - (pieces[0].translated ? 1 : 0), programs,
+                                 pieces[0].translated ? " and the kernel" : "", lightAovs ? " with light AOVs" : "");
+    const double translateSeconds = SecondsSince(start);
+    MTLCompileOptions* options = [MTLCompileOptions new];
+    options.languageVersion = MTLLanguageVersion3_1;
+    SetSpirvCrossMathMode(options);
+    // Metal's front end (MSL -> AIR) per piece, and the functions' back end
+    // (binary functions), one task per piece.
+    id<MTLLibrary> kernelLibrary = nil;
+    tbb::parallel_for(size_t(0), pieces.size(), [&](size_t i) {
+        Piece& piece = pieces[i];
+        if (!piece.needed) return;
+        @autoreleasepool {
+            NSError* nsError = nil;
+            auto const frontStart = Clock::now();
+            NSString* text = [[NSString alloc] initWithBytes:piece.msl.data() length:piece.msl.size()
+                                                    encoding:NSUTF8StringEncoding];
+            id<MTLLibrary> library = [device newLibraryWithSource:text options:options error:&nsError];
+            piece.frontSeconds = SecondsSince(frontStart);
+            if (!library) {
+                piece.error = std::string("Metal library (MSL): ") +
+                    (nsError ? nsError.localizedDescription.UTF8String : "not created");
+                return;
+            }
+            if (i == 0) {
+                kernelLibrary = library;
+                return;
+            }
+            auto const backStart = Clock::now();
+            // Compiled once, to GPU code, and not added to a binary archive:
+            // adding a function to an archive compiles it again in Metal's
+            // compiler service, and a reply to that second request that came
+            // back without code crashed the process inside Metal (a NULL
+            // binary entry), with several such requests in flight from this
+            // loop. Metal's own shader cache still keeps the compiled function.
+            MTLFunctionDescriptor* functionDescriptor = [MTLFunctionDescriptor functionDescriptor];
+            functionDescriptor.name = [NSString stringWithUTF8String:piece.entry.c_str()];
+            functionDescriptor.options = MTLFunctionOptionCompileToBinary;
+            id<MTLFunction> function = [library newFunctionWithDescriptor:functionDescriptor error:&nsError];
+            piece.backSeconds = SecondsSince(backStart);
+            if (function) functions[i - 1] = function;
+            else piece.error = std::string("Metal binary function: ") +
+                (nsError ? nsError.localizedDescription.UTF8String : "not created");
+        }
+    }, tbb::simple_partitioner());
+    for (Piece const& piece : pieces)
+        if (piece.needed && !piece.error.empty()) {
+            if (error) *error = piece.entry + ": " + piece.error;
+            return remember(false);
+        }
+    const double libraries = SecondsSince(start) - translateSeconds;
+    auto const pipelineStart = Clock::now();
+    MTLComputePipelineDescriptor* descriptor = [MTLComputePipelineDescriptor new];
+    descriptor.computeFunction = [kernelLibrary newFunctionWithName:@"main0"];
+    if (!descriptor.computeFunction) {
+        if (error) *error = "Metal library: no kernel function";
+        return remember(false);
+    }
+    descriptor.maxTotalThreadsPerThreadgroup = 64; // as compileKernel's
+    NSMutableArray<id<MTLFunction>>* linkedList = [NSMutableArray array];
+    for (id<MTLFunction> function : functions)
+        if (![linkedList containsObject:function]) [linkedList addObject:function];
+    MTLLinkedFunctions* linked = [MTLLinkedFunctions linkedFunctions];
+    linked.binaryFunctions = linkedList;
+    descriptor.linkedFunctions = linked;
+    NSError* nsError = nil;
+    bool fromArchive = false;
+    id<MTLComputePipelineState> state = ArchivedComputePipeline(
+        device, descriptor,
+        BinaryArchivePath(device, cacheDirectory, gpu::SourceDigest(pipelineKey), SpirvCrossMathMode()),
+        &fromArchive, &nsError);
+    if (!state) {
+        if (error) *error = std::string("Metal pipeline: ") +
+            (nsError ? nsError.localizedDescription.UTF8String : "not created");
+        return remember(false);
+    }
+    MTLVisibleFunctionTableDescriptor* tableDescriptor = [MTLVisibleFunctionTableDescriptor visibleFunctionTableDescriptor];
+    tableDescriptor.functionCount = std::max<NSUInteger>(1, programs);
+    id<MTLVisibleFunctionTable> table = [state newVisibleFunctionTableWithDescriptor:tableDescriptor];
+    for (size_t p = 0; p < programs; ++p)
+        [table setFunction:[state functionHandleWithFunction:functions[p]] atIndex:p];
+    auto built = std::make_shared<CallablePipeline>();
+    built->state = state;
+    built->functions = table;
+    {
+        std::lock_guard lock(pipelinesMutex);
+        for (size_t p = 0; p < programs; ++p) binaryFunctions.emplace(pieces[1 + p].key, functions[p]);
+        callablePipelines[pipelineKey] = built;
+    }
+    *result = built;
+    double functionFront = 0.0, functionBack = 0.0;
+    for (size_t p = 0; p < programs; ++p) {
+        functionFront += pieces[1 + p].frontSeconds;
+        functionBack += pieces[1 + p].backSeconds;
+    }
+    // As the shader converter path's mark: `compiled` counts the programs
+    // translated (not from the shader cache), the kernel apart.
+    const size_t compiledFunctions = translated - (pieces[0].translated ? 1 : 0);
+    if (prism::load_profile::Enabled())
+        prism::load_profile::Mark("metal.callables",
+            std::format("variant={} programs={} compiled={} reused={} raygen={} pipeline=linked path=spirv-cross "
+                        "archive={} "
+                        "translate_ms={:.0f} libraries_ms={:.0f} kernel_front_ms={:.0f} function_front_ms={:.0f} "
+                        "function_back_ms={:.0f} pipeline_ms={:.0f} total_ms={:.0f}",
+                        lightAovs ? "light_aovs" : "main", programs, compiledFunctions, reused,
+                        pieces[0].translated ? "compiled" : "cached", fromArchive ? "hit" : "miss", translateSeconds * 1e3, libraries * 1e3,
+                        pieces[0].frontSeconds * 1e3, functionFront * 1e3, functionBack * 1e3,
+                        SecondsSince(pipelineStart) * 1e3, SecondsSince(start) * 1e3));
+    if (Verbose()) {
+        for (size_t p = 0; p < programs; ++p)
+            if (pieces[1 + p].needed)
+                std::cerr << std::format("PrismRT Metal: {} front end {:.0f} ms, back end {:.0f} ms, {} KB of MSL\n",
+                                         pieces[1 + p].entry, pieces[1 + p].frontSeconds * 1e3,
+                                         pieces[1 + p].backSeconds * 1e3, pieces[1 + p].msl.size() >> 10);
+        std::cerr << std::format("PrismRT Metal: kernel front end {:.0f} ms, {} KB of MSL\n",
+                                 pieces[0].frontSeconds * 1e3, pieces[0].msl.size() >> 10);
+    }
+    if (Verbose() || SecondsSince(pipelineStart) > 1.0)
+        std::cerr << std::format("PrismRT Metal: kernel pipeline {:.1f} s{}\n", SecondsSince(pipelineStart),
+                                 fromArchive ? " (binary archive)" : "");
+    return true;
+#else
+    (void)code, (void)features, (void)lightAovs, (void)result;
+    if (error) *error = "the SPIRV-Cross path is not built in";
+    return false;
+#endif
+}
+
+bool MetalDevice::Impl::ensureScene(SceneManager& scene, std::string* error)
+{
+    if (boundScene == &scene && !dirty.load() && pipeline) return true;
+    if (failedScene == &scene && !dirty.load()) {
+        if (error) *error = failedError;
+        return false;
+    }
+    failedScene = nullptr;
+    auto fail = [&] {
+        pipeline = nil;
+        callables = nullptr;
+        boundScene = nullptr;
+        // `data` was not uploaded: the next scene uploads its geometry.
+        primitiveStructures.clear();
+        primitiveKeys.clear();
+        primitiveRefits.clear();
+        failedScene = &scene;
+        failedError = error && !error->empty() ? *error : std::string("the scene could not be prepared");
+        return false;
+    };
+    auto const start = Clock::now();
+    dirty = false;
+    boundScene = &scene;
+    auto previous = std::move(data);
+    // Metal traces the caustic pass's light paths (kModeCaustic). The
+    // previous build lends its geometry arrays when the prototypes are the
+    // same (gpu::SameGeometry still compares it: by its keys).
+    data = std::make_unique<GpuSceneData>(gpu::BuildGpuScene(scene, /*causticPass=*/true, previous.get()));
+    // Edits that keep the geometry (placements, materials) keep the geometry
+    // buffers and the per-prototype acceleration structures, unless a
+    // blurring render moved them (motion blur places the new scene again).
+    const bool sameGeometry =
+        previous && !primitiveStructures.empty() && !motion.bound && gpu::SameGeometry(*previous, *data);
+    releaseMotion();
+    previous.reset();
+    auto const t1 = Clock::now();
+    for (auto const& warning : data->warnings) std::cerr << "PrismRT Metal: " << warning << '\n';
+    // The MDL link step patches materials and adds MDL textures and images,
+    // so it runs before the upload.
+    if (!buildPipeline(error)) return fail();
+    auto const t2 = Clock::now();
+    uploadBuffers(sameGeometry);
+    auto const t3 = Clock::now();
+    uploadImages();
+    for (size_t i = 0; i < images.size(); ++i)
+        if (!images[i]) {
+            // Out of memory, or a size Metal does not take: the CPU renders the scene.
+            if (error)
+                *error = std::format("texture {} ({}x{}) could not be created", i, data->images[i]->width(),
+                                     data->images[i]->height());
+            return fail();
+        }
+    auto const t4 = Clock::now();
+    if (!buildAccelerationStructures(sameGeometry, error)) return fail();
+    totalKeptStructures += keptStructures;
+    totalBuiltStructures += builtStructures;
+    auto const t5 = Clock::now();
+    writeHeap();
+    if (Verbose()) std::cerr << std::format("PrismRT Metal: scene data {:.3f} s, shaders {:.3f} s, buffers {:.3f} s, images {:.3f} s, acceleration structures {:.3f} s, heap {:.3f} s\n",
+        std::chrono::duration<double>(t1 - start).count(), std::chrono::duration<double>(t2 - t1).count(),
+        std::chrono::duration<double>(t3 - t2).count(), std::chrono::duration<double>(t4 - t3).count(),
+        std::chrono::duration<double>(t5 - t4).count(), std::chrono::duration<double>(Clock::now() - t5).count());
+    lastBuildSeconds = SecondsSince(start);
+    if (prism::load_profile::Enabled())
+        prism::load_profile::Mark("metal.scene", std::format("total_s={:.3f} acceleration_s={:.3f} geometry_kept={} "
+                                                             "structures_kept={} structures_built={}",
+                                                             lastBuildSeconds, std::chrono::duration<double>(t5 - t4).count(),
+                                                             sameGeometry ? 1 : 0, keptStructures, builtStructures));
+    if (Verbose())
+        std::cerr << std::format("PrismRT Metal: scene ready in {:.2f} s ({} instances, {} triangles, {} spheres; "
+                                 "{} primitive structures kept, {} built)\n",
+                                 lastBuildSeconds, data->instances.size(), data->triangleCount(), data->spheres.size(),
+                                 keptStructures, builtStructures);
+    return true;
+}
+
+bool MetalDevice::Impl::dispatch(GpuFrame const& frame, uint32_t threads, double* gpuSeconds, std::string* error)
+{
+    if (threads == 0) return true;
+    std::memcpy(buffers[kSlotFrame].contents, &frame, sizeof(frame));
+    @autoreleasepool {
+        id<MTLCommandBuffer> commands = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+        // The light AOV variant (prepareLightAovs) for frames that ask for it.
+        const bool aovs = (frame.settings.z & kFrameLightAovs) != 0u && aovPipeline && aovBase == pipelineCode &&
+                          aovFeatures == pipelineFeatures;
+        CallablePipeline const* calls = (aovs ? aovCallables : callables).get();
+        [encoder setComputePipelineState:aovs ? aovPipeline : pipeline];
+        if (SpirvCrossPath()) {
+            // The argument buffer; with callables, its table entry names this
+            // pipeline's visible function table. One argument buffer serves
+            // every dispatch: this is safe because each waits for its command
+            // buffer to complete (below) before the next one writes it.
+            if (calls) {
+                // The table takes the texture feedback entry, which Metal
+                // never binds (no texture streaming).
+                if (buffers[metal::MaterialFunctionTableSlot()]) {
+                    [encoder endEncoding];
+                    if (error) *error = "Metal: the material function table's argument buffer entry is in use";
+                    return false;
+                }
+                static_cast<uint64_t*>(argumentBuffer.contents)[metal::MaterialFunctionTableSlot()] =
+                    ResourceId(calls->functions.gpuResourceID);
+                [encoder useResource:calls->functions usage:MTLResourceUsageRead];
+            }
+            [encoder setBuffer:argumentBuffer offset:0 atIndex:0];
+        }
+#if PRISM_HAS_METAL_IRCONVERTER
+        else if (calls) {
+            // The raygen kernel takes the heaps, the callable shader table and
+            // the visible function table through its dispatch arguments.
+            if (!dispatchArguments) dispatchArguments = buffer(nullptr, sizeof(IRDispatchRaysArgument));
+            if (!globalRoot) globalRoot = buffer(nullptr, 256);
+            auto* arguments = static_cast<IRDispatchRaysArgument*>(dispatchArguments.contents);
+            std::memset(arguments, 0, sizeof(*arguments));
+            arguments->DispatchRaysDesc.CallableShaderTable.StartAddress = calls->shaderTable.gpuAddress;
+            arguments->DispatchRaysDesc.CallableShaderTable.SizeInBytes = calls->shaderTable.length;
+            arguments->DispatchRaysDesc.CallableShaderTable.StrideInBytes = sizeof(IRShaderIdentifier);
+            arguments->DispatchRaysDesc.Width = threads;
+            arguments->DispatchRaysDesc.Height = 1;
+            arguments->DispatchRaysDesc.Depth = 1;
+            arguments->GRS = globalRoot.gpuAddress;
+            arguments->ResDescHeap = resourceHeap.gpuAddress;
+            arguments->SmpDescHeap = samplerHeap.gpuAddress;
+            arguments->VisibleFunctionTable = calls->functions.gpuResourceID;
+            [encoder setBuffer:dispatchArguments offset:0 atIndex:kIRRayDispatchArgumentsBindPoint];
+            for (id<MTLResource> resource in @[ resourceHeap, samplerHeap, calls->shaderTable, globalRoot,
+                                                calls->functions ])
+                [encoder useResource:resource usage:MTLResourceUsageRead];
+        } else {
+            [encoder setBuffer:resourceHeap offset:0 atIndex:kIRDescriptorHeapBindPoint];
+            [encoder setBuffer:samplerHeap offset:0 atIndex:kIRSamplerHeapBindPoint];
+        }
+#endif
+        // Everything is reached through the descriptor heaps, so it must be
+        // made resident explicitly.
+        for (id<MTLResource> resource in readResources)
+            [encoder useResource:resource usage:MTLResourceUsageRead | MTLResourceUsageWrite];
+        [encoder dispatchThreads:MTLSizeMake(threads, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
+        [encoder endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+        if (commands.status != MTLCommandBufferStatusCompleted) {
+            if (error) *error = std::string("Metal command buffer failed: ") +
+                (commands.error ? commands.error.localizedDescription.UTF8String : "unknown error");
+            return false;
+        }
+        if (gpuSeconds) *gpuSeconds += commands.GPUEndTime - commands.GPUStartTime;
+    }
+    return true;
+}
+
+std::unique_ptr<MetalDevice> MetalDevice::Create(std::unique_ptr<RenderDevice> cpu, std::string* reason)
+{
+    // DeviceOptions::disableMetal (PRISM_DISABLE_METAL) is checked by
+    // CreateDevice (device.cpp).
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    if (!device) {
+        if (reason) *reason = "no Metal GPU";
+        return nullptr;
+    }
+    if (!device.supportsRaytracing) {
+        if (reason) *reason = std::string(device.name.UTF8String) + " has no ray tracing support";
+        return nullptr;
+    }
+    // Kernels are converted when a scene is prepared; without the converter
+    // the device would fail there, so it is unavailable from the start
+    // (unless the SPIRV-Cross path, which does not use it, is chosen).
+#if PRISM_HAS_METAL_IRCONVERTER
+    if (!SpirvCrossPath() && !LoadIrConverter(reason)) return nullptr;
+#else
+    SpirvCrossPath(); // says once if PRISM_METAL_SHADER_PATH asks for the converter
+#endif
+    std::string source;
+    if (!gpu::LoadShaderSource("gpu/kernel.hlsl", &source)) {
+        if (reason) *reason = "the Metal kernel sources are missing";
+        return nullptr;
+    }
+    auto impl = std::make_unique<Impl>();
+    impl->device = device;
+    impl->queue = [device newCommandQueue];
+    // Samplers: index = wrapS * 3 + wrapT, wraps clamp / repeat / mirror.
+    const MTLSamplerAddressMode modes[3] = {MTLSamplerAddressModeClampToEdge, MTLSamplerAddressModeRepeat,
+                                            MTLSamplerAddressModeMirrorRepeat};
+#if PRISM_HAS_METAL_IRCONVERTER
+    impl->samplerHeap = impl->buffer(nullptr, kSamplerCount * sizeof(IRDescriptorTableEntry));
+    auto* samplerTable = static_cast<IRDescriptorTableEntry*>(impl->samplerHeap.contents);
+#endif
+    for (int s = 0; s < 3; ++s) for (int t = 0; t < 3; ++t) {
+        MTLSamplerDescriptor* descriptor = [MTLSamplerDescriptor new];
+        descriptor.minFilter = MTLSamplerMinMagFilterLinear;
+        descriptor.magFilter = MTLSamplerMinMagFilterLinear;
+        descriptor.mipFilter = MTLSamplerMipFilterLinear;
+        descriptor.maxAnisotropy = 16;
+        descriptor.sAddressMode = modes[s];
+        descriptor.tAddressMode = modes[t];
+        descriptor.supportArgumentBuffers = YES;
+        id<MTLSamplerState> sampler = [device newSamplerStateWithDescriptor:descriptor];
+        impl->samplers.push_back(sampler);
+#if PRISM_HAS_METAL_IRCONVERTER
+        IRDescriptorTableSetSampler(&samplerTable[s * 3 + t], sampler, 0.0f);
+#endif
+    }
+    return std::unique_ptr<MetalDevice>(new MetalDevice(std::move(impl), std::move(cpu)));
+}
+
+MetalDevice::MetalDevice(std::unique_ptr<Impl> impl, std::unique_ptr<RenderDevice> cpu)
+    : m_impl(std::move(impl)), m_cpu(std::move(cpu))
+{
+}
+MetalDevice::~MetalDevice() = default;
+
+prism::material::DeviceMaterialCaps MetalDevice::ExpectedMaterialCaps()
+{
+    prism::material::DeviceMaterialCaps caps;
+    caps.device = "metal";
+    caps.backends = {prism::material::Backend::Mdl};
+    return caps;
+}
+
+prism::material::DeviceMaterialCaps const* MetalDevice::MaterialCaps() const
+{
+    static const prism::material::DeviceMaterialCaps caps = ExpectedMaterialCaps();
+    return &caps;
+}
+
+DeviceInfo MetalDevice::Info() const
+{
+    DeviceInfo info;
+    info.kind = DeviceKind::Metal;
+    info.name = std::string(m_impl->device.name.UTF8String) + " (Metal)";
+    // Apple9 GPUs (M3, A17 and newer) have ray-tracing hardware; earlier
+    // ones run the same Metal ray-tracing API in software.
+    info.hardwareRayTracing = [m_impl->device supportsFamily:MTLGPUFamilyApple9];
+    // One instant per pass, as on Vulkan (docs/motion_blur.md).
+    info.motionBlur = true;
+    return info;
+}
+
+void MetalDevice::SceneChanged(SceneManager& scene)
+{
+    m_impl->dirty = true;
+    m_cpu->SceneChanged(scene);
+}
+
+bool MetalDevice::RendersOnCpu(SceneManager& scene)
+{
+    std::lock_guard lock(m_renderMutex);
+    std::string error;
+    if (m_impl->ensureScene(scene, &error)) {
+        if (!m_cpuReason.empty()) progress::Device("metal: " + Info().name);
+        m_cpuReason.clear();
+        m_onCpu = false;
+        return false;
+    }
+    std::string summary = error.substr(0, error.find_first_of("\r\n"));
+    if (error.starts_with("DXC failed") || error.starts_with("cannot run")) summary = "kernel compile failed";
+    if (summary.size() > 60) summary = summary.substr(0, 57) + "...";
+    if (m_required)
+        throw std::runtime_error("the metal device was requested and cannot render the scene (" + summary +
+                                 "): " + error);
+    if (error != m_cpuReason) {
+        progress::Device("cpu (Metal fallback: " + summary + ")");
+        std::cerr << LogPrefix() << error << '\n'
+                  << LogPrefix() << "warning: cannot render the scene on the GPU (" << summary
+                  << "); rendering it with the CPU device\n";
+        m_cpuReason = error;
+    }
+    m_onCpu = true;
+    return true;
+}
+
+std::vector<float> MetalDevice::RenderImage(SceneManager& scene, ImageRequest const& request)
+{
+    if (RendersOnCpu(scene)) return m_cpu->RenderImage(scene, request);
+    return GpuRenderDevice::RenderImage(scene, request);
+}
+
+void MetalDevice::RenderPass(SceneManager& scene, PassRequest const& request)
+{
+    const bool traces = request.traceColor || (request.tracePrimary && request.resolvePrimary);
+    if (traces && RendersOnCpu(scene)) return m_cpu->RenderPass(scene, request);
+    GpuRenderDevice::RenderPass(scene, request);
+}
+
+bool MetalDevice::RenderPreview(SceneManager& scene, PreviewRequest const& request)
+{
+    if (RendersOnCpu(scene)) return m_cpu->RenderPreview(scene, request);
+    return GpuRenderDevice::RenderPreview(scene, request);
+}
+
+void MetalDevice::Prepare(SceneManager& scene)
+{
+    if (RendersOnCpu(scene)) m_cpu->Prepare(scene);
+}
+
+void MetalDevice::PrepareAhead(SceneManager& scene)
+{
+    // Not RendersOnCpu: that would bind and upload this scene in place of the
+    // one rendering, under the render mutex. Nothing of the rendering state
+    // is touched here but the pipelines by digest.
+    if (m_onCpu.load()) return;
+    auto data = gpu::BuildGpuScene(scene, /*causticPass=*/true);
+    const auto code = m_impl->layoutCode(data.mdlMaterials, /*track=*/false, nullptr);
+    if (!code->success) return;
+    gpu::ApplyMdlShaderCode(data, *code);
+    const uint32_t features = gpu::SceneKernelFeatures(data, *code, /*textureFeedback=*/false) |
+        gpu::ForcedKernelFeatures();
+    std::string error;
+    id<MTLComputePipelineState> state = nil;
+    // A failure shows when the scene is prepared.
+    if (m_impl->compileLayout(*code, features, false, &state, nullptr, &error) && m_impl->usesAovs)
+        m_impl->compileLayout(*code, features, true, &state, nullptr, &error);
+}
+
+bool MetalDevice::SettleTextures(SceneManager& scene, PassRequest const& request)
+{
+    if (RendersOnCpu(scene)) return false;
+    return GpuRenderDevice::SettleTextures(scene, request);
+}
+
+void MetalDevice::CancelPreparation() { m_cpu->CancelPreparation(); }
+
+AccelerationStats MetalDevice::Acceleration() const
+{
+    return {m_impl->totalKeptStructures.load(), m_impl->totalBuiltStructures.load()};
+}
+
+bool MetalDevice::PrepareScene(SceneManager& scene, std::string* error)
+{
+    return m_impl->ensureScene(scene, error);
+}
+
+bool MetalDevice::SetInstant(SceneManager& scene, std::shared_ptr<const prism::motion::Layer> const& layer,
+                             double time, std::string* error)
+{
+    return m_impl->setInstant(scene, layer, time, error);
+}
+
+bool MetalDevice::PrepareLightAovs(std::string* error) { return m_impl->prepareLightAovs(error); }
+void MetalDevice::ExpectLightAovs()
+{
+    if (m_impl->expectAovs.exchange(true)) return;
+    std::shared_ptr<const gpu::MdlShaderCode> compiling;
+    uint32_t features = 0;
+    {
+        std::lock_guard lock(m_impl->aovCompileMutex);
+        compiling = m_impl->kernelCompiling;
+        features = m_impl->kernelCompilingFeatures;
+    }
+    if (compiling) m_impl->startAovCompile(compiling, features);
+}
+
+GpuSceneData const& MetalDevice::Data() const { return *m_impl->data; }
+uint32_t MetalDevice::MdlTextureCount() const { return m_impl->mdlTextureCount; }
+void* MetalDevice::RenderBuffer(int slot, size_t bytes) { return m_impl->renderBuffer(slot, bytes).contents; }
+
+uint64_t MetalDevice::MaxBufferBytes() const { return uint64_t(m_impl->device.maxBufferLength); }
+
+bool MetalDevice::Dispatch(GpuFrame const& frame, uint32_t threads, double* gpuSeconds, std::string* error)
+{
+    return m_impl->dispatch(frame, threads, gpuSeconds, error);
+}
+
+std::shared_ptr<Denoiser> MetalDevice::CreateDenoiser(std::string* error)
+{
+#if PRISM_HAS_METAL_OIDN
+    if (auto denoiser = m_impl->gpuDenoiser()) return denoiser;
+#endif
+    return GpuRenderDevice::CreateDenoiser(error);
+}
+
+bool MetalDevice::DenoiseAccumulation(ImageRequest const& request, std::vector<int> const& samples)
+{
+#if PRISM_HAS_METAL_OIDN
+    // Under m_renderMutex (RenderImage): the accumulation stays in place.
+    auto denoiser = m_impl->gpuDenoiser();
+    if (!denoiser) return false;
+    denoiser->DenoiseAccumulation(m_impl->buffers[kSlotAccumulation], samples, request.width, request.height,
+                                  request.denoise, request.denoised);
+    if (request.denoiser) *request.denoiser = denoiser->Name();
+    return true;
+#else
+    (void)request;
+    (void)samples;
+    return false;
+#endif
+}
+
+} // namespace prism::device

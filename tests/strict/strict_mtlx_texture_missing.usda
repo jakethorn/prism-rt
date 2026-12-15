@@ -1,0 +1,52 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Strict mode fixtures (docs/hydra_settings.md, "Strict mode"): one textured panel.
+# This scene has no failure; strict_texture_missing, strict_texture_unreadable,
+# strict_mtlx_texture_missing and strict_material_broken differ in the
+# material only.
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 20
+        float verticalAperture = 20
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Panel" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        point3f[] points = [(-1,-1,0), (1,-1,0), (1,1,0), (-1,1,0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0,1,2,3]
+        normal3f[] normals = [(0,0,1)] (interpolation = "constant")
+        texCoord2f[] primvars:st = [(0,0), (1,0), (1,1), (0,1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Mat>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Mat" (
+            prepend references = @./materials/texture_missing.mtlx@</MaterialX/Materials/mat>
+        )
+        {
+        }
+    }
+
+    def DistantLight "Sun"
+    {
+        float inputs:intensity = 3
+        double3 xformOp:rotateXYZ = (-20, 20, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+}

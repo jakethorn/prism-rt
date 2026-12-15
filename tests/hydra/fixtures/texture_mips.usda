@@ -1,0 +1,65 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# An unlit plane tiled with an 8-bit noise texture, seen at a grazing angle so
+# the render reads the coarse levels of the texture's mip chain. The mean of
+# every level equals the mean of the texture, so the image's mean does not
+# depend on which levels are read, on either device.
+def Xform "World"
+{
+    def Mesh "Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-50, 0, 10), (50, 0, 10), (50, 0, -100), (-50, 0, -100)]
+        texCoord2f[] primvars:st = [(0, 0), (1600, 0), (1600, 1760), (0, 1760)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Noise>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Noise"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Noise/Surface.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./texture_mips_noise.ppm@ (
+                    colorSpace = "srgb_texture"
+                )
+                color3f outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color.connect = </World/Looks/Noise/Image.outputs:out>
+                token outputs:out
+            }
+        }
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.1, 1000)
+        float focalLength = 50
+        float horizontalAperture = 20.955
+        float verticalAperture = 20.955
+        double3 xformOp:translate = (0, 1, 0)
+        float3 xformOp:rotateXYZ = (-15, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

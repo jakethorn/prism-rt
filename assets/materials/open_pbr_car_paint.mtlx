@@ -1,0 +1,138 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: CC-BY-4.0
+     Copyright 2025-2026 João Vítor Silva -->
+<!-- Metallic car paint: an OpenPBR surface with a coloured base, procedural metallic flakes
+     (random per-cell normals on the base only) and a smooth clear coat. Flake cells are sized
+     in object-space units; no textures. -->
+<materialx version="1.39" colorspace="lin_rec709">
+  <nodegraph name="NG_car_paint_flakes">
+    <input name="paint_color" type="color3" value="0.22, 0.006, 0.01" uiname="Paint Color" uifolder="Paint" />
+    <input name="paint_roughness" type="float" value="0.35" uimin="0.0" uimax="1.0" uiname="Paint Roughness" uifolder="Paint" />
+    <input name="flake_color" type="color3" value="0.85, 0.22, 0.18" uiname="Flake Color" uifolder="Flakes" />
+    <input name="flake_metalness" type="float" value="1.0" uimin="0.0" uimax="1.0" uiname="Flake Metalness" uifolder="Flakes" />
+    <input name="flake_roughness" type="float" value="0.3" uimin="0.0" uimax="1.0" uiname="Flake Roughness" uifolder="Flakes" />
+    <input name="flake_scale" type="float" value="90.0" uisoftmin="1.0" uisoftmax="200.0" uiname="Flake Scale" uifolder="Flakes" doc="Flake cells per object-space unit: larger values give smaller flakes." />
+    <input name="flake_density" type="float" value="0.5" uimin="0.0" uimax="1.0" uiname="Flake Density" uifolder="Flakes" doc="Fraction of cells that hold a flake." />
+    <input name="flake_strength" type="float" value="0.3" uimin="0.0" uisoftmax="1.0" uiname="Flake Strength" uifolder="Flakes" doc="How far each flake's normal tilts from the surface normal." />
+
+    <!-- Cell coordinates: object position scaled to flake cells, warped by a little noise so the
+         cell borders do not follow the integer lattice. -->
+    <position name="obj_pos" type="vector3" space="object" />
+    <multiply name="cell_pos" type="vector3">
+      <input name="in1" type="vector3" nodename="obj_pos" />
+      <input name="in2" type="float" interfacename="flake_scale" />
+    </multiply>
+    <multiply name="warp_pos" type="vector3">
+      <input name="in1" type="vector3" nodename="cell_pos" />
+      <input name="in2" type="float" value="0.71" />
+    </multiply>
+    <noise3d name="warp" type="vector3">
+      <input name="position" type="vector3" nodename="warp_pos" />
+      <input name="amplitude" type="vector3" value="1.1, 1.1, 1.1" />
+    </noise3d>
+    <add name="flake_pos" type="vector3">
+      <input name="in1" type="vector3" nodename="cell_pos" />
+      <input name="in2" type="vector3" nodename="warp" />
+    </add>
+
+    <!-- Independent random values per cell: integer offsets keep the same cells but hash
+         different lattice points. -->
+    <cellnoise3d name="rand_x" type="float">
+      <input name="position" type="vector3" nodename="flake_pos" />
+    </cellnoise3d>
+    <add name="pos_y" type="vector3">
+      <input name="in1" type="vector3" nodename="flake_pos" />
+      <input name="in2" type="vector3" value="71, 0, 0" />
+    </add>
+    <cellnoise3d name="rand_y" type="float">
+      <input name="position" type="vector3" nodename="pos_y" />
+    </cellnoise3d>
+    <add name="pos_z" type="vector3">
+      <input name="in1" type="vector3" nodename="flake_pos" />
+      <input name="in2" type="vector3" value="0, 113, 0" />
+    </add>
+    <cellnoise3d name="rand_z" type="float">
+      <input name="position" type="vector3" nodename="pos_z" />
+    </cellnoise3d>
+    <add name="pos_mask" type="vector3">
+      <input name="in1" type="vector3" nodename="flake_pos" />
+      <input name="in2" type="vector3" value="0, 0, 157" />
+    </add>
+    <cellnoise3d name="rand_mask" type="float">
+      <input name="position" type="vector3" nodename="pos_mask" />
+    </cellnoise3d>
+
+    <!-- 1 in a flake cell, 0 in plain paint. -->
+    <ifgreater name="flake_mask" type="float">
+      <input name="value1" type="float" interfacename="flake_density" />
+      <input name="value2" type="float" nodename="rand_mask" />
+      <input name="in1" type="float" value="1.0" />
+      <input name="in2" type="float" value="0.0" />
+    </ifgreater>
+
+    <!-- Flake normal: the shading normal tilted by a random vector in [-1, 1]^3. -->
+    <combine3 name="rand_vec" type="vector3">
+      <input name="in1" type="float" nodename="rand_x" />
+      <input name="in2" type="float" nodename="rand_y" />
+      <input name="in3" type="float" nodename="rand_z" />
+    </combine3>
+    <subtract name="rand_centered" type="vector3">
+      <input name="in1" type="vector3" nodename="rand_vec" />
+      <input name="in2" type="vector3" value="0.5, 0.5, 0.5" />
+    </subtract>
+    <multiply name="tilt_amount" type="float">
+      <input name="in1" type="float" interfacename="flake_strength" />
+      <input name="in2" type="float" nodename="flake_mask" />
+    </multiply>
+    <multiply name="tilt" type="vector3">
+      <input name="in1" type="vector3" nodename="rand_centered" />
+      <input name="in2" type="float" nodename="tilt_amount" />
+    </multiply>
+    <normal name="surface_normal" type="vector3" space="world" />
+    <multiply name="tilt_scaled" type="vector3">
+      <input name="in1" type="vector3" nodename="tilt" />
+      <input name="in2" type="float" value="2.0" />
+    </multiply>
+    <add name="tilted_normal" type="vector3">
+      <input name="in1" type="vector3" nodename="surface_normal" />
+      <input name="in2" type="vector3" nodename="tilt_scaled" />
+    </add>
+    <normalize name="flake_normal" type="vector3">
+      <input name="in" type="vector3" nodename="tilted_normal" />
+    </normalize>
+
+    <!-- Base parameters: paint between flakes, metal on the flakes. -->
+    <mix name="base_color_mix" type="color3">
+      <input name="bg" type="color3" interfacename="paint_color" />
+      <input name="fg" type="color3" interfacename="flake_color" />
+      <input name="mix" type="float" nodename="flake_mask" />
+    </mix>
+    <multiply name="metalness" type="float">
+      <input name="in1" type="float" interfacename="flake_metalness" />
+      <input name="in2" type="float" nodename="flake_mask" />
+    </multiply>
+    <mix name="roughness" type="float">
+      <input name="bg" type="float" interfacename="paint_roughness" />
+      <input name="fg" type="float" interfacename="flake_roughness" />
+      <input name="mix" type="float" nodename="flake_mask" />
+    </mix>
+
+    <output name="base_color_out" type="color3" nodename="base_color_mix" />
+    <output name="base_metalness_out" type="float" nodename="metalness" />
+    <output name="specular_roughness_out" type="float" nodename="roughness" />
+    <output name="normal_out" type="vector3" nodename="flake_normal" />
+  </nodegraph>
+
+  <open_pbr_surface name="SR_car_paint" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_car_paint_flakes" output="base_color_out" />
+    <input name="base_metalness" type="float" nodegraph="NG_car_paint_flakes" output="base_metalness_out" />
+    <input name="specular_roughness" type="float" nodegraph="NG_car_paint_flakes" output="specular_roughness_out" />
+    <input name="geometry_normal" type="vector3" nodegraph="NG_car_paint_flakes" output="normal_out" />
+    <input name="coat_weight" type="float" value="1.0" />
+    <input name="coat_roughness" type="float" value="0.03" />
+    <input name="coat_ior" type="float" value="1.5" />
+  </open_pbr_surface>
+  <surfacematerial name="open_pbr_car_paint" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_car_paint" />
+  </surfacematerial>
+</materialx>

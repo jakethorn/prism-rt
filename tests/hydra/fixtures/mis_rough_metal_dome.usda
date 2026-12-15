@@ -1,0 +1,42 @@
+#usda 1.0
+(
+    doc = """A rough white metal sphere under a constant dome. Rendered with MIS it matches the BSDF-sampling-only render:
+    the density an evaluation reports agrees with the sample's (the BSDF's multiple-scattering part)."""
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+def Xform "World"
+{
+    def Sphere "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1
+        rel material:binding = </World/Looks/Metal>
+    }
+    def Scope "Looks"
+    {
+        def Material "Metal"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Metal/Surface.outputs:out>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color = (0.95, 0.95, 0.95)
+                float inputs:metalness = 1
+                float inputs:specular_roughness = 1
+                token outputs:out
+            }
+        }
+    }
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 0.5
+    }
+    def Camera "Camera"
+    {
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

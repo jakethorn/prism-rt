@@ -1,0 +1,51 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+    subLayers = [@parity.usda@]
+)
+
+# Two 96x64 products: the whole frame, and one with an authored
+# dataWindowNDC that PrismRT's --data-window flag replaces (prism_cli_data_window).
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (96, 64)
+        rel products = [</Render/Products/Full>, </Render/Products/Authored>]
+    }
+
+    def Scope "Products"
+    {
+        def RenderProduct "Full"
+        {
+            uniform token productName = "window_full.exr"
+            rel orderedVars = [</Render/Vars/Color>, </Render/Vars/Normal>]
+        }
+
+        def RenderProduct "Authored"
+        {
+            uniform float4 dataWindowNDC = (0.0, 0.0, 0.4, 0.4)
+            uniform token productName = "window_flag.exr"
+            rel orderedVars = [</Render/Vars/Color>, </Render/Vars/Normal>]
+        }
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "Color"
+        {
+            uniform token dataType = "color4f"
+            uniform string sourceName = "color"
+        }
+
+        def RenderVar "Normal"
+        {
+            uniform token dataType = "normal3f"
+            uniform string sourceName = "normal"
+        }
+    }
+}

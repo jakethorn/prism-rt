@@ -1,0 +1,41 @@
+Qt for Python (PySide6, shiboken6) and Qt @QT_VERSION@
+====================================================
+
+usdview's user interface runs on Qt for Python. This package redistributes
+the shared libraries and modules of the PyPI wheels PySide6_Essentials and
+shiboken6 @PYSIDE6_VERSION@ (and, on Linux and macOS, of the PySide6 wheel
+that requires them), built by The Qt Company from Qt @QT_VERSION@ and Qt for
+Python @PYSIDE6_VERSION@, under the GNU Lesser General Public License
+version 3 (LGPL-3.0-only): its text is
+Qt-LGPL-3.0.txt and the GNU General Public License version 3 it adds
+permissions to is Qt-GPL-3.0.txt, both in this folder. The third-party code
+that Qt and Qt for Python incorporate is listed, with its licences, in
+Qt-third-party-notices.txt.@ICU@
+
+The files are in these folders of the package:
+  - @SITE_PACKAGES@/PySide6: the Python modules, @QT_FILES@
+  - @SITE_PACKAGES@/shiboken6
+
+PrismRT does not link Qt: usdview, a Python program, imports PySide6 at run
+time. Nothing in the package depends on these files being the ones shipped;
+you may replace them with your own build of Qt, PySide6 and shiboken6 of the
+same version, or modify them, and run usdview with the result. Of the wheels
+the package keeps only what usdview loads (the QtCore, QtGui, QtWidgets,
+QtOpenGL and QtOpenGLWidgets modules, the Qt libraries they and the plug-ins
+link, and those plug-ins).
+
+@PACKAGING@
+
+Source code
+-----------
+The complete corresponding source code is available from The Qt Company:
+  - Qt for Python @PYSIDE6_VERSION@ (PySide6, shiboken6):
+      https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-@PYSIDE6_VERSION@-src/
+      https://code.qt.io/cgit/pyside/pyside-setup.git (tag v@PYSIDE6_VERSION@)
+  - Qt @QT_VERSION@, the modules qtbase, qtsvg, qtimageformats and (Linux)
+    qtwayland:
+      https://download.qt.io/archive/qt/@QT_MAJOR_MINOR@/@QT_VERSION@/submodules/
+      https://code.qt.io/cgit/qt/ (each module's repository, tag v@QT_VERSION@)
+The packaging scripts that select and prepare these files are
+tools/package_windows.ps1, tools/package_macos.py and tools/package_linux.py
+in PrismRT's source, at the commit VERSION.txt names.

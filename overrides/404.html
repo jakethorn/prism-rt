@@ -1,0 +1,50 @@
+{#
+  The page for addresses the site does not have. Its styles are in
+  prism.css under "Not found page".
+#}
+{% extends "main.html" %}
+
+{% block htmltitle %}
+  <title>Page not found - {{ config.site_name }}</title>
+{% endblock %}
+
+{% block site_nav %}{% endblock %}
+{% block content %}{% endblock %}
+
+{% block tabs %}
+{{ super() }}
+<div class="pr-404">
+  <section class="pr-404__inner">
+    <div class="pr-404__text">
+      <p class="pr-404__code">404 &middot; Page not found</p>
+      <h1>This ray missed.</h1>
+      <p class="pr-404__lede">There's nothing at this address.</p>
+      <p class="pr-404__path" hidden>Requested: <code></code></p>
+      <nav class="pr-404__actions" aria-label="Places to go instead">
+        <a class="pr-btn pr-btn--primary" href="{{ nav.homepage.url | url }}">Home</a>
+        <a class="pr-btn" href="{{ 'get-started/install/' | url }}">Get started</a>
+        <a class="pr-btn" href="{{ 'gallery/' | url }}">Gallery</a>
+        <label class="pr-btn" for="__search" role="button" tabindex="0">Search</label>
+      </nav>
+    </div>
+    <p class="pr-404__big" aria-hidden="true">404</p>
+  </section>
+</div>
+<script>
+  (function () {
+    var p = document.querySelector(".pr-404__path");
+    if (p && location.pathname) {
+      var path = location.pathname;
+      try { path = decodeURI(path); } catch (e) {}
+      p.querySelector("code").textContent = path;
+      p.hidden = false;
+    }
+    var s = document.querySelector('.pr-404__actions label[for="__search"]');
+    if (s) {
+      s.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); s.click(); }
+      });
+    }
+  })();
+</script>
+{% endblock %}

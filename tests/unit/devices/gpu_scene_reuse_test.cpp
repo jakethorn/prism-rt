@@ -1,0 +1,176 @@
+// BuildGpuScene's use of a device's previous build:
+// - an edit of placements alone (an instance's transform) keeps every
+//   prototype key, takes the geometry arrays from the previous build, and gives
+//   the scene data a build from nothing gives;
+// - an edit of one mesh's points changes that prototype's key alone (a device
+//   keeps the other prototypes' acceleration structures), and the scene data
+//   again equals a build from nothing;
+// - SameGeometry decides by the keys, also against a build whose arrays moved
+//   on, and by the arrays for builds without the same keys.
+// CPU only, no device.
+#include "device/gpu/gpu_scene.h"
+#include "scene/scene_manager.h"
+#include "scene/scene_internal.h"
+#include "../scene_api_test_util.h"
+
+#include <prism/renderer.h>
+#include <prism/scene.h>
+
+#include <cstring>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace prism::device::gpu;
+
+int failures = 0;
+void check(bool condition, std::string const& message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << '\n';
+        ++failures;
+    }
+}
+
+template <class T> bool Same(std::vector<T> const& a, std::vector<T> const& b)
+{
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
+}
+
+// Every array a device uploads, and the prototype keys.
+void CheckEqual(GpuSceneData const& a, GpuSceneData const& b, std::string const& what)
+{
+    check(Same(a.positions, b.positions) && Same(a.normals, b.normals) && Same(a.texcoords, b.texcoords) &&
+              Same(a.tangents, b.tangents) && Same(a.indices, b.indices) && Same(a.prototypes, b.prototypes) &&
+              Same(a.spheres, b.spheres),
+          what + ": the geometry equals a build from nothing");
+    check(Same(a.instances, b.instances) && Same(a.instanceTransforms, b.instanceTransforms) &&
+              Same(a.primitiveMaterials, b.primitiveMaterials) && Same(a.materials, b.materials),
+          what + ": the instances and materials equal a build from nothing");
+    check(Same(a.primvarValues, b.primvarValues) && Same(a.primvars, b.primvars) && a.primvarNames == b.primvarNames,
+          what + ": the primvars equal a build from nothing");
+    check(Same(a.lights, b.lights) && Same(a.lightAlias, b.lightAlias), what + ": the lights equal a build from nothing");
+    check(a.prototypeKeys == b.prototypeKeys, what + ": the prototype keys equal a build from nothing's");
+}
+
+std::shared_ptr<const std::vector<float>> Floats(std::vector<float> values)
+{
+    return std::make_shared<const std::vector<float>>(std::move(values));
+}
+
+prism::MeshDesc Box(float size)
+{
+    std::vector<float> points;
+    for (int i = 0; i < 8; ++i)
+        points.insert(points.end(), {(i & 1 ? 0.5f : -0.5f) * size, (i & 2 ? 1.0f : 0.0f) * size,
+                                     (i & 4 ? 0.5f : -0.5f) * size});
+    auto counts = std::make_shared<const std::vector<int32_t>>(6, 4);
+    auto indices = std::make_shared<const std::vector<int32_t>>(std::vector<int32_t>{
+        0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3});
+    prism::MeshDesc mesh;
+    mesh.points = prism::Constant(prism::BufferView::Of(Floats(points), 3, prism::DataType::Float32));
+    mesh.faceVertexCounts = prism::BufferView::Of(counts, 1, prism::DataType::Int32);
+    mesh.faceVertexIndices = prism::BufferView::Of(indices, 1, prism::DataType::Int32);
+    mesh.subdivision.scheme = prism::SubdivisionDesc::Scheme::None;
+    return mesh;
+}
+
+prism::Matrix4d Translation(double x, double y, double z)
+{
+    prism::Matrix4d m;
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) m[size_t(r)][c] = r == c ? 1.0 : 0.0;
+    m[3][0] = x;
+    m[3][1] = y;
+    m[3][2] = z;
+    return m;
+}
+
+} // namespace
+
+int main()
+{
+    try {
+        prism::Renderer renderer(prism::test::TestRendererOptions());
+        prism::Scene api = renderer.createScene();
+        std::vector<prism::MeshId> meshes;
+        std::vector<prism::InstanceId> instances;
+        for (int i = 0; i < 4; ++i) {
+            meshes.push_back(api.addMesh(Box(0.5f + 0.25f * float(i))));
+            prism::InstanceDesc instance;
+            instance.prototype = meshes.back();
+            instance.transform = prism::Constant(Translation(1.5 * i, 0.0, 0.0));
+            instances.push_back(api.addInstance(instance));
+        }
+        // A second placement of the first mesh: one prototype, two instances.
+        prism::InstanceDesc twin;
+        twin.prototype = meshes[0];
+        twin.transform = prism::Constant(Translation(0.0, 0.0, 2.0));
+        const prism::InstanceId twinId = api.addInstance(twin);
+        prism::SpheresDesc spheres;
+        spheres.centers = prism::Constant(prism::BufferView::Of(Floats({0, 1, -2, 1, 1, -2}), 3,
+                                                                prism::DataType::Float32));
+        spheres.radii = prism::BufferView::Of(Floats({0.4f, 0.3f}), 1, prism::DataType::Float32);
+        prism::InstanceDesc ball;
+        ball.prototype = api.addSpheres(spheres);
+        api.addInstance(ball);
+        api.commit();
+
+        SceneManager* scene = &prism::detail::SceneAccess::committed(api);
+        GpuSceneData first = BuildGpuScene(*scene, true);
+        check(first.keyed && first.prototypeKeys.size() == first.prototypes.size() && first.prototypes.size() == 5,
+              "a build keys each prototype (four meshes and the spheres)");
+
+        // Placements alone: the keys stay, the arrays move. The moved
+        // placement is one of a mesh's two (an instance of its prototype; a
+        // mesh placed once is baked into world space, so moving it is a
+        // geometry edit, as is hiding a mesh's only placement).
+        api.setTransform(twinId, prism::Constant(Translation(0.5, 0.25, 2.5)));
+        api.commit();
+        scene = &prism::detail::SceneAccess::committed(api);
+        const std::vector<PrototypeKey> firstKeys = first.prototypeKeys;
+        GpuSceneData moved = BuildGpuScene(*scene, true, &first);
+        check(first.positions.empty() && first.indices.empty() && first.prototypes.empty(),
+              "a placement edit takes the previous build's geometry arrays");
+        check(SameGeometry(first, moved), "SameGeometry keeps the geometry of a build whose arrays moved on");
+        CheckEqual(moved, BuildGpuScene(*scene, true), "a placement edit");
+        check(moved.prototypeKeys == firstKeys, "a placement edit keeps every prototype key");
+
+        // One mesh's points: its key alone changes.
+        std::vector<float> points;
+        for (int i = 0; i < 8; ++i)
+            points.insert(points.end(), {i & 1 ? 0.6f : -0.4f, i & 2 ? 1.2f : 0.0f, i & 4 ? 0.5f : -0.5f});
+        api.updateMeshPoints(meshes[3], prism::Constant(prism::BufferView::Of(Floats(points), 3,
+                                                                               prism::DataType::Float32)));
+        api.commit();
+        scene = &prism::detail::SceneAccess::committed(api);
+        GpuSceneData edited = BuildGpuScene(*scene, true, &moved);
+        check(!moved.positions.empty(), "a geometry edit leaves the previous build's arrays");
+        check(!SameGeometry(moved, edited), "a geometry edit changes the geometry");
+        CheckEqual(edited, BuildGpuScene(*scene, true), "a geometry edit");
+        size_t changed = 0, kept = 0;
+        for (PrototypeKey const& key : edited.prototypeKeys) {
+            bool found = false;
+            for (PrototypeKey const& old : moved.prototypeKeys) found = found || old == key;
+            (found ? kept : changed) += 1;
+        }
+        check(changed == 1 && kept + 1 == edited.prototypeKeys.size(),
+              "a geometry edit of one mesh changes one prototype key (changed " + std::to_string(changed) + ")");
+
+        // Builds without the same keys compare their arrays.
+        GpuSceneData copy = edited;
+        copy.prototypeKeys.assign(copy.prototypeKeys.size(), PrototypeKey{});
+        check(SameGeometry(copy, edited), "other keys over the same arrays are the same geometry");
+        copy.positions[0] += 1.0f;
+        check(!SameGeometry(copy, edited), "other keys over other arrays are other geometry");
+    } catch (std::exception const& error) {
+        std::cerr << "error: " << error.what() << '\n';
+        return 1;
+    }
+    if (failures) return 1;
+    std::cout << "gpu scene reuse checks passed\n";
+    return 0;
+}

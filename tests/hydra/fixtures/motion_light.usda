@@ -1,0 +1,117 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    startTimeCode = 0
+    endTimeCode = 2
+    timeCodesPerSecond = 24
+)
+
+# Moving UsdLux lights (docs/motion_blur.md): rendered at
+# time 1 with the camera's shutter [0, 0.5]. A sphere light that slides
+# along the wall (its trail blurs in the camera's view and its shadows
+# move), a rect light that turns about the vertical over the floor, under a
+# parent that rises, and a shaped (cone) disk light that sweeps; a dim dome
+# stays. motion_light_static.usda is this scene's instant at time 1.
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 28
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double shutter:open = 0
+        double shutter:close = 0.5
+        double3 xformOp:translate = (0, 1.4, 5)
+        float3 xformOp:rotateXYZ = (-6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Mesh "Floor"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, 3), (3, 0, 3), (3, 0, -3), (-3, 0, -3)]
+        uniform token subdivisionScheme = "none"
+        color3f[] primvars:displayColor = [(0.7, 0.7, 0.7)]
+    }
+
+    def Mesh "Back"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, -2), (3, 0, -2), (3, 3, -2), (-3, 3, -2)]
+        uniform token subdivisionScheme = "none"
+        color3f[] primvars:displayColor = [(0.5, 0.6, 0.5)]
+    }
+
+    def Cube "Block"
+    {
+        double size = 0.8
+        double3 xformOp:translate = (0.3, 0.4, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.3, 0.4, 0.8)]
+    }
+
+    def SphereLight "Bulb"
+    {
+        float inputs:radius = 0.15
+        float inputs:intensity = 40
+        color3f inputs:color = (1, 0.8, 0.6)
+        bool inputs:normalize = 0
+        double3 xformOp:translate.timeSamples = {
+            0: (-2.2, 1.6, -1.4),
+            1: (-0.7, 1.6, -1.4),
+            2: (0.8, 1.6, -1.4),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Rig"
+    {
+        double3 xformOp:translate.timeSamples = {
+            0: (1.4, 2.0, 0.5),
+            1: (1.4, 2.3, 0.5),
+            2: (1.4, 2.6, 0.5),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def RectLight "Panel"
+        {
+            float inputs:width = 1.2
+            float inputs:height = 0.4
+            float inputs:intensity = 6
+            float xformOp:rotateY.timeSamples = {
+                0: 0,
+                1: 40,
+                2: 80,
+            }
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:rotateY", "xformOp:rotateX"]
+        }
+    }
+
+    def DiskLight "Spot" (
+        prepend apiSchemas = ["ShapingAPI"]
+    )
+    {
+        float inputs:radius = 0.1
+        float inputs:intensity = 60
+        float inputs:shaping:cone:angle = 25
+        float inputs:shaping:cone:softness = 0.2
+        double3 xformOp:translate = (-1.5, 2.8, 1)
+        float3 xformOp:rotateXYZ.timeSamples = {
+            0: (-70, 20, 0),
+            1: (-70, 0, 0),
+            2: (-70, -20, 0),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 0.05
+    }
+}

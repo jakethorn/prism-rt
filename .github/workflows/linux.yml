@@ -1,0 +1,278 @@
+name: Linux
+
+# Builds the manylinux_2_28 wheels, the command-line package and the package
+# with usdview in the manylinux image (tools/ci/manylinux/Containerfile,
+# driven by tools/build_wheels_manylinux.sh with podman), and runs the CPU
+# tests in the usdview build. Hosted runners have no GPU: the GPU tests run on
+# machines with one.
+#
+# The Containerfile's stages form one chain whose image layers are the
+# dependency cache. They are kept in a registry repository (the layer cache of
+# podman build, --cache-from/--cache-to), not in the Actions cache: the
+# dependency jobs below build the chain in parts that each fit in a job, and
+# every later job starts from their layers. Runs on pull requests only read
+# the cache.
+#
+# Called by ci.yml and pypi-release.yml, or started by hand.
+
+on:
+  workflow_call:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+  workflow_dispatch:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+  packages: write # the layer cache in the registry
+
+env:
+  # Beside the checkout: the driver stages its build context there.
+  OUT: ${{ github.workspace }}-out
+  PUSH_CACHE: ${{ github.event_name != 'pull_request' }}
+
+jobs:
+  # The image libraries, oneTBB, Embree, OIDN, OpenSubdiv, MaterialX and OpenUSD.
+  deps-usd:
+    name: Dependencies to OpenUSD
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --until usd
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-deps-usd
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # The MDL SDK (with LLVM's clang 12 for its bitcode).
+  deps-mdl:
+    name: Dependencies to the MDL SDK
+    needs: [deps-usd]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --until mdl
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-deps-mdl
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # DXC (built from source: the SDK's binaries need a newer glibc), nanobind
+  # and the scene plugins.
+  deps-plugins:
+    name: Dependencies to the scene plugins
+    needs: [deps-mdl]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --until plugins
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-deps-plugins
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # The usdview package's own dependencies: CPython, OpenSubdiv, MaterialX
+  # and OpenUSD with GL and usdview, and the scene plugins against them.
+  deps-usdview:
+    name: Dependencies of the usdview package
+    needs: [deps-plugins]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --package --usdview --until plugins-gl
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-deps-usdview
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # PrismRT, the four split wheels, auditwheel and abi3audit, and the wheels
+  # tested in a clean manylinux image on each CPython 3.12 or later.
+  wheels:
+    name: Wheels
+    needs: [deps-plugins]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the wheels
+        run: python3 tools/ci/check_dists.py "$OUT/wheelhouse" --platform manylinux_2_28_x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-linux
+          path: ${{ env.OUT }}/wheelhouse/*.whl
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-wheels
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # The portable command-line package (no usdview), checked by its script's
+  # own renders, then without a GPU in the clean manylinux image and by the
+  # driver's scan for build-machine paths.
+  package-cli:
+    name: Command-line package
+    needs: [deps-plugins]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --package --until package
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      # The package-test stage on the layers built above (the same --jobs):
+      # the archive in the manylinux image without OpenGL, X11 or a Vulkan
+      # loader (tools/ci/package_no_gpu_test.sh), then the archive written.
+      - name: Test the package without a GPU
+        run: |
+          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package \
+            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
+            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux-cli
+          path: ${{ env.OUT }}/package/PrismRT-linux-x86_64-cli-*.tar.gz
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-package-cli
+          path: ${{ env.OUT }}/logs
+          retention-days: 7
+
+  # The package with usdview and the Hydra delegate, its command line tested
+  # without a GPU, then the CPU tests in the build tree it came from (the full
+  # build, with the delegate).
+  package-usdview:
+    name: Package with usdview and CPU tests
+    needs: [deps-usdview]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/manylinux
+        with:
+          args: --package --usdview --until package-usdview
+          out: ${{ env.OUT }}
+          cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
+          push-cache: ${{ env.PUSH_CACHE }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      # The package-usdview-test stage on the layers built above: its command
+      # line without OpenGL, X11 or a Vulkan loader, then the archive written.
+      - name: Test the package's command line without a GPU
+        run: |
+          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package --usdview \
+            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
+            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux-usdview
+          path: ${{ env.OUT }}/package-usdview/PrismRT-linux-x86_64-*.tar.gz
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+      # The build tree of the prism-usdview stage, in its image
+      # (tools/ci/manylinux/test_build.sh): CTest as an unprivileged user and
+      # no Vulkan driver reachable, so the CPU tests run as on a user's machine
+      # without a GPU.
+      - name: Test (CPU only)
+        env:
+          TEST_JOBS: ${{ inputs.test-jobs }}
+        run: |
+          mkdir -p "$OUT/test-logs"
+          podman run --rm -v "$OUT/test-logs:/test-logs" prismrt-manylinux:prism-usdview \
+            sh /src/prismrt/tools/ci/manylinux/test_build.sh /test-logs "$TEST_JOBS"
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-linux-package-usdview
+          path: |
+            ${{ env.OUT }}/logs
+            ${{ env.OUT }}/test-logs
+          retention-days: 7

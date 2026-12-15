@@ -1,0 +1,33 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [
+        @./caustic_mirror.usda@
+    ]
+    upAxis = "Y"
+)
+
+# caustic_mirror.usda seen by a camera under a non-uniformly scaled parent,
+# as in a rig: its camera-to-world transform scales and shears camera space.
+# The local transform puts the camera where caustic_mirror's is, looking 35
+# degrees down; the view is sheared. The caustic pass's light paths weigh the
+# camera's pixels per solid angle in world space, as its rays sample them.
+over "World"
+{
+    def Xform "Rig"
+    {
+        float3 xformOp:scale = (1, 1, 3)
+        uniform token[] xformOpOrder = ["xformOp:scale"]
+
+        def Camera "Camera"
+        {
+            float focalLength = 24
+            float horizontalAperture = 26.51
+            float verticalAperture = 26.51
+            float2 clippingRange = (0.01, 100)
+            double3 xformOp:translate = (0, 2.6, 1.1333333)
+            float3 xformOp:rotateXYZ = (-64.5, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+    }
+}

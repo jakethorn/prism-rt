@@ -1,0 +1,73 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    startTimeCode = 0
+    endTimeCode = 2
+    timeCodesPerSecond = 24
+)
+
+# One emissive quad that slides, turns and stretches over the shutter [0,
+# 0.5] at time 1 (docs/motion_blur.md): its instance transform (top-level refit), its points (vertex
+# update and bottom-level refit) and its light records (a moving emitter)
+# all change per pass. A dim dome lights the rest.
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 20
+        float verticalAperture = 20
+        float2 clippingRange = (0.1, 100)
+        double shutter:open = 0
+        double shutter:close = 0.5
+        double3 xformOp:translate = (0, 0.5, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Quad" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points.timeSamples = {
+            0: [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)],
+            2: [(-0.5, -0.5, 0), (1.5, -0.5, 0), (1.5, 0.5, 0), (-0.5, 0.5, 0)],
+        }
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        double3 xformOp:translate.timeSamples = {
+            0: (-2, 0.5, 0),
+            2: (1, 0.5, 0),
+        }
+        float xformOp:rotateZ.timeSamples = {
+            0: 0,
+            2: 60,
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        rel material:binding = </World/Looks/Light>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Light"
+        {
+            token outputs:surface.connect = </World/Looks/Light/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.2, 0.2)
+                color3f inputs:emissiveColor = (3, 2, 1)
+                token outputs:surface
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 0.3
+    }
+}

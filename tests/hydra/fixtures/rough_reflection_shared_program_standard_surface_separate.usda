@@ -1,0 +1,80 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# rough_reflection_shared_program_standard_surface.usda with one extra default-valued
+# input per material, so each material compiles its own program.
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 12
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 4.2)
+        token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "S0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (-0.75, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/Bare>
+    }
+
+    def Sphere "S1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (0.75, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/Coated>
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Bare"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Bare/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.2, 0.2, 0.2)
+                float inputs:coat = 0
+                float inputs:coat_roughness = 0.7
+                float inputs:specular = 0
+                float inputs:base = 1
+                token outputs:out
+            }
+        }
+
+        def Material "Coated"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Coated/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.2, 0.2, 0.2)
+                float inputs:coat = 1
+                float inputs:coat_roughness = 0.7
+                float inputs:specular = 0
+                float inputs:specular_IOR = 1.5
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Sky"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+}

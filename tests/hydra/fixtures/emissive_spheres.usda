@@ -1,0 +1,111 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Emissive analytic spheres over a diffuse floor, the only light
+# (prism:paths:emissiveSphereNee): a translated sphere, a uniformly scaled one
+# and a non-uniformly scaled one (an ellipsoid, left to BSDF sampling). The
+# camera sees the floor they light, not the spheres.
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 3, 4)
+        float3 xformOp:rotateXYZ = (-65, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Mesh "Floor" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-6, 0, 6), (6, 0, 6), (6, 0, -6), (-6, 0, -6)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Floor>
+    }
+
+    def Sphere "Warm" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.2
+        double3 xformOp:translate = (-1.2, 0.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Warm>
+    }
+
+    def Sphere "Cool" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (0.3, 0.6, -0.6)
+        float3 xformOp:scale = (0.5, 0.5, 0.5)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </World/Looks/Cool>
+    }
+
+    def Sphere "Stretched" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.2
+        double3 xformOp:translate = (1.3, 0.7, 0.3)
+        float3 xformOp:scale = (1, 1.5, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        rel material:binding = </World/Looks/Warm>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Floor"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Floor/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.8, 0.8, 0.8)
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "Warm"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Warm/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (1, 0.7, 0.4)
+                float inputs:emission_luminance = 40.0
+                token outputs:surface
+            }
+        }
+        def Material "Cool"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Cool/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (0.5, 0.7, 1)
+                float inputs:emission_luminance = 30.0
+                token outputs:surface
+            }
+        }
+    }
+}

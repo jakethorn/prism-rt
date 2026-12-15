@@ -1,0 +1,156 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Colour-space tags on UsdLux lights (prism_color_management_test
+# --check-light-tags): camera-visible rect lights seen straight on in front of
+# a dome, whose radiance reaches the image in the working space (ACEScg). Each
+# colour is (0.5, 0.2, 0.1); color_patch.ppm holds (128, 51, 26).
+#   top row, inputs:color:
+#     Untagged       x = -3.75   linear Rec.709
+#     MetadataAcescg x = -1.25   colorSpace = "acescg": already in the working space
+#     MetadataSrgb   x =  1.25   colorSpace = "srgb_rec709_scene": decoded, then Rec.709
+#     Inherited      x =  3.75   UsdColorSpaceAPI lin_ap1_scene on the parent
+#   bottom row:
+#     AttributeWins  x = -3.75   colorSpace = "lin_rec709" under a lin_ap1_scene parent
+#     TextureTagged  x = -1.25   inputs:texture:file colorSpace = "srgb_rec709_scene"
+#     TextureParent  x =  1.25   texture untagged under a lin_ap1_scene parent
+#     UnknownTag     x =  3.75   a name the config lacks: read as untagged
+#   dome: colour (0.5, 0.4, 0.3) tagged srgb_rec709_scene times a texture file
+#   under the lin_ap1_scene parent, seen between the patches.
+def Xform "World"
+{
+    def RectLight "Untagged"
+    {
+        bool cameraVisibility = 1
+        color3f inputs:color = (0.5, 0.2, 0.1)
+        float inputs:width = 2
+        float inputs:height = 2
+        double3 xformOp:translate = (-3.75, 1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def RectLight "MetadataAcescg"
+    {
+        bool cameraVisibility = 1
+        color3f inputs:color = (0.5, 0.2, 0.1) (
+            colorSpace = "acescg"
+        )
+        float inputs:width = 2
+        float inputs:height = 2
+        double3 xformOp:translate = (-1.25, 1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def RectLight "MetadataSrgb"
+    {
+        bool cameraVisibility = 1
+        color3f inputs:color = (0.5, 0.2, 0.1) (
+            colorSpace = "srgb_rec709_scene"
+        )
+        float inputs:width = 2
+        float inputs:height = 2
+        double3 xformOp:translate = (1.25, 1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def Xform "InheritedParent" (
+        prepend apiSchemas = ["ColorSpaceAPI"]
+    )
+    {
+        uniform token colorSpace:name = "lin_ap1_scene"
+
+        def RectLight "Inherited"
+        {
+            bool cameraVisibility = 1
+            color3f inputs:color = (0.5, 0.2, 0.1)
+            float inputs:width = 2
+            float inputs:height = 2
+            double3 xformOp:translate = (3.75, 1.25, 0.01)
+            float xformOp:rotateY = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+
+        def RectLight "AttributeWins"
+        {
+            bool cameraVisibility = 1
+            color3f inputs:color = (0.5, 0.2, 0.1) (
+                colorSpace = "lin_rec709"
+            )
+            float inputs:width = 2
+            float inputs:height = 2
+            double3 xformOp:translate = (-3.75, -1.25, 0.01)
+            float xformOp:rotateY = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+
+        def RectLight "TextureParent"
+        {
+            bool cameraVisibility = 1
+            float inputs:width = 2
+            float inputs:height = 2
+            asset inputs:texture:file = @./color_patch.ppm@
+            double3 xformOp:translate = (1.25, -1.25, 0.01)
+            float xformOp:rotateY = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+
+        def DomeLight "Dome"
+        {
+            color3f inputs:color = (0.5, 0.4, 0.3) (
+                colorSpace = "srgb_rec709_scene"
+            )
+            float inputs:intensity = 1
+            asset inputs:texture:file = @./color_patch.ppm@
+        }
+    }
+
+    def RectLight "TextureTagged"
+    {
+        bool cameraVisibility = 1
+        float inputs:width = 2
+        float inputs:height = 2
+        asset inputs:texture:file = @./color_patch.ppm@ (
+            colorSpace = "srgb_rec709_scene"
+        )
+        double3 xformOp:translate = (-1.25, -1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def RectLight "UnknownTag"
+    {
+        bool cameraVisibility = 1
+        color3f inputs:color = (0.5, 0.2, 0.1) (
+            colorSpace = "no_such_colour_space"
+        )
+        float inputs:width = 2
+        float inputs:height = 2
+        double3 xformOp:translate = (3.75, -1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    # The loaders need geometry; this triangle is outside the view.
+    def Mesh "Offscreen"
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(30, 30, -5), (31, 30, -5), (30, 31, -5)]
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 100
+        float verticalAperture = 50
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

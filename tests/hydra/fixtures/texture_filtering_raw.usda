@@ -1,0 +1,74 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# The one-texel black and white stripes of texture_filtering.usda read as
+# data: a MaterialX image tagged lin_rec709, rendered in a lin_rec709 working
+# space, so the texels need no colour conversion and keep their 8-bit storage
+# (an 8-bit UNORM GPU copy, where the sRGB fixture's is decoded half floats).
+# Seen 16 texels to a pixel under a white dome, the plane shows the filtered
+# mean of 0 and 1: 0.5, which 8-bit minified levels round to 128/255.
+def Xform "World"
+{
+    def Mesh "Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, -0.5, 0), (1, -0.5, 0), (1, 0.5, 0), (-1, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (2, 0), (2, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Data>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Data"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Data/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/Data/Texture.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./texture_filtering/stripes.png@ (
+                    colorSpace = "lin_rec709"
+                )
+                color3f outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 50
+        float horizontalAperture = 10
+        float verticalAperture = 5
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

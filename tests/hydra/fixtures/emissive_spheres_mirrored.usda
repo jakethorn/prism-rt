@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    defaultPrim = "Mirror"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# emissive_spheres.usda under a reflection (a mirrored root, as a scene in a
+# left-handed convention is brought into USD): a reflected sphere is still a
+# sphere, so the emissive spheres are still sampled as lights.
+def Xform "Mirror" (
+    references = @./emissive_spheres.usda@
+)
+{
+    float3 xformOp:scale = (-1, 1, 1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}

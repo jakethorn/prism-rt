@@ -1,0 +1,301 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    renderSettingsPrimPath = "/Render/Settings"
+    upAxis = "Y"
+)
+
+# Native instances of distinct prototypes, each with a material of its own bound inside it: the USD
+# stage numbers the prototypes (/__Prototype_<n>) in a different order on each load, and Hydra
+# propagates them all under one group (/UsdNiPropagatedPrototypes/<bindings>/__Prototype_<n>).
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 20.25
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    class Scope "Sources"
+    {
+        def Xform "Source0"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material0>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source1"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material1>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source2"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material2>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source3"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material3>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source4"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material4>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source5"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material5>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source6"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material6>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+        def Xform "Source7"
+        {
+            def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+            {
+                rel material:binding = </World/Materials/Material7>
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+                int[] faceVertexCounts = [4]
+                int[] faceVertexIndices = [0, 1, 2, 3]
+                uniform token subdivisionScheme = "none"
+            }
+        }
+    }
+
+    def Xform "Instance0" (
+        instanceable = true
+        prepend references = </World/Sources/Source0>
+    )
+    {
+        double3 xformOp:translate = (-3.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance1" (
+        instanceable = true
+        prepend references = </World/Sources/Source1>
+    )
+    {
+        double3 xformOp:translate = (-2.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance2" (
+        instanceable = true
+        prepend references = </World/Sources/Source2>
+    )
+    {
+        double3 xformOp:translate = (-1.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance3" (
+        instanceable = true
+        prepend references = </World/Sources/Source3>
+    )
+    {
+        double3 xformOp:translate = (-0.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance4" (
+        instanceable = true
+        prepend references = </World/Sources/Source4>
+    )
+    {
+        double3 xformOp:translate = (0.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance5" (
+        instanceable = true
+        prepend references = </World/Sources/Source5>
+    )
+    {
+        double3 xformOp:translate = (1.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance6" (
+        instanceable = true
+        prepend references = </World/Sources/Source6>
+    )
+    {
+        double3 xformOp:translate = (2.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Instance7" (
+        instanceable = true
+        prepend references = </World/Sources/Source7>
+    )
+    {
+        double3 xformOp:translate = (3.5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Material0"
+        {
+            token outputs:surface.connect = </World/Materials/Material0/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.1, 0.1)
+                token outputs:surface
+            }
+        }
+        def Material "Material1"
+        {
+            token outputs:surface.connect = </World/Materials/Material1/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.1, 0.8, 0.1)
+                float inputs:metallic = 1
+                token outputs:surface
+            }
+        }
+        def Material "Material2"
+        {
+            token outputs:surface.connect = </World/Materials/Material2/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.1, 0.1, 0.8)
+                float inputs:roughness = 0.2
+                token outputs:surface
+            }
+        }
+        def Material "Material3"
+        {
+            token outputs:surface.connect = </World/Materials/Material3/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.8, 0.1)
+                float inputs:clearcoat = 1
+                token outputs:surface
+            }
+        }
+        def Material "Material4"
+        {
+            token outputs:surface.connect = </World/Materials/Material4/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.1, 0.8, 0.8)
+                float inputs:opacity = 0.5
+                token outputs:surface
+            }
+        }
+        def Material "Material5"
+        {
+            token outputs:surface.connect = </World/Materials/Material5/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.1, 0.8)
+                color3f inputs:emissiveColor = (1, 1, 1)
+                token outputs:surface
+            }
+        }
+        def Material "Material6"
+        {
+            token outputs:surface.connect = </World/Materials/Material6/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.5, 0.5)
+                float inputs:ior = 2
+                token outputs:surface
+            }
+        }
+        def Material "Material7"
+        {
+            token outputs:surface.connect = </World/Materials/Material7/Shader.outputs:surface>
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:specularColor = (0.9, 0.9, 0.9)
+                int inputs:useSpecularWorkflow = 1
+                token outputs:surface
+            }
+        }
+    }
+}
+
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (64, 48)
+        rel products = </Render/Products/Ids>
+        int prism:sampling:samples = 1
+        int prism:paths:maxDepth = 2
+    }
+
+    def Scope "Products"
+    {
+        def RenderProduct "Ids"
+        {
+            uniform token productName = "prim_ids.exr"
+            rel orderedVars = [</Render/Vars/PrimId>]
+        }
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "PrimId"
+        {
+            uniform token dataType = "int"
+            uniform string sourceName = "primId"
+        }
+    }
+}

@@ -1,0 +1,415 @@
+#usda 1.0
+(
+    doc = """Graph pruning gallery (PRISM_MATERIALX_PRUNE): one sphere per weight state (constant 0, 1e-6 and
+    texture-driven) over an OpenPBR base. Pruned and unpruned materials must render the same
+    image."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Sphere "plain" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/plain>
+        double3 xformOp:translate = (-1.8, 1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "fuzz_zero" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/fuzz_zero>
+        double3 xformOp:translate = (-0.6, 1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "fuzz_tiny" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/fuzz_tiny>
+        double3 xformOp:translate = (0.6, 1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "coat_zero" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/coat_zero>
+        double3 xformOp:translate = (1.8, 1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "coat_tiny" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/coat_tiny>
+        double3 xformOp:translate = (-1.8, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "film_zero" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_zero>
+        double3 xformOp:translate = (-0.6, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "film_tiny" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_tiny>
+        double3 xformOp:translate = (0.6, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "trans_zero" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/trans_zero>
+        double3 xformOp:translate = (1.8, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "trans_tiny" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/trans_tiny>
+        double3 xformOp:translate = (-1.8, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "unit_ior" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/unit_ior>
+        double3 xformOp:translate = (-0.6, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "coat_tex" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/coat_tex>
+        double3 xformOp:translate = (0.6, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "fuzz_tex" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/fuzz_tex>
+        double3 xformOp:translate = (1.8, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "trans_tex" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/trans_tex>
+        double3 xformOp:translate = (-1.8, -1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "all_zero" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/all_zero>
+        double3 xformOp:translate = (-0.6, -1.8, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "plain" (
+            doc = "all inputs at their defaults: fuzz, coat, film and transmission pruned"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/plain/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                token outputs:out
+            }
+        }
+
+        def Material "fuzz_zero" (
+            doc = "fuzz_weight authored 0"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/fuzz_zero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:fuzz_weight = 0
+                token outputs:out
+            }
+        }
+
+        def Material "fuzz_tiny" (
+            doc = "fuzz_weight 1e-6: kept"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/fuzz_tiny/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:fuzz_weight = 0.000001
+                token outputs:out
+            }
+        }
+
+        def Material "coat_zero" (
+            doc = "coat_weight authored 0"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/coat_zero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:coat_weight = 0
+                token outputs:out
+            }
+        }
+
+        def Material "coat_tiny" (
+            doc = "coat_weight 1e-6: kept"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/coat_tiny/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:coat_weight = 0.000001
+                token outputs:out
+            }
+        }
+
+        def Material "film_zero" (
+            doc = "thin_film_weight authored 0"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_zero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:thin_film_weight = 0
+                float inputs:thin_film_thickness = 0.4
+                token outputs:out
+            }
+        }
+
+        def Material "film_tiny" (
+            doc = "thin_film_weight 1e-6: kept"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_tiny/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:thin_film_weight = 0.000001
+                float inputs:thin_film_thickness = 0.4
+                token outputs:out
+            }
+        }
+
+        def Material "trans_zero" (
+            doc = "transmission_weight authored 0"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/trans_zero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:transmission_weight = 0
+                token outputs:out
+            }
+        }
+
+        def Material "trans_tiny" (
+            doc = "transmission_weight 1e-6: kept"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/trans_tiny/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:transmission_weight = 0.000001
+                token outputs:out
+            }
+        }
+
+        def Material "unit_ior" (
+            doc = "specular_ior exactly 1"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/unit_ior/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:specular_ior = 1
+                token outputs:out
+            }
+        }
+
+        def Material "coat_tex" (
+            doc = "coat_weight from a texture: varying, never pruned"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/coat_tex/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:coat_weight.connect = </World/Looks/coat_tex/Weight.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "Weight"
+            {
+                uniform token info:id = "ND_image_float"
+                asset inputs:file = @../../obj/checker.png@
+                float outputs:out
+            }
+        }
+
+        def Material "fuzz_tex" (
+            doc = "fuzz_weight from a texture: varying, never pruned"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/fuzz_tex/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:fuzz_weight.connect = </World/Looks/fuzz_tex/Weight.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "Weight"
+            {
+                uniform token info:id = "ND_image_float"
+                asset inputs:file = @../../obj/checker.png@
+                float outputs:out
+            }
+        }
+
+        def Material "trans_tex" (
+            doc = "transmission_weight from a texture: varying, never pruned"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/trans_tex/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:transmission_weight.connect = </World/Looks/trans_tex/Weight.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "Weight"
+            {
+                uniform token info:id = "ND_image_float"
+                asset inputs:file = @../../obj/checker.png@
+                float outputs:out
+            }
+        }
+
+        def Material "all_zero" (
+            doc = "fuzz, coat, film and transmission all authored 0 over a rough metal base"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/all_zero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.35, 0.25)
+                float inputs:fuzz_weight = 0
+                float inputs:coat_weight = 0
+                float inputs:thin_film_weight = 0
+                float inputs:transmission_weight = 0
+                float inputs:base_metalness = 0.6
+                float inputs:specular_roughness = 0.3
+                token outputs:out
+            }
+        }
+
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 0.6
+    }
+
+    def DistantLight "Key"
+    {
+        float inputs:angle = 2
+        float inputs:intensity = 2
+        float3 xformOp:rotateXYZ = (-35, 25, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 0, 9)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

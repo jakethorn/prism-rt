@@ -1,0 +1,58 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# A rough metal plane whose material normal leans 40 degrees from its face (as
+# a strong normal map does), under a sky with a bright cap, seen from above:
+# the lobe about the leaning normal reaches below the plane. BSDF sampling and
+# next-event estimation must weigh the same BSDF: the dome sampled as a light
+# (default) and found by BSDF samples only (--environment-sampling bsdf)
+# converge to the same picture.
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 3, 0)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def DomeLight "Sky"
+    {
+        asset inputs:texture:file = @./tilted_normal_sky.hdr@
+        token inputs:texture:format = "latlong"
+    }
+
+    def Mesh "Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, 3), (3, 0, 3), (3, 0, -3), (-3, 0, -3)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Metal>
+    }
+
+    def Material "Metal"
+    {
+        token outputs:mtlx:surface.connect = </World/Metal/Shader.outputs:out>
+
+        def Shader "Shader"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.9, 0.9, 0.9)
+            float inputs:base_metalness = 1.0
+            float inputs:specular_roughness = 0.4
+            vector3f inputs:geometry_normal = (0.642788, 0.766044, 0)
+            token outputs:out
+        }
+    }
+}

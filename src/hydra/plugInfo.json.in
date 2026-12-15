@@ -1,0 +1,28 @@
+{
+  "Plugins": [
+    {
+      "Type": "library",
+      "Name": "hdPrism",
+      "Root": "..",
+      "LibraryPath": "plugin/@PRISM_HYDRA_LIBRARY_FILE@",
+      "ResourcePath": "resources",
+      "Info": {
+        "Types": {
+          "HdPrismRendererPlugin": {
+            "bases": ["HdRendererPlugin"],
+            "displayName": "PrismRT",
+            "priority": 0
+          },
+          "PrismMtlxColorSpaceAdapter": {
+            "bases": ["UsdImagingAPISchemaAdapter"],
+            "apiSchemaName": "MaterialXConfigAPI"
+          },
+          "PrismLightColorSpaceAdapter": {
+            "bases": ["UsdImagingAPISchemaAdapter"],
+            "apiSchemaName": ""
+          }
+        }
+      }
+    }
+  ]
+}

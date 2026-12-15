@@ -1,0 +1,94 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    startTimeCode = 0
+    endTimeCode = 2
+    timeCodesPerSecond = 24
+)
+
+# motion_light.usda at time 1, without motion (the motion-off tests).
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 28
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 1.4, 5)
+        float3 xformOp:rotateXYZ = (-6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Mesh "Floor"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, 3), (3, 0, 3), (3, 0, -3), (-3, 0, -3)]
+        uniform token subdivisionScheme = "none"
+        color3f[] primvars:displayColor = [(0.7, 0.7, 0.7)]
+    }
+
+    def Mesh "Back"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, -2), (3, 0, -2), (3, 3, -2), (-3, 3, -2)]
+        uniform token subdivisionScheme = "none"
+        color3f[] primvars:displayColor = [(0.5, 0.6, 0.5)]
+    }
+
+    def Cube "Block"
+    {
+        double size = 0.8
+        double3 xformOp:translate = (0.3, 0.4, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.3, 0.4, 0.8)]
+    }
+
+    def SphereLight "Bulb"
+    {
+        float inputs:radius = 0.15
+        float inputs:intensity = 40
+        color3f inputs:color = (1, 0.8, 0.6)
+        bool inputs:normalize = 0
+        double3 xformOp:translate = (-0.7, 1.6, -1.4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Rig"
+    {
+        double3 xformOp:translate = (1.4, 2.3, 0.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def RectLight "Panel"
+        {
+            float inputs:width = 1.2
+            float inputs:height = 0.4
+            float inputs:intensity = 6
+            float xformOp:rotateY = 40
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:rotateY", "xformOp:rotateX"]
+        }
+    }
+
+    def DiskLight "Spot" (
+        prepend apiSchemas = ["ShapingAPI"]
+    )
+    {
+        float inputs:radius = 0.1
+        float inputs:intensity = 60
+        float inputs:shaping:cone:angle = 25
+        float inputs:shaping:cone:softness = 0.2
+        double3 xformOp:translate = (-1.5, 2.8, 1)
+        float3 xformOp:rotateXYZ = (-70, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 0.05
+    }
+}

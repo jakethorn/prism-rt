@@ -1,0 +1,207 @@
+// Mesh sources and primvars of the standalone USD loader's gprims, and
+// USDMesh's instance primvars (usd_stage_mesh.h).
+#include "usd/usd_stage_mesh.h"
+
+// ============================================================================
+// Mesh sources: UsdGeomMesh and implicit surfaces as the shared conversion
+// (src/mesh/mesh_conversion.h) reads them, the way UsdImaging presents them
+// to the Hydra delegate.
+// ============================================================================
+
+namespace prism::usd_detail {
+
+inline prism::usd::UsdPrimvarData ReadPrimvar(pxr::UsdGeomPrimvar const& primvar, pxr::UsdTimeCode time)
+{
+    prism::usd::UsdPrimvarData result;
+    if (!primvar) return result;
+    pxr::VtValue value;
+    if (!primvar.ComputeFlattened(&value, time)) return result;
+    result.value = std::move(value);
+    result.interpolation = primvar.GetInterpolation();
+    result.role = primvar.GetTypeName().GetRole();
+    return result;
+}
+
+// The named primvars of a gprim with the constant primvars it inherits
+// (UsdImaging flattens inherited primvars into each prim); points, normals
+// and namespaced primvars are not among them.
+inline void ReadNamedPrimvars(pxr::UsdPrim const& prim, pxr::UsdTimeCode time, prism::usd::UsdMeshSource* source)
+{
+    static const std::unordered_set<std::string> geometry = {
+        "points", "normals", "widths", "velocities", "accelerations", "angularVelocities"};
+    for (pxr::UsdGeomPrimvar const& primvar : pxr::UsdGeomPrimvarsAPI(prim).FindPrimvarsWithInheritance()) {
+        const pxr::TfToken name = primvar.GetPrimvarName();
+        const std::string& text = name.GetString();
+        if (geometry.count(text) || text.find(':') != std::string::npos || !primvar.HasValue()) continue;
+        prism::usd::UsdPrimvarData data = ReadPrimvar(primvar, time);
+        if (!data.value.IsEmpty()) source->primvars.emplace_back(name, std::move(data));
+    }
+}
+
+inline void ReadSurfacePrimvars(pxr::UsdPrim const& prim, pxr::UsdTimeCode time, prism::usd::UsdMeshSource* source)
+{
+    pxr::UsdGeomPrimvarsAPI primvars(prim);
+    pxr::UsdGeomPrimvar st = primvars.GetPrimvar(pxr::TfToken("st"));
+    pxr::UsdGeomPrimvar uv = primvars.GetPrimvar(pxr::TfToken("uv"));
+    const bool hasSt = st && st.HasValue(), hasUv = uv && uv.HasValue();
+    source->multipleUvSets = hasSt && hasUv;
+    if (hasSt) source->uvs = ReadPrimvar(st, time);
+    else if (hasUv) source->uvs = ReadPrimvar(uv, time);
+    ReadNamedPrimvars(prim, time, source);
+}
+
+// A UsdGeomMesh at a time; skinnedPoints replace its points (UsdSkel).
+std::optional<prism::usd::UsdMeshSource> MeshSourceFromUsd(pxr::UsdGeomMesh const& mesh, pxr::UsdTimeCode time,
+                                                          pxr::VtVec3fArray const* skinnedPoints)
+{
+    prism::usd::UsdMeshSource source;
+    // A mesh with no faces has no geometry, as in Hydra; the scene would read
+    // its indices as a triangle list.
+    if (!mesh.GetFaceVertexCountsAttr().Get(&source.faceVertexCounts, time) ||
+        !mesh.GetFaceVertexIndicesAttr().Get(&source.faceVertexIndices, time) || source.faceVertexCounts.empty())
+        return std::nullopt;
+    mesh.GetHoleIndicesAttr().Get(&source.holeIndices, time);
+    if (skinnedPoints) {
+        source.points.value = pxr::VtValue(*skinnedPoints);
+    } else {
+        pxr::VtValue points;
+        if (mesh.GetPointsAttr().Get(&points, time)) source.points.value = std::move(points);
+    }
+    source.points.interpolation = pxr::UsdGeomTokens->vertex;
+    // primvars:normals takes precedence over normals (UsdGeomPointBased).
+    pxr::UsdGeomPrimvar normals = pxr::UsdGeomPrimvarsAPI(mesh.GetPrim()).GetPrimvar(pxr::UsdGeomTokens->normals);
+    if (normals && normals.HasValue()) {
+        source.normals = ReadPrimvar(normals, time);
+    } else {
+        pxr::VtValue value;
+        if (mesh.GetNormalsAttr().Get(&value, time)) {
+            source.normals.value = std::move(value);
+            source.normals.interpolation = mesh.GetNormalsInterpolation();
+        }
+    }
+    ReadSurfacePrimvars(mesh.GetPrim(), time, &source);
+    mesh.GetSubdivisionSchemeAttr().Get(&source.subdivisionScheme, time);
+    mesh.GetOrientationAttr().Get(&source.orientation, time);
+    bool doubleSided = false;
+    mesh.GetDoubleSidedAttr().Get(&doubleSided, time);
+    source.doubleSided = doubleSided;
+    mesh.GetCreaseIndicesAttr().Get(&source.creaseIndices, time);
+    mesh.GetCreaseLengthsAttr().Get(&source.creaseLengths, time);
+    mesh.GetCreaseSharpnessesAttr().Get(&source.creaseSharpnesses, time);
+    mesh.GetCornerIndicesAttr().Get(&source.cornerIndices, time);
+    mesh.GetCornerSharpnessesAttr().Get(&source.cornerSharpnesses, time);
+    mesh.GetInterpolateBoundaryAttr().Get(&source.interpolateBoundary, time);
+    mesh.GetFaceVaryingLinearInterpolationAttr().Get(&source.faceVaryingLinearInterpolation, time);
+    mesh.GetTriangleSubdivisionRuleAttr().Get(&source.triangleSubdivisionRule, time);
+    source.motionBlur = mesh.GetPointsAttr().GetNumTimeSamples() > 1;
+    return source;
+}
+
+bool IsImplicitSurface(pxr::UsdPrim const& prim)
+{
+    return prim.IsA<pxr::UsdGeomCube>() || prim.IsA<pxr::UsdGeomCylinder>() || prim.IsA<pxr::UsdGeomCone>() ||
+        prim.IsA<pxr::UsdGeomCapsule>() || prim.IsA<pxr::UsdGeomPlane>();
+}
+
+// Cubes, cylinders, cones, capsules and planes as the meshes Hydra makes of
+// them (HdsiImplicitSurfaceSceneIndex): src/mesh/implicit_mesh.h.
+std::optional<prism::usd::UsdMeshSource> ImplicitMeshSource(pxr::UsdPrim const& prim, pxr::UsdTimeCode time)
+{
+    namespace shapes = prism::implicit_shapes;
+    auto axisOf = [&](pxr::UsdAttribute const& attribute) {
+        pxr::TfToken axis = pxr::UsdGeomTokens->z;
+        attribute.Get(&axis, time);
+        return axis;
+    };
+    shapes::Mesh mesh;
+    if (pxr::UsdGeomCube cube{prim}) {
+        double size = 2.0;
+        cube.GetSizeAttr().Get(&size, time);
+        mesh = shapes::CubeMesh(float(size));
+    } else if (pxr::UsdGeomCylinder cylinder{prim}) {
+        double radius = 1.0, height = 2.0;
+        cylinder.GetRadiusAttr().Get(&radius, time);
+        cylinder.GetHeightAttr().Get(&height, time);
+        mesh = shapes::CylinderMesh(float(radius), float(height), axisOf(cylinder.GetAxisAttr()));
+    } else if (pxr::UsdGeomCone cone{prim}) {
+        double radius = 1.0, height = 2.0;
+        cone.GetRadiusAttr().Get(&radius, time);
+        cone.GetHeightAttr().Get(&height, time);
+        mesh = shapes::ConeMesh(float(radius), float(height), axisOf(cone.GetAxisAttr()));
+    } else if (pxr::UsdGeomCapsule capsule{prim}) {
+        double radius = 0.5, height = 1.0;
+        capsule.GetRadiusAttr().Get(&radius, time);
+        capsule.GetHeightAttr().Get(&height, time);
+        mesh = shapes::CapsuleMesh(float(radius), float(height), axisOf(capsule.GetAxisAttr()));
+    } else if (pxr::UsdGeomPlane plane{prim}) {
+        double width = 2.0, length = 2.0;
+        plane.GetWidthAttr().Get(&width, time);
+        plane.GetLengthAttr().Get(&length, time);
+        mesh = shapes::PlaneMesh(float(width), float(length), axisOf(plane.GetAxisAttr()));
+    } else {
+        return std::nullopt;
+    }
+    prism::usd::UsdMeshSource source;
+    source.faceVertexCounts = mesh.topology.GetFaceVertexCounts();
+    source.faceVertexIndices = mesh.topology.GetFaceVertexIndices();
+    source.holeIndices = mesh.topology.GetHoleIndices();
+    source.subdivisionScheme = pxr::PxOsdOpenSubdivTokens->none;
+    source.orientation = mesh.topology.GetOrientation();
+    source.points.value = pxr::VtValue(std::move(mesh.points));
+    source.points.interpolation = pxr::UsdGeomTokens->vertex;
+    source.normals.value = pxr::VtValue(std::move(mesh.normals));
+    source.normals.interpolation = mesh.normalsInterpolation;
+    ReadSurfacePrimvars(prim, time, &source);
+    bool doubleSided = false;
+    pxr::UsdGeomGprim(prim).GetDoubleSidedAttr().Get(&doubleSided, time);
+    source.doubleSided = doubleSided;
+    return source;
+}
+
+} // namespace prism::usd_detail
+
+std::shared_ptr<const InstancePrimvars> USDMesh::instancePrimvars(std::vector<InstanceLevel> const& chain)
+{
+    if (chain.empty()) return nullptr;
+    auto values = std::make_shared<InstancePrimvars>();
+    auto set = [&](InstancePrimvars::Value value) {
+        auto existing = std::find_if(values->values.begin(), values->values.end(),
+                                     [&](auto const& v) { return v.name == value.name; });
+        if (existing != values->values.end()) *existing = std::move(value);
+        else values->values.push_back(std::move(value));
+    };
+    for (auto const& level : chain) {
+        if (!level.instancer) continue;
+        if (!level.native) {
+            PointInstancerData const& data = instancerData(pxr::UsdGeomPointInstancer(level.instancer));
+            for (auto const& column : data.primvars) {
+                const size_t n = column.values.size() / size_t(column.components);
+                if (level.sourceIndex < 0 || size_t(level.sourceIndex) >= n) continue;
+                InstancePrimvars::Value value;
+                value.name = column.name;
+                value.components = column.components;
+                std::copy_n(column.values.begin() + size_t(level.sourceIndex) * size_t(column.components),
+                            column.components, value.value.begin());
+                set(std::move(value));
+            }
+            continue;
+        }
+        for (pxr::UsdGeomPrimvar const& primvar :
+             pxr::UsdGeomPrimvarsAPI(level.instancer).FindPrimvarsWithInheritance()) {
+            const std::string name = primvar.GetPrimvarName().GetString();
+            if (primvar.GetInterpolation() != pxr::UsdGeomTokens->constant ||
+                name.find(':') != std::string::npos) continue;
+            pxr::VtValue value;
+            if (!primvar.ComputeFlattened(&value, m_options.time)) continue;
+            InstancePrimvars::Value entry;
+            entry.name = name;
+            std::vector<float> floats;
+            if (!prism::usd::PrimvarFloats(value, &floats, &entry.components) ||
+                entry.components < 1 || entry.components > 4) continue;
+            std::copy_n(floats.begin(), entry.components, entry.value.begin());
+            set(std::move(entry));
+        }
+    }
+    if (values->values.empty()) return nullptr;
+    return values;
+}

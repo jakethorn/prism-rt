@@ -1,0 +1,781 @@
+#pragma once
+
+#include <filesystem>
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include <embree4/rtcore.h>
+#include <embree4/rtcore_common.h>
+
+// project libraries
+#include "core/math_types.h"
+#include "scene/bvh_build_memory.h"
+#include "core/ray.h"
+#include "core/sampling.h"
+#include "material/builtin_materials.h"
+#include "geometry.h"
+#include "environment.h"
+#include "scene_lights.h"
+#include "core/render_profile.h"
+#include "renderer/render_defaults.h"
+#include "prism/math/matrix4d.h"
+#include "motion/motion_layer.h"
+
+// The materials of a placement's triangles that differ from its fallback: a
+// dense table indexed by primitive id, null where the fallback applies. The
+// placements of one prototype share the table; set() copies it first when
+// another binding still uses it.
+class TriangleMaterials
+{
+public:
+    TriangleMaterials() = default;
+    explicit TriangleMaterials(std::vector<Material *> table)
+    {
+        if (std::any_of(table.begin(), table.end(), [](Material *m) { return m != nullptr; }))
+            m_table = std::make_shared<std::vector<Material *>>(std::move(table));
+    }
+
+    // The primitive's own material, or null (the binding's fallback applies).
+    Material *at(size_t primitive) const
+    {
+        return m_table && primitive < m_table->size() ? (*m_table)[primitive] : nullptr;
+    }
+    Material *at(int primitive) const { return primitive < 0 ? nullptr : at(size_t(primitive)); }
+    bool empty() const { return !m_table; }
+    // The table's length (primitives past it have no material of their own).
+    size_t size() const { return m_table ? m_table->size() : 0; }
+
+    void set(size_t primitive, Material *material)
+    {
+        if (!m_table) m_table = std::make_shared<std::vector<Material *>>();
+        else if (m_table.use_count() > 1) m_table = std::make_shared<std::vector<Material *>>(*m_table);
+        if (primitive >= m_table->size()) m_table->resize(primitive + 1, nullptr);
+        (*m_table)[primitive] = material;
+    }
+
+    // Each material of the table once per run of equal entries.
+    template <class F> void forEach(F const &visit) const
+    {
+        if (!m_table) return;
+        Material *last = nullptr;
+        for (Material *material : *m_table)
+            if (material && material != last) visit(material), last = material;
+    }
+
+private:
+    std::shared_ptr<std::vector<Material *>> m_table;
+};
+
+// The load-time warning of a scene with media whose values auto media units
+// convert, at a metres per unit other than 1 (SceneManager::metersPerUnit;
+// the SDK's commit and the Hydra delegate).
+inline std::string MetersPerUnitNote(double metersPerUnit)
+{
+    return std::format("the scene has absorbing or scattering media and {:g} metres per scene unit: with auto media "
+                       "units their lengths and coefficients are read in their specifications' units (metres; "
+                       "centimetres for OpenPBR's) and converted to scene units, so a coefficient per metre is "
+                       "multiplied by {:g}; prism:materials:mediaUnits scene reads every value in scene units "
+                       "(docs/site/media_units.md)",
+                       metersPerUnit, metersPerUnit);
+}
+
+class SceneManager
+{
+public:
+    struct PlacementTransform {
+        std::array<float, 9> normal{};
+        std::array<float, 9> tangent{};
+        // The placement's triangles, transformed, wind opposite to the
+        // prototype's (a mirroring transform). Shading is not affected (the
+        // normal's side is the front in either winding); code that builds
+        // world-space triangles swaps two vertices to keep the front side
+        // on their winding.
+        bool flipOrientation = false;
+        bool mirrored = false;
+    };
+    // What devices shade a placement with: normals by the inverse transpose,
+    // tangents by the matrix itself. A mirroring transform reverses the
+    // transformed winding of triangles (flipWithMirror) but not of spheres,
+    // whose reflection changes only their UV frame's handedness.
+    static PlacementTransform PlacementTransformOf(prism::Matrix4d const& world, bool flipWithMirror)
+    {
+        PlacementTransform placement;
+        const prism::Matrix4d normal = world.inverse().transpose();
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c) {
+                placement.normal[size_t(r * 3 + c)] = float(normal[size_t(r)][c]);
+                placement.tangent[size_t(r * 3 + c)] = float(world[size_t(r)][c]);
+            }
+        placement.mirrored = world.determinant() < 0.0;
+        placement.flipOrientation = flipWithMirror && placement.mirrored;
+        return placement;
+    }
+    // `color`: the colour management the scene was loaded with (its lights,
+    // materials and textures are in its working space); devices read it.
+    SceneManager(RTCDevice &device_, std::shared_ptr<const prism::color::ColorManagement> color)
+        : colorManagement(std::move(color))
+    {
+        if (!colorManagement) throw std::invalid_argument("SceneManager needs a colour management");
+        device = &device_;
+        scene = rtcNewScene(*device);
+    }
+
+    prism::color::ColorManagement const& color() const { return *colorManagement; }
+
+    // The scale of the medium a path enters (SampleSettings::metersPerUnit):
+    // the scene's metres per unit in auto media units, where volume
+    // coefficients are per metre; 1 in scene media units, where they are per
+    // scene unit. Devices read it per render.
+    float metersPerUnit = 1.0f;
+
+    // The build quality of the BVHs of this scene's meshes and of its top
+    // level; call before the first attach.
+    void setBvhQuality(prism::BvhQuality quality)
+    {
+        bvhQuality = quality;
+        prism::SetSceneBvhQuality(scene, quality);
+    }
+    prism::BvhQuality bvhQuality = prism::BvhQuality::Medium;
+
+    // Attaches a mesh's triangles (when it has any) as one placement. The
+    // public scene's commit (src/scene/commit.cpp) builds SceneManagers; the
+    // Hydra delegate builds its own.
+    void attachMesh(Mesh* mesh) {
+        if (!mesh->vertices.empty() && !mesh->indices.empty()) {
+            mesh->bvhQuality = bvhQuality;
+            const unsigned id = mesh->setupEmbree(*device, scene);
+            geometry.emplace(id, mesh);
+        }
+    }
+
+    RTCRayHit intersectRaw(prism::PathRay const &pathRay)
+    {
+        RTCRayHit e_rayhit{};
+        e_rayhit.ray = pathRay.ray;
+        // initialize_ray supplies the normal transport epsilon. Preserve an
+        // explicit primary clipping interval, including a near plane of zero.
+        e_rayhit.hit.geomID = RTC_INVALID_GEOMETRY_ID;
+        e_rayhit.hit.primID = RTC_INVALID_GEOMETRY_ID;
+        for (auto& id : e_rayhit.hit.instID)
+            id = RTC_INVALID_GEOMETRY_ID;
+
+        // intersect a single ray with the scene
+        prism::profiling::Scope intersectionTimer(prism::profiling::Intersection,
+                                                  prism::profiling::ShadowIntersection);
+        rtcIntersect1(pathRay.motion && pathRay.motion->scene ? pathRay.motion->scene : scene, &e_rayhit);
+        intersectionTimer.stop();
+        return e_rayhit;
+    }
+
+    // What hit preparation reads of a placement: its geometry, the Embree
+    // geometry its attributes are interpolated on, its shading transform
+    // and its instance-rate primvars (null: none).
+    struct HitPlacement {
+        Geometry *geometry = nullptr;
+        RTCGeometry interpolation = nullptr;
+        PlacementTransform const *transform = nullptr;
+        InstancePrimvars const *primvars = nullptr;
+    };
+    HitPlacement hitPlacement(unsigned int placementId) const
+    {
+        HitPlacement facts;
+        facts.geometry = geometry.at(int(placementId));
+        facts.interpolation = facts.geometry->geom;
+        auto leaf = intersection_geometry.find(int(placementId));
+        if (leaf != intersection_geometry.end()) facts.interpolation = leaf->second;
+        auto found = placement_transforms.find(int(placementId));
+        if (found != placement_transforms.end()) facts.transform = &found->second;
+        if (!placement_primvars.empty())
+            if (auto primvars = placement_primvars.find(int(placementId)); primvars != placement_primvars.end())
+                facts.primvars = primvars->second.get();
+        return facts;
+    }
+
+    // `known`: the hit placement's hitPlacement, when the caller keeps them
+    // (the CPU device's placement table), instead of the maps' lookups.
+    RayHit prepareHit(RTCRayHit const &e_rayhit,
+                      prism::PathRay const &pathRay,
+                      HitPlacement const *known = nullptr)
+    {
+        prism::profiling::Scope hitTimer(prism::profiling::HitPreparation,
+                                         prism::profiling::ShadowHitPreparation);
+        // Both paths return a prvalue built in the caller's RayHit: with the
+        // two named results in one function, each hit was copied on return.
+        if (e_rayhit.hit.geomID == RTC_INVALID_GEOMETRY_ID)
+            return MissHit(e_rayhit, pathRay.footprint);
+        return prepareSurfaceHit(e_rayhit, pathRay, known);
+    }
+
+    static RayHit MissHit(RTCRayHit const &e_rayhit, prism::RayFootprint const &footprint)
+    {
+        RayHit miss(e_rayhit);
+        miss.ray_footprint = footprint;
+        return miss;
+    }
+
+    // prepareHit of a ray that hit a surface.
+    RayHit prepareSurfaceHit(RTCRayHit e_rayhit,
+                             prism::PathRay const &pathRay,
+                             HitPlacement const *known)
+    {
+        const unsigned int placementId =
+            e_rayhit.hit.instID[0] != RTC_INVALID_GEOMETRY_ID
+                ? e_rayhit.hit.instID[0] : e_rayhit.hit.geomID;
+        const HitPlacement facts = known ? *known : hitPlacement(placementId);
+        Geometry *geom = facts.geometry;
+        RTCGeometry interpolation = facts.interpolation;
+        PlacementTransform const *placement = facts.transform;
+        // A blurring ray: a moving placement's transform at its time.
+        prism::motion::MovingPlacement const *moving = nullptr;
+        std::optional<PlacementTransform> movingTransform;
+        if (pathRay.motion) {
+            moving = pathRay.motion->find(int(placementId));
+            if (moving && !moving->transform.empty()) {
+                movingTransform.emplace(MovingTransformAt(*moving, pathRay.ray.time));
+                placement = &*movingTransform;
+            }
+        }
+        Float3 localAnalyticNormal;
+        Float3 const *analyticNormal = nullptr;
+        // Only Mesh (and its loaders' subclasses) makes triangle geometry, so the
+        // type check stands in for a per-hit dynamic_cast.
+        Mesh const *mesh = geom->type == RTC_GEOMETRY_TYPE_TRIANGLE ? static_cast<Mesh const *>(geom) : nullptr;
+        TriangleFetch triangle;
+        if (mesh) triangle = FetchTriangle(*mesh, e_rayhit.hit.primID);
+        if (placement) {
+            Float3 ng(e_rayhit.hit.Ng_x, e_rayhit.hit.Ng_y,
+                      e_rayhit.hit.Ng_z);
+            if (geom->type == RTC_GEOMETRY_TYPE_SPHERE_POINT) {
+                localAnalyticNormal = ng;
+                analyticNormal = &localAnalyticNormal;
+            }
+            auto const &m = placement->normal;
+            // The inverse transpose keeps the normal on the side of the
+            // surface it was on in prototype space, a mirroring transform
+            // included: the prototype's winding keeps naming the front.
+            ng = Float3(ng.x()*m[0] + ng.y()*m[3] + ng.z()*m[6],
+                        ng.x()*m[1] + ng.y()*m[4] + ng.z()*m[7],
+                        ng.x()*m[2] + ng.y()*m[5] + ng.z()*m[8]);
+            e_rayhit.hit.Ng_x = ng.x(); e_rayhit.hit.Ng_y = ng.y();
+            e_rayhit.hit.Ng_z = ng.z();
+        }
+        RayHit hit(e_rayhit, &interpolation, geom->type, analyticNormal,
+                   triangle.attributes ? &triangle.corners : nullptr);
+        if (moving && moving->deformed && mesh)
+            deformedShading(hit, *moving->deformed, geom, pathRay.ray.time);
+        if (mesh) hit.primvarMesh = mesh;
+        if (facts.primvars) hit.instancePrimvars = facts.primvars;
+        hit.ray_footprint = pathRay.footprint;
+        hit.geomid = static_cast<int>(placementId);
+        if (placement) {
+            auto transformDirection = [](Float3 const &v,
+                                         std::array<float, 9> const &m) {
+                return Float3(v.x()*m[0] + v.y()*m[3] + v.z()*m[6],
+                              v.x()*m[1] + v.y()*m[4] + v.z()*m[7],
+                              v.x()*m[2] + v.y()*m[5] + v.z()*m[8]);
+            };
+            // Triangle shading normals are interpolated in prototype
+            // space. Sphere-point normals already came from the
+            // transformed geometric normal above.
+            if (geom->type == RTC_GEOMETRY_TYPE_TRIANGLE)
+                hit.n = transformDirection(
+                    hit.n, placement->normal).normalize();
+            if (!hit.tangent.is_zero())
+                hit.tangent = transformDirection(
+                    hit.tangent, placement->tangent).normalize();
+            // Ng was transformed before constructing RayHit so its
+            // front-face decision and the interpolated normal agree.
+            if (placement->mirrored)
+                hit.bitangent_sign *= -1.0f;
+        }
+        prepareFootprint(hit, geom, placement, mesh ? &triangle : nullptr);
+        return hit;
+    }
+
+    // A moving placement's shading transforms at Embree time `time` (out of
+    // line: the static scenes' hit preparation stays as small as it was).
+#ifdef _MSC_VER
+    __declspec(noinline)
+#else
+    __attribute__((noinline))
+#endif
+    static PlacementTransform MovingTransformAt(prism::motion::MovingPlacement const &moving, float time)
+    {
+        return PlacementTransformOf(moving.transformAt(time), moving.flipWithMirror);
+    }
+
+    // A deformed triangle's shading normal and tangent at the ray's time:
+    // its steps' attributes, interpolated in time, then over the triangle
+    // (RayHit's static ones came from the static mesh, and stay where the
+    // steps hold none: they do not move).
+#ifdef _MSC_VER
+    __declspec(noinline)
+#else
+    __attribute__((noinline))
+#endif
+    static void deformedShading(RayHit &hit, prism::motion::DeformedSteps const &deformed,
+                                Geometry const *geom, float time)
+    {
+        auto const *mesh = dynamic_cast<Mesh const *>(geom);
+        if (!mesh || hit.primid < 0) return;
+        if (deformed.normals.empty() && deformed.tangents.empty()) return;
+        const size_t base = size_t(hit.primid) * 3;
+        if (base + 2 >= mesh->indices.size()) return;
+        size_t k = 0;
+        float f = 0.0f;
+        prism::motion::StepWeights(deformed.steps, time, &k, &f);
+        const size_t k1 = std::min<size_t>(k + 1, deformed.steps - 1);
+        const float w[3] = {1.0f - hit.bary_u - hit.bary_v, hit.bary_u, hit.bary_v};
+        Float3 n(0.0f), t(0.0f);
+        for (int c = 0; c < 3; ++c) {
+            const unsigned v = mesh->indices[base + size_t(c)];
+            if (!deformed.normals.empty()) {
+                auto const &a = deformed.normals[k];
+                auto const &b = deformed.normals[k1];
+                if (v >= a.size() || v >= b.size()) return;
+                n = n + w[c] * ((1.0f - f) * a[v] + f * b[v]);
+            }
+            if (!deformed.tangents.empty()) {
+                auto const &ta = deformed.tangents[k];
+                auto const &tb = deformed.tangents[k1];
+                if (4 * size_t(v) + 3 < ta.size() && 4 * size_t(v) + 3 < tb.size())
+                    t = t + w[c] * Float3((1.0f - f) * ta[4 * v] + f * tb[4 * v],
+                                          (1.0f - f) * ta[4 * v + 1] + f * tb[4 * v + 1],
+                                          (1.0f - f) * ta[4 * v + 2] + f * tb[4 * v + 2]);
+            }
+        }
+        if (!deformed.normals.empty() && dot(n, n) > 0.0f) {
+            n = n.normalize();
+            hit.n = hit.front_face ? n : -n;
+        }
+        if (!deformed.tangents.empty() && dot(t, t) > 0.0f) hit.tangent = t.normalize();
+    }
+
+    RayHit cast_ray(prism::PathRay const &pathRay)
+    {
+        return prepareHit(intersectRaw(pathRay), pathRay);
+    }
+
+    RayHit cast_ray(RTCRay ray) { return cast_ray(prism::PathRay{ray, {}, nullptr}); }
+
+    // A triangle hit's vertex indices, edges and corner attributes, read
+    // once from the mesh for the attribute interpolation and both footprints.
+    struct TriangleFetch {
+        unsigned index[3] = {0u, 0u, 0u};
+        // The indices and their vertices are in range: e1 and e2 hold the
+        // triangle's prototype-space edges from its first vertex.
+        bool positions = false;
+        // ... and their texture coordinates.
+        bool uvs = false;
+        Float3 e1, e2;
+        // `corners` holds the corners' normal, uv and tangent (as Embree's
+        // attribute buffers read them; else RayHit interpolates through Embree).
+        bool attributes = false;
+        prism::TriangleCorners corners;
+    };
+    static TriangleFetch FetchTriangle(Mesh const &mesh, int primid)
+    {
+        TriangleFetch t;
+        const size_t base = static_cast<size_t>(primid) * 3;
+        if (primid < 0 || base + 2 >= mesh.indices.size()) return t;
+        const unsigned *tri = mesh.indices.data() + base;
+        const size_t vertexCount = mesh.vertices.size(), normalCount = mesh.normals.size(),
+                     uvCount = mesh.texcoords.size(), tangentCount = mesh.tangents.size() / 4;
+        bool positions = true, uvs = true, attributes = true;
+        for (int c = 0; c < 3; ++c) {
+            const unsigned i = tri[c];
+            t.index[c] = i;
+            positions = positions && i < vertexCount;
+            uvs = uvs && i < uvCount;
+            attributes = attributes && i < normalCount && i < uvCount && i < tangentCount;
+        }
+        t.positions = positions;
+        t.uvs = positions && uvs;
+        if (positions) {
+            t.e1 = mesh.vertices[t.index[1]] - mesh.vertices[t.index[0]];
+            t.e2 = mesh.vertices[t.index[2]] - mesh.vertices[t.index[0]];
+        }
+        if (attributes) {
+            t.attributes = true;
+            for (int c = 0; c < 3; ++c) {
+                t.corners.normal[c] = reinterpret_cast<float const *>(mesh.normals.data() + t.index[c]);
+                t.corners.uv[c] = reinterpret_cast<float const *>(mesh.texcoords.data() + t.index[c]);
+                t.corners.tangent[c] = mesh.tangents.data() + 4 * size_t(t.index[c]);
+            }
+        }
+        return t;
+    }
+
+    // The barycentric differentials of a triangle hit (RayHit::bary_derivatives):
+    // dpdx and dpdy written in the basis of the triangle's world-space edges,
+    // dp = e1 d(bary_u) + e2 d(bary_v), as the UV footprint below writes them
+    // in dP/du and dP/dv. Named primvars are linear in the barycentrics, so
+    // these give their derivatives whatever their texture coordinates.
+    // `e1`, `e2`: the triangle's prototype-space edges (TriangleFetch).
+    static void BaryDerivatives(RayHit &hit, Float3 e1, Float3 e2, PlacementTransform const *placement)
+    {
+        if (placement) {
+            auto const &m = placement->tangent;
+            auto transform = [&](Float3 const &v) {
+                return Float3(v.x()*m[0]+v.y()*m[3]+v.z()*m[6],
+                              v.x()*m[1]+v.y()*m[4]+v.z()*m[7],
+                              v.x()*m[2]+v.y()*m[5]+v.z()*m[8]); };
+            e1 = transform(e1); e2 = transform(e2);
+        }
+        const float a = dot(e1, e1), b = dot(e1, e2), c = dot(e2, e2);
+        const float determinant = a * c - b * b;
+        if (!(determinant > 1.0e-7f * a * c) || !isFinite(determinant)) return;
+        float result[4];
+        auto solve = [&](Float3 const &dp, float *du, float *dv) {
+            const float x = dot(dp, e1), y = dot(dp, e2);
+            *du = (c * x - b * y) / determinant; *dv = (a * y - b * x) / determinant; };
+        solve(hit.dpdx, &result[0], &result[1]);
+        solve(hit.dpdy, &result[2], &result[3]);
+        for (float value : result) if (!isFinite(value)) return;
+        for (int i = 0; i < 4; ++i) hit.bary_derivatives[i] = result[i];
+    }
+
+    void prepareFootprint(RayHit &hit, Geometry *geom,
+                          PlacementTransform const *placement)
+    {
+        if (geom->type != RTC_GEOMETRY_TYPE_TRIANGLE) return prepareFootprint(hit, geom, placement, nullptr);
+        const TriangleFetch triangle = FetchTriangle(*static_cast<Mesh const *>(geom), hit.primid);
+        prepareFootprint(hit, geom, placement, &triangle);
+    }
+
+    // `triangle`: a triangle hit's fetched vertices (null: not a triangle).
+    void prepareFootprint(RayHit &hit, Geometry *geom,
+                          PlacementTransform const *placement,
+                          TriangleFetch const *triangle)
+    {
+        auto rayOrigin = hit.o;
+        auto rayDirection = hit.d;
+        const float predicted = std::max(1.0e-8f,
+            hit.ray_footprint.width + std::max(0.0f, hit.t) *
+                hit.ray_footprint.spread);
+        auto planeDifferential = [&](Float3 const &dO, Float3 const &dD) {
+            const Float3 o = rayOrigin + dO;
+            const Float3 d = rayDirection + dD;
+            const float denominator = dot(d, hit.n_g);
+            if (std::abs(denominator) < 1.0e-6f) return Float3(0.0f);
+            const float distance = dot(hit.p - o, hit.n_g) / denominator;
+            const Float3 value = o + distance * d - hit.p;
+            const float length = value.length();
+            if (!isFinite(length) || length > predicted * 8.0f)
+                return Float3(0.0f);
+            return value;
+        };
+        if (hit.ray_footprint.exact) {
+            hit.dpdx = planeDifferential(
+                hit.ray_footprint.dOdx, hit.ray_footprint.dDdx);
+            hit.dpdy = planeDifferential(
+                hit.ray_footprint.dOdy, hit.ray_footprint.dDdy);
+        }
+        if (hit.dpdx.is_zero() || hit.dpdy.is_zero()) {
+            Float3 axis = std::abs(hit.n_g.x()) < 0.8f
+                ? Float3(1.0f,0.0f,0.0f) : Float3(0.0f,1.0f,0.0f);
+            Float3 x = cross(axis, hit.n_g).normalize();
+            Float3 y = cross(hit.n_g, x).normalize();
+            hit.dpdx = predicted * x;
+            hit.dpdy = predicted * y;
+            hit.texture_footprint.fallback = true;
+        }
+
+        Float3 dpdu(0.0f), dpdv(0.0f);
+        bool spherePole=false;
+        if (triangle) {
+            if (triangle->uvs) {
+                auto const *mesh = static_cast<Mesh const *>(geom);  // triangle geometry is always a Mesh
+                const Float2 uv0 = mesh->texcoords[triangle->index[0]];
+                const Float2 uv1 = mesh->texcoords[triangle->index[1]];
+                const Float2 uv2 = mesh->texcoords[triangle->index[2]];
+                const Float3 e1=triangle->e1;
+                const Float3 e2=triangle->e2;
+                const float du1=uv1.u()-uv0.u();
+                const float dv1=uv1.v()-uv0.v();
+                const float du2=uv2.u()-uv0.u();
+                const float dv2=uv2.v()-uv0.v();
+                const float determinant=du1*dv2-du2*dv1;
+                if (std::abs(determinant)>1.0e-12f) {
+                    const float inverse=1.0f/determinant;
+                    dpdu=inverse*(dv2*e1-dv1*e2);
+                    dpdv=inverse*(-du2*e1+du1*e2);
+                }
+            }
+        } else if (geom->type == RTC_GEOMETRY_TYPE_SPHERE_POINT) {
+            Float3 sphereCenter;
+            float radius = 0.0f;
+            const bool validSphere = geom->analyticSphere(
+                static_cast<unsigned int>(std::max(hit.primid, 0)),
+                &sphereCenter, &radius);
+            if (!validSphere || !(radius > 0.0f) || !isFinite(radius)) {
+                spherePole = true;
+                dpdu = Float3(0.0f);
+                dpdv = Float3(0.0f);
+            } else {
+            const float theta = PI - 2.0f*PI*hit.u;
+            const float phi = PI*hit.v;
+            const float sinPhi=std::sin(phi), cosPhi=std::cos(phi);
+            spherePole=std::abs(sinPhi)<1.0e-4f;
+            dpdu=2.0f*PI*radius*Float3(
+                sinPhi*std::sin(theta),0.0f,-sinPhi*std::cos(theta));
+            dpdv=PI*radius*Float3(
+                cosPhi*std::cos(theta),-sinPhi,cosPhi*std::sin(theta));
+            }
+        }
+        if (placement) {
+            auto transform = [&](Float3 const &v) {
+                auto const &m=placement->tangent;
+                return Float3(v.x()*m[0]+v.y()*m[3]+v.z()*m[6],
+                              v.x()*m[1]+v.y()*m[4]+v.z()*m[7],
+                              v.x()*m[2]+v.y()*m[5]+v.z()*m[8]); };
+            dpdu=transform(dpdu); dpdv=transform(dpdv);
+        }
+        if (triangle && triangle->positions)
+            BaryDerivatives(hit, triangle->e1, triangle->e2, placement);
+        const float a=dot(dpdu,dpdu), b=dot(dpdu,dpdv), c=dot(dpdv,dpdv);
+        const float determinant=a*c-b*b;
+        hit.texture_footprint.filtering = textureFiltering;
+        if (determinant > 1.0e-20f && isFinite(determinant)) {
+            auto solve = [&](Float3 const &dp, float &du, float &dv) {
+                const float x=dot(dp,dpdu), y=dot(dp,dpdv);
+                du=(c*x-b*y)/determinant; dv=(a*y-b*x)/determinant; };
+            solve(hit.dpdx,hit.texture_footprint.dudx,hit.texture_footprint.dvdx);
+            solve(hit.dpdy,hit.texture_footprint.dudy,hit.texture_footprint.dvdy);
+            hit.texture_footprint.valid =
+                isFinite(hit.texture_footprint.dudx) &&
+                isFinite(hit.texture_footprint.dvdx) &&
+                isFinite(hit.texture_footprint.dudy) &&
+                isFinite(hit.texture_footprint.dvdy);
+        }
+        if(spherePole) {
+            const float meridianScale=std::sqrt(std::max(c,1.0e-12f));
+            const float dv=std::min(1.0f,predicted/meridianScale);
+            hit.texture_footprint={0.5f,dv,0.5f,dv,true,true,textureFiltering};
+        }
+        else if (!hit.texture_footprint.valid) {
+            const float scale=std::sqrt(std::max({a,c,1.0e-12f}));
+            const float rho=std::min(1.0f,predicted/scale);
+            hit.texture_footprint={rho,0.0f,0.0f,rho,true,true,textureFiltering};
+        }
+    }
+
+    Material *getMaterial(RayHit const &hit)
+    {
+        auto binding = placement_materials.find(hit.geomid);
+        if (binding != placement_materials.end()) {
+            if (Material *triangle = binding->second.triangles.at(hit.primid)) return triangle;
+            if (binding->second.fallback) return binding->second.fallback;
+        }
+        return geometry.at(hit.geomid)->getMaterial(hit.primid, hit.instid);
+    }
+
+    Material *getMaterial(RTCRayHit const &hit)
+    {
+        const unsigned int placementId =
+            hit.hit.instID[0] != RTC_INVALID_GEOMETRY_ID
+                ? hit.hit.instID[0] : hit.hit.geomID;
+        auto binding = placement_materials.find(placementId);
+        if (binding != placement_materials.end()) {
+            if (Material *primitive = binding->second.triangles.at(size_t(hit.hit.primID)))
+                return primitive;
+            if (binding->second.fallback) return binding->second.fallback;
+        }
+        const unsigned int instanceId =
+            hit.hit.instID[0] != RTC_INVALID_GEOMETRY_ID
+                ? hit.hit.instID[0] : RTC_INVALID_GEOMETRY_ID;
+        return geometry.at(placementId)->getMaterial(
+            hit.hit.primID, instanceId);
+    }
+
+    void commitScene()
+    {
+        // Bake any pending geometry transform into its vertices before the
+        // scene is committed. setPosition applies and resets its own, so
+        // this does nothing unless a geometry's transform was set directly;
+        // it is one transform per geometry, not one per time sample.
+        for (auto it = geometry.begin(); it != geometry.end(); it++)
+        {
+            it->second->applyTransform();
+        }
+
+        // finalize scene setup
+        prism::CommitLargeScene(scene);
+    }
+
+    std::shared_ptr<const prism::color::ColorManagement> colorManagement;
+    RTCDevice *device;
+    RTCScene scene;
+    std::unordered_map<int, Geometry *> geometry;
+    // Top-level placement id -> leaf geometry used for interpolation.  For
+    // ordinary geometry the Geometry::geom handle is used directly.
+    std::unordered_map<int, RTCGeometry> intersection_geometry;
+    std::unordered_map<int, PlacementTransform> placement_transforms;
+    struct PlacementMaterialBinding {
+        Material *fallback = nullptr;
+        TriangleMaterials triangles;
+    };
+    std::unordered_map<int, PlacementMaterialBinding> placement_materials;
+    // Placements disabled in the Embree scene (Hydra visibility). Embree
+    // cannot be queried for this; GPU devices mirror the scene from here.
+    std::unordered_set<int> disabled_placements;
+    Environment *environment;
+    // environment is the black background: the scene has no dome (the
+    // public scene's commit sets it; its sessions' camera rays that escape
+    // are then transparent, as the Hydra delegate's without a visible dome).
+    bool noEnvironment = false;
+    // Analytic lights (UsdLux shapes); domes are the environment.
+    std::vector<prism::SceneLight> lights;
+    // Light/shadow-link categories of placements (bits, see SceneLight);
+    // empty without linking. Placements missing here belong to none.
+    std::unordered_map<int, std::pair<uint32_t, uint32_t>> placement_link_masks;
+    bool lightLinking = false;
+    int rr_min_depth = 4;
+    int max_depth = 32;
+    bool environmentSampling = true;
+    // Emissive analytic spheres in the light table (prism:paths:emissiveSphereNee).
+    bool emissiveSphereNee = prism::defaults::kEmissiveSphereNee;
+    // The other sampling settings (NeeSettings): the GPU devices compile their
+    // code into the kernel only when one is on and changes the scene's
+    // sampling (samplingOptions here; GpuSceneData::samplingOptions).
+    bool separateDome = prism::defaults::kSeparateDome;
+    int rouletteMode = 0;
+    int sobolGroups = 4;
+    bool domeFolding = false;
+    // Manifold next-event estimation through smooth solid glass (prism:paths:mnee).
+    // Not part of samplingOptions(): no GPU kernel feature depends on it.
+    prism::MneeMode mneeMode = prism::MneeMode::Auto;
+    // Light paths through smooth surfaces connected to the camera
+    // (prism:paths:causticPass). Not part of samplingOptions(): GPU devices
+    // have no light-tracing kernel and render as off.
+    prism::CausticPassMode causticPassMode = prism::CausticPassMode::Off;
+    bool samplingOptions() const
+    {
+        return emissiveSphereNee || separateDome || rouletteMode != 0 || sobolGroups > 4 || domeFolding;
+    }
+    prism::TextureFiltering textureFiltering =
+        prism::TextureFiltering::Filtered;
+    // GPU devices that stream textures (Vulkan) load the mip levels shading
+    // asks for instead of whole textures (prism:materials:textureStreaming).
+    bool textureStreaming = true;
+    // GPU texture budget in MiB (prism:materials:gpuTextureBudgetMiB); 0 is 45% of the
+    // device's memory. Textures beyond it upload at reduced resolution. The
+    // front ends set it (their default is PRISM_GPU_TEXTURE_BUDGET_MIB).
+    int gpuTextureBudgetMiB = 0;
+    // Bits per component (8 or 16; prism:materials:gpuTexturePrecision) of the GPU
+    // images whose texels are all k/255 and that have mip levels: 8-bit UNORM
+    // rounds their filtered levels to k/255; 16 keeps them exact to 1/65535.
+    int gpuTexturePrecision = 8;
+    // How GPU devices filter texture lookups (prism:materials:gpuTextureFilter):
+    // the hardware sampler, or the CPU's filter in software.
+    prism::GpuTextureFilter gpuTextureFilter = prism::GpuTextureFilter::Hardware;
+    // USD doubleSided (prism:geometry:honorDoubleSided, off by default): with it, the
+    // back faces of single-sided geometry are not hit, unless their material
+    // transmits. Single-sided are the placements listed here (Hydra) and the
+    // triangles Mesh::single_sided marks (the CLI's merged mesh).
+    bool honorDoubleSided = false;
+    std::unordered_set<int> single_sided_placements;
+    // Instance-rate primvars by placement (InstancePrimvars).
+    std::unordered_map<int, std::shared_ptr<const InstancePrimvars>> placement_primvars;
+
+    // Whether some geometry is single-sided while doubleSided is honoured.
+    bool cullsBackFaces() const
+    {
+        if (!honorDoubleSided) return false;
+        if (!single_sided_placements.empty()) return true;
+        for (auto const& [id, g] : geometry)
+            if (auto const* mesh = dynamic_cast<Mesh const*>(g);
+                mesh && (mesh->single_sided_all || !mesh->single_sided.empty())) return true;
+        return false;
+    }
+
+    // Whether a back-face hit on this primitive of this placement is culled.
+    bool culledBackFace(int placement, int primitive)
+    {
+        if (!honorDoubleSided || primitive < 0) return false;
+        bool single = single_sided_placements.contains(placement);
+        auto found = geometry.find(placement);
+        if (found == geometry.end() || !found->second || found->second->type != RTC_GEOMETRY_TYPE_TRIANGLE)
+            return false;
+        if (!single) {
+            auto const* mesh = dynamic_cast<Mesh const*>(found->second);
+            single = mesh && (mesh->single_sided_all ||
+                (size_t(primitive) < mesh->single_sided.size() && mesh->single_sided[size_t(primitive)]));
+        }
+        if (!single) return false;
+        Material* material = nullptr;
+        auto binding = placement_materials.find(placement);
+        if (binding != placement_materials.end()) {
+            material = binding->second.triangles.at(primitive);
+            if (!material) material = binding->second.fallback;
+        }
+        if (!material) {
+            const unsigned instance = intersection_geometry.contains(placement) ? unsigned(placement)
+                                                                                 : RTC_INVALID_GEOMETRY_ID;
+            try { material = found->second->getMaterial(primitive, instance); }
+            catch (std::exception const&) { material = nullptr; }
+        }
+        return !(material && material->transmissive());
+    }
+
+    // cast_ray that passes through culled back faces (culledBackFace), for
+    // the integrator's rays and the primary hits.
+    RayHit castRayCulled(prism::PathRay pathRay, bool culling)
+    {
+        RayHit hit = cast_ray(pathRay);
+        if (!culling) return hit;
+        for (int crossings = 0; crossings < 64; ++crossings) {
+            if (hit.geomid == int(RTC_INVALID_GEOMETRY_ID) || hit.front_face || !culledBackFace(hit.geomid, hit.primid))
+                return hit;
+            pathRay.ray.tnear = std::nextafter(hit.t, std::numeric_limits<float>::infinity());
+            if (!(pathRay.ray.tnear <= pathRay.ray.tfar)) break;
+            hit = cast_ray(pathRay);
+        }
+        RTCRayHit miss{};
+        miss.ray = pathRay.ray;
+        miss.hit.geomID = RTC_INVALID_GEOMETRY_ID;
+        RayHit result(miss);
+        result.ray_footprint = pathRay.footprint;
+        return result;
+    }
+    RayHit castRayCulled(RTCRay ray, bool culling) { return castRayCulled(prism::PathRay{ray, {}, nullptr}, culling); }
+
+    // -- Motion (src/motion/motion_layer.h)
+    //
+    // What moves, set by the front end with the static scene (null:
+    // nothing). Setting it drops the layer built for the previous inputs.
+    void setMotion(std::shared_ptr<const prism::motion::Inputs> inputs)
+    {
+        std::lock_guard lock(motionCache.mutex);
+        motion = inputs && !inputs->empty() ? std::move(inputs) : nullptr;
+        motionCache.layer.reset();
+    }
+    bool hasMotion() const { return motion != nullptr; }
+    // The time-stepped scene for a shutter, built on first use and kept until
+    // the motion or the shutter changes; null without motion or for a closed
+    // shutter. Defined with the CPU device (src/motion/motion_layer.cpp).
+    std::shared_ptr<const prism::motion::Layer> motionLayer(prism::Shutter const& shutter);
+    void dropMotionLayer()
+    {
+        std::lock_guard lock(motionCache.mutex);
+        motionCache.layer.reset();
+    }
+    std::shared_ptr<const prism::motion::Inputs> motion;
+    struct MotionCache {
+        std::mutex mutex;
+        std::shared_ptr<const prism::motion::Layer> layer;
+        MotionCache() = default;
+        MotionCache(MotionCache const &) {}
+        MotionCache &operator=(MotionCache const &) { layer.reset(); return *this; }
+    } motionCache;
+};

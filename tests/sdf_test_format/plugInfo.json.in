@@ -1,0 +1,22 @@
+{
+    "Plugins": [
+        {
+            "Type": "library",
+            "Name": "prismTestFileFormat",
+            "Root": ".",
+            "LibraryPath": "@PRISM_TEST_FORMAT_LIB@",
+            "Info": {
+                "Types": {
+                    "PrismTestFileFormat": {
+                        "bases": ["SdfFileFormat"],
+                        "displayName": "Test format",
+                        "extensions": ["prismtest"],
+                        "formatId": "prismtest",
+                        "primary": true,
+                        "target": "usd"
+                    }
+                }
+            }
+        }
+    ]
+}

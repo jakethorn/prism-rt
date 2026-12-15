@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<materialx version="1.39">
+  <nodegraph name="RedRamp">
+    <ramp4 name="ramp4" type="color3">
+      <input name="valuetl" type="color3" value="1, 0, 0" />
+      <input name="valuetr" type="color3" value="0.1, 0, 0" />
+      <input name="valuebl" type="color3" value="1, 0, 0" />
+      <input name="valuebr" type="color3" value="0.1, 0, 0" />
+    </ramp4>
+    <output name="out" type="color3" nodename="ramp4" />
+  </nodegraph>
+  <nodegraph name="GreenRamp">
+    <ramp4 name="ramp4" type="color3">
+      <input name="valuetl" type="color3" value="0, 1, 0" />
+      <input name="valuetr" type="color3" value="0, 0.1, 0" />
+      <input name="valuebl" type="color3" value="0, 1, 0" />
+      <input name="valuebr" type="color3" value="0, 0.1, 0" />
+    </ramp4>
+    <output name="out" type="color3" nodename="ramp4" />
+  </nodegraph>
+  <!-- Two node graphs holding a node of the same name. -->
+  <standard_surface name="TwoRamps" type="surfaceshader" version="1.0.1">
+    <input name="base_color" type="color3" nodegraph="RedRamp" />
+    <input name="specular_color" type="color3" nodegraph="GreenRamp" />
+  </standard_surface>
+  <surfacematerial name="DuplicateGraphNodeNames" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="TwoRamps" />
+  </surfacematerial>
+</materialx>

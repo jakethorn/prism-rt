@@ -1,0 +1,289 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Standard linear colour spaces on material colours (prism_color_management_test
+# --check-standard-tags), emitted (0.5, 0.2, 0.1) tagged with the space, lin_rec709
+# working space, black background. Columns x = -4, -2, 0, 2, 4:
+#   row A (y = 3), MaterialX standard_surface emission_color:
+#     lin_rec2020 | lin_p3d65 | lin_ap0 | ACES2065-1 | an unknown name (read as lin_rec709)
+#   row B (y = 1), UsdPreviewSurface emissiveColor:
+#     lin_rec2020 | lin_p3d65 | lin_ap0 | lin_ap0_scene | an unknown name
+def Xform "World"
+{
+    def Mesh "A1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, 2.2, 0), (-3.2, 2.2, 0), (-3.2, 3.8, 0), (-4.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A1>
+    }
+
+    def Mesh "A2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, 2.2, 0), (-1.2, 2.2, 0), (-1.2, 3.8, 0), (-2.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A2>
+    }
+
+    def Mesh "A3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.8, 2.2, 0), (0.8, 2.2, 0), (0.8, 3.8, 0), (-0.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A3>
+    }
+
+    def Mesh "A4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, 2.2, 0), (2.8, 2.2, 0), (2.8, 3.8, 0), (1.2, 3.8, 0)]
+        rel material:binding = </World/Looks/A4>
+    }
+
+    def Mesh "A5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3.2, 2.2, 0), (4.8, 2.2, 0), (4.8, 3.8, 0), (3.2, 3.8, 0)]
+        rel material:binding = </World/Looks/A5>
+    }
+
+    def Mesh "B1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, 0.19999999999999996, 0), (-3.2, 0.19999999999999996, 0), (-3.2, 1.8, 0), (-4.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B1>
+    }
+
+    def Mesh "B2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, 0.19999999999999996, 0), (-1.2, 0.19999999999999996, 0), (-1.2, 1.8, 0), (-2.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B2>
+    }
+
+    def Mesh "B3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.8, 0.19999999999999996, 0), (0.8, 0.19999999999999996, 0), (0.8, 1.8, 0), (-0.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B3>
+    }
+
+    def Mesh "B4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, 0.19999999999999996, 0), (2.8, 0.19999999999999996, 0), (2.8, 1.8, 0), (1.2, 1.8, 0)]
+        rel material:binding = </World/Looks/B4>
+    }
+
+    def Mesh "B5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3.2, 0.19999999999999996, 0), (4.8, 0.19999999999999996, 0), (4.8, 1.8, 0), (3.2, 1.8, 0)]
+        rel material:binding = </World/Looks/B5>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "A1"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_rec2020"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "A2"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_p3d65"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "A3"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_ap0"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "A4"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "ACES2065-1"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "A5"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "no_such_space"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "B1"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_rec2020"
+                )
+                token outputs:surface
+            }
+        }
+
+        def Material "B2"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_p3d65"
+                )
+                token outputs:surface
+            }
+        }
+
+        def Material "B3"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_ap0"
+                )
+                token outputs:surface
+            }
+        }
+
+        def Material "B4"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_ap0_scene"
+                )
+                token outputs:surface
+            }
+        }
+
+        def Material "B5"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "no_such_space"
+                )
+                token outputs:surface
+            }
+        }
+
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 100
+        float verticalAperture = 80
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

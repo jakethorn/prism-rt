@@ -1,0 +1,112 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "prism-base",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/install"
+      }
+    },
+    {
+      "name": "prism-standalone",
+      "displayName": "PrismRT standalone",
+      "inherits": "prism-base",
+      "cacheVariables": {
+        "PRISM_BUILD_HYDRA": "OFF",
+        "PRISM_COPY_ASSETS": "ON"
+      }
+    },
+    {
+      "name": "prism-hydra",
+      "displayName": "PrismRT Hydra delegate",
+      "inherits": "prism-base",
+      "cacheVariables": {
+        "PRISM_BUILD_HYDRA": "ON",
+        "PRISM_COPY_ASSETS": "OFF"
+      }
+    },
+    {
+      "name": "prism-hydra-mac",
+      "displayName": "PrismRT Hydra delegate (macOS, Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-mac",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/install-mac",
+        "PRISM_BUILD_HYDRA": "ON",
+        "PRISM_COPY_ASSETS": "ON"
+      }
+    },
+    {
+      "name": "prism-hydra-linux",
+      "displayName": "PrismRT Hydra delegate (Linux, Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-linux",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/install-linux",
+        "PRISM_BUILD_HYDRA": "ON",
+        "PRISM_COPY_ASSETS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "prism-standalone",
+      "configurePreset": "prism-standalone",
+      "configuration": "RelWithDebInfo",
+      "jobs": 8,
+      "targets": ["PrismRT"]
+    },
+    {
+      "name": "prism-hydra",
+      "configurePreset": "prism-hydra",
+      "configuration": "RelWithDebInfo",
+      "jobs": 8
+    },
+    {
+      "name": "prism-hydra-mac",
+      "configurePreset": "prism-hydra-mac"
+    },
+    {
+      "name": "prism-hydra-linux",
+      "configurePreset": "prism-hydra-linux"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "prism-hydra",
+      "configurePreset": "prism-hydra",
+      "configuration": "RelWithDebInfo",
+      "environment": {
+        "PXR_PLUGINPATH_NAME": "${sourceDir}/build/hydra/resources",
+        "PXR_USD_WINDOWS_DLL_PATH": "$penv{PXR_USD_WINDOWS_DLL_PATH}",
+        "PATH": "${sourceDir}/build/hydra/plugin;$penv{PATH}",
+        "PRISM_MATERIALX_LIBRARY_PATH": "$penv{PRISM_MATERIALX_LIBRARY_PATH}",
+        "PRISM_MATERIALX_MDL": "$penv{PRISM_MATERIALX_MDL}",
+        "MDL_SDK_ROOT": "$penv{PRISM_MDL_SDK_ROOT}"
+      },
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "prism-hydra-mac",
+      "configurePreset": "prism-hydra-mac",
+      "environment": {
+        "PXR_PLUGINPATH_NAME": "${sourceDir}/build-mac/hydra/resources",
+        "DYLD_LIBRARY_PATH": "$penv{DYLD_LIBRARY_PATH}",
+        "PRISM_MATERIALX_LIBRARY_PATH": "$penv{PRISM_MATERIALX_LIBRARY_PATH}",
+        "PRISM_MATERIALX_MDL": "$penv{PRISM_MATERIALX_MDL}",
+        "MDL_SDK_ROOT": "$penv{PRISM_MDL_SDK_ROOT}"
+      },
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

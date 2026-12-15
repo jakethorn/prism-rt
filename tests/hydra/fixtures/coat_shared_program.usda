@@ -1,0 +1,139 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Three OpenPBR coats in one stage: a smooth coat over a smooth gold-coloured
+# metal, a rough coat over a rough dielectric base and a rough coat over a
+# rough metal. Their networks have the same shape, so the material service
+# compiles one program and binds each material's base_color, base_metalness,
+# specular_roughness and coat_roughness as runtime arguments. The coat
+# repairs (src/material/materialx/repairs/coat_layering.cpp) must then build
+# their graphs from those arguments: the image matches
+# coat_shared_program_separate.usda, which compiles each material on its own.
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 12
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 1.1, 5.0)
+        float3 xformOp:rotateXYZ = (-10, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "Ground"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-8, 0, -6), (8, 0, -6), (8, 0, 6), (-8, 0, 6)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        color3f[] primvars:displayColor = [(0.3, 0.3, 0.3)]
+        bool doubleSided = true
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Sphere "S0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (-1.8, 0.7, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/Smooth>
+    }
+
+    def Sphere "S1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (0.0, 0.7, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/RoughOverRough>
+    }
+
+    def Sphere "S2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (1.8, 0.7, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/OverMetal>
+    }
+
+    def Scope "Materials"
+    {
+
+        def Material "Smooth"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Smooth/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (1.0, 0.78, 0.34)
+                float inputs:base_metalness = 1.0
+                float inputs:specular_roughness = 0.1
+                float inputs:coat_weight = 1.0
+                float inputs:coat_roughness = 0.0
+                float inputs:coat_ior = 1.5
+                float inputs:coat_darkening = 1
+                token outputs:out
+            }
+        }
+
+        def Material "RoughOverRough"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/RoughOverRough/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.8, 0.35, 0.12)
+                float inputs:base_metalness = 0.0
+                float inputs:specular_roughness = 0.6
+                float inputs:coat_weight = 1.0
+                float inputs:coat_roughness = 0.3
+                float inputs:coat_ior = 1.5
+                float inputs:coat_darkening = 1
+                token outputs:out
+            }
+        }
+
+        def Material "OverMetal"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/OverMetal/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.95, 0.64, 0.54)
+                float inputs:base_metalness = 1.0
+                float inputs:specular_roughness = 0.8
+                float inputs:coat_weight = 1.0
+                float inputs:coat_roughness = 0.3
+                float inputs:coat_ior = 1.5
+                float inputs:coat_darkening = 1
+                token outputs:out
+            }
+        }
+
+    }
+    def DomeLight "Sky"
+    {
+        color3f inputs:color = (0.2, 0.25, 0.3)
+        float inputs:intensity = 1
+    }
+    def SphereLight "Key"
+    {
+        float inputs:intensity = 5.4
+        color3f inputs:color = (1.0, 0.9, 0.82)
+        float inputs:radius = 1.0
+        double3 xformOp:translate = (2.0, 3.2, 2.4)
+        token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

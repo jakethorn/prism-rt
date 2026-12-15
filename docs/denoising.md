@@ -1,0 +1,100 @@
+# Denoising
+
+PrismRT can denoise its images with Intel Open Image Denoise 2.5.1. A render with fewer samples then looks clean, at the cost of some fine detail.
+
+```
+PrismRT --scene scene.usda --camera /World/Camera --spp 64 --denoise replace --output clean.png
+```
+
+<figure class="pr-compare" markdown="span">
+  ![A bathroom rendered with 16 samples per pixel, grainy](images/guides/denoise_raw.jpg){ loading=lazy data-label="16 spp" }
+  ![The same bathroom denoised](images/guides/denoise_on.jpg){ loading=lazy data-label="16 spp, denoised" }
+  <figcaption markdown="span">Without and with `--denoise replace`.
+    <span data-k="Device">Vulkan, 16 samples per pixel</span>
+    <span data-k="Author">nacimus</span>
+    <span data-k="Licence">[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</span>
+    <span data-k="Source">"Salle de bain" ([source](https://blendswap.com/blends/view/73937)), via [Benedikt Bitterli's rendering resources](https://benedikt-bitterli.me/resources/), as a Mitsuba scene</span>
+  </figcaption>
+</figure>
+
+## How to turn it on
+
+| Where | How |
+| --- | --- |
+| Command line | `--denoise replace` writes the denoised colour. `--denoise aov` adds a `denoised` layer to the EXR and keeps the raw colour |
+| usdview and other Hydra hosts | On by default (`prism:denoise:enabled`). In usdview the setting is **Denoise: Denoise the displayed colour** |
+| Render products | A `RenderVar` with `sourceName` `denoised` |
+| Python | `create_session(..., denoise=True, aovs=["color", "denoised"])`, then `result.aovs["denoised"]` |
+| C++ | `SessionOptions::denoise` |
+
+In Hydra hosts denoising is on by default; on the command line, in C++ and in Python it is off. The packages and wheels include the denoiser. A source build needs [Open Image Denoise](building.md).
+
+## Settings
+
+| Setting | Default | CLI flag | Meaning |
+| --- | --- | --- | --- |
+| `prism:denoise:quality` | `high` | `--denoise-quality` | `fast`, `balanced` or `high` |
+| `prism:denoise:prefilter` | true | `--denoise-prefilter` | Denoises the guides first. Better detail, more time |
+| `prism:denoise:interval` | 16 | Hydra | Passes between updates of the viewport |
+
+The denoiser uses two guide images, the albedo and the normal of the first surface that is not a mirror or clear glass. PrismRT renders them automatically.
+
+<figure class="pr-compare" markdown="span">
+  ![The bathroom denoised with the fast quality](images/guides/denoise_fast.jpg){ loading=lazy data-label="fast" }
+  ![With the balanced quality](images/guides/denoise_balanced.jpg){ loading=lazy data-label="balanced" }
+  ![With the high quality](images/guides/denoise_on.jpg){ loading=lazy data-label="high" }
+  <figcaption markdown="span">The three qualities on the same 16-sample render. Zoom in to see the differences in fine detail.
+    <span data-k="Device">Vulkan</span>
+    <span data-k="Author">nacimus</span>
+    <span data-k="Licence">[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</span>
+    <span data-k="Source">"Salle de bain" ([source](https://blendswap.com/blends/view/73937)), via [Benedikt Bitterli's rendering resources](https://benedikt-bitterli.me/resources/), as a Mitsuba scene</span>
+  </figcaption>
+</figure>
+
+## Devices
+
+| Device | Denoiser | If it is not available |
+| --- | --- | --- |
+| `cpu` | Open Image Denoise on the CPU | |
+| `vulkan` | vk_oidn 0.2.0, the same network on the GPU | The CPU |
+| `metal` | Open Image Denoise on the GPU | The CPU |
+
+PrismRT prints which denoiser it uses. All of them give nearly the same image.
+
+At 1920x1080, vk_oidn needs about 1.5 GiB of GPU memory with `--denoise-prefilter` (the default), or 385 MiB without it.
+
+## In a viewport
+
+- The displayed image is denoised every `interval` passes, and again when the render converges or pauses. `prefilter` applies only when the render converges or pauses.
+- The accumulated colour stays raw. Bind the `denoised` AOV to read the denoised image.
+- The preview during camera moves is not denoised.
+
+## Environment variables
+
+These work in source builds and in your own Python. The package launchers clear them ([Install](site/get-started/install.md#variables)).
+
+| Variable | Effect |
+| --- | --- |
+| `PRISM_GPU_DENOISER=cpu` | Denoises on the CPU |
+| `PRISM_VK_OIDN_WEIGHTS=<folder>` | The folder of the prefilter weights; default `vk_oidn/` beside the prism library |
+| `VK_OIDN_COOPMAT=0` or `1` | vk_oidn without or with cooperative matrices |
+| `VK_OIDN_PROFILE=1` | Prints vk_oidn's GPU times |
+
+## Limitations
+
+- The denoiser does not know about motion blur.
+- The normal guide does not contain normal maps, so the denoiser can soften their detail.
+- Asking for denoising in a build without it is an error on the command line and a warning in Hydra, which then shows the raw colour.
+
+<figure class="pr-compare" markdown="span">
+  ![The bathroom from 2 samples per pixel, denoised: smooth, with soft detail](images/guides/denoise_2spp.jpg){ loading=lazy data-label="2 spp, denoised" }
+  ![The bathroom at 4096 samples per pixel, not denoised](images/guides/denoise_reference.jpg){ loading=lazy data-label="4096 spp" }
+  <figcaption markdown="span">With very few samples, the denoiser has to guess: compare the shadows and the small objects with a 4096-sample render.
+    <span data-k="Device">Vulkan; the 4096-sample render is not denoised</span>
+    <span data-k="Author">nacimus</span>
+    <span data-k="Licence">[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</span>
+    <span data-k="Source">"Salle de bain" ([source](https://blendswap.com/blends/view/73937)), via [Benedikt Bitterli's rendering resources](https://benedikt-bitterli.me/resources/), as a Mitsuba scene</span>
+  </figcaption>
+</figure>
+
+To choose between samples and denoising, see [Faster renders](performance_tuning.md).

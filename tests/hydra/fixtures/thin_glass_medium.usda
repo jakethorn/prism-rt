@@ -1,0 +1,124 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Straight thin-wall crossings keep the medium the path is in. An absorbing,
+# index-matched box (IOR 1: no refraction or reflection at its faces) holds a
+# smooth thin glass pane in its right half; another pane in front of the box
+# covers its top half. The camera sees an emissive backdrop through them:
+# the bottom left through the box alone, the bottom right through the inner
+# pane too, the top left through the outer pane, the top right through both.
+# A crossing that left the box's medium would brighten the right half (the
+# rest of the box would no longer absorb).
+def Xform "World"
+{
+    def Mesh "Box" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 2, 3, 5, 4, 7, 6, 4, 0, 3, 7, 1, 5, 6, 2, 3, 2, 6, 7, 4, 5, 1, 0]
+        point3f[] points = [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1), (-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Absorber>
+    }
+
+    def Mesh "InnerPane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, -0.9, 0), (0.9, -0.9, 0), (0.9, 0.9, 0), (0, 0.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/ThinGlass>
+    }
+
+    def Mesh "OuterPane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1.5, 0, 1.5), (1.5, 0, 1.5), (1.5, 1.5, 1.5), (-1.5, 1.5, 1.5)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/ThinGlass>
+    }
+
+    def Mesh "Backdrop" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-10, -10, -3), (10, -10, -3), (10, 10, -3), (-10, 10, -3)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Glow>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Absorber"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Absorber/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                float inputs:specular_ior = 1
+                float inputs:specular_roughness = 0
+                float inputs:transmission_weight = 1
+                color3f inputs:transmission_color = (0.5, 0.5, 0.5)
+                float inputs:transmission_depth = 1
+                token outputs:out
+            }
+        }
+
+        def Material "ThinGlass"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/ThinGlass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                bool inputs:geometry_thin_walled = 1
+                float inputs:specular_ior = 1.5
+                float inputs:specular_roughness = 0
+                float inputs:transmission_weight = 1
+                token outputs:out
+            }
+        }
+
+        def Material "Glow"
+        {
+            token outputs:surface.connect = </World/Looks/Glow/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (1, 1, 1)
+                token outputs:surface
+            }
+        }
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 12
+        float verticalAperture = 12
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

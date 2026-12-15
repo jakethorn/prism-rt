@@ -1,0 +1,25 @@
+build/
+build-mac/
+install-mac/
+build-*/
+local/
+install/
+vcpkg_installed
+.vscode
+vcpkg-configuration.json
+output*
+!/src/output/
+*_old.*
+vcpkg/
+prism_local_env.ps1
+prism_local_env_*.ps1
+cmake/PrismLocalDependencies.cmake
+cmake/PrismLocalDependencies_*.cmake
+__pycache__/
+*.py[cod]
+
+# Local site build (mkdocs)
+.venv-site/
+/site/
+# The site's images: a checkout of the images repository (tools/docs/fetch_images.py)
+/docs/images/

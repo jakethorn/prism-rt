@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@motion_transform.usda@]
+)
+
+# motion_transform.usda with no shutter: the camera's shutter attributes are
+# blocked, so USD's fallback [0, 0] applies and the scene renders the frame
+# time's instant (docs/motion_blur.md).
+over "World"
+{
+    over "Camera"
+    {
+        double shutter:open = None
+        double shutter:close = None
+    }
+}

@@ -1,0 +1,166 @@
+// The flat-surface override of a normal-mapped program's BSDF calls is undone
+// on every way out of a BSDF query.
+//
+// MDLMaterial's ShadingGeometry (src/material/mdl/mdl_material_shading.h)
+// sets the lobes' normal as the state's geometric one and marks the thread's
+// adapt_normal hook to adapt against the real surface; the GPU programs do
+// the same in shaders/gpu/gpu_mdl_shading.hlsl (gpu_mdl_shading_geometry,
+// undone by gpu_mdl_restore_geometry). Left set, the state keeps the mapped
+// normal for the vertex's next query, and the hook keeps adapting against a
+// stale geometric normal at later vertices.
+//
+// - The CPU class restores in its destructor, so an early return restores:
+//   checked here with a recorded normal and an early exit.
+// - The GPU functions restore by hand. The HLSL source (argv[1]) is checked
+//   for every function that calls gpu_mdl_shading_geometry: each return after
+//   that call must follow a gpu_mdl_restore_geometry call in a block still
+//   open at the return (the statement before it, or an earlier one of an
+//   enclosing block). gpu_mdl_evaluate's return on libbsdf's NaN once skipped
+//   it. A source check: the GPU path itself runs in the GPU tests only.
+#include "material/mdl/mdl_material_shading.h"
+
+#include <cctype>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const std::string& message)
+{
+    if (condition) return;
+    std::fprintf(stderr, "FAIL: %s\n", message.c_str());
+    ++failures;
+}
+
+// An early exit while the override is active: returns whether it was active.
+bool QueryWithEarlyExit(mi::neuraylib::Shading_state_material& state, const mi::Float32_3& k1,
+                        const mi::Float32_3& mapped)
+{
+    ShadingGeometry geometry(true, state, k1, [&] {
+        auto& thread = mdl::NativeTextureRuntime::Thread();
+        thread.capturedNormals = 1;
+        thread.capturedNormal[0] = mapped.x;
+        thread.capturedNormal[1] = mapped.y;
+        thread.capturedNormal[2] = mapped.z;
+    });
+    const bool active = state.geom_normal.x == mapped.x && state.geom_normal.y == mapped.y &&
+                        state.geom_normal.z == mapped.z && mdl::NativeTextureRuntime::Thread().trueGeometryNormal;
+    return active; // before any BSDF call, as a NaN result returns early
+}
+
+void CheckCpu()
+{
+    mi::neuraylib::Shading_state_material state{};
+    state.geom_normal = mi::Float32_3(0.0f, 0.0f, 1.0f);
+    const mi::Float32_3 mapped(0.6f, 0.0f, 0.8f);
+    const mi::Float32_3 k1(0.0f, 0.0f, 1.0f);
+    check(QueryWithEarlyExit(state, k1, mapped), "the CPU override was not active inside the query");
+    check(state.geom_normal.x == 0.0f && state.geom_normal.y == 0.0f && state.geom_normal.z == 1.0f,
+          "the CPU state kept the mapped normal after an early exit");
+    check(!mdl::NativeTextureRuntime::Thread().trueGeometryNormal,
+          "the CPU adapt_normal hook still adapts against the overridden normal after an early exit");
+}
+
+// The source without comments, newlines kept (line numbers stay).
+std::string StripComments(const std::string& text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        if (text.compare(i, 2, "//") == 0) {
+            while (i < text.size() && text[i] != '\n') ++i;
+        } else if (text.compare(i, 2, "/*") == 0) {
+            i += 2;
+            while (i < text.size() && text.compare(i, 2, "*/") != 0) {
+                if (text[i] == '\n') out += '\n';
+                ++i;
+            }
+            i += 2;
+        } else {
+            out += text[i++];
+        }
+    }
+    return out;
+}
+
+bool WordAt(const std::string& s, size_t at, const std::string& word)
+{
+    if (s.compare(at, word.size(), word) != 0) return false;
+    const auto ident = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    if (at > 0 && ident(s[at - 1])) return false;
+    return at + word.size() >= s.size() || !ident(s[at + word.size()]);
+}
+
+int LineOf(const std::string& s, size_t at)
+{
+    int line = 1;
+    for (size_t i = 0; i < at; ++i) line += s[i] == '\n';
+    return line;
+}
+
+// Returns the functions checked.
+int CheckHlsl(const std::string& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    check(bool(file), "cannot read " + path);
+    if (!file) return 0;
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    const std::string s = StripComments(buffer.str());
+    const std::string call = "gpu_mdl_shading_geometry";
+    const std::string restore = "gpu_mdl_restore_geometry";
+    int checked = 0;
+    int depth = 0;
+    size_t bodyStart = std::string::npos;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '{') {
+            if (depth++ == 0) bodyStart = i;
+        } else if (s[i] == '}' && --depth == 0 && bodyStart != std::string::npos) {
+            const std::string body = s.substr(bodyStart, i + 1 - bodyStart);
+            size_t from = std::string::npos;
+            for (size_t k = 0; k < body.size(); ++k)
+                if (WordAt(body, k, call) && body.find('(', k) == k + call.size()) { from = k; break; }
+            if (from == std::string::npos) continue;
+            ++checked;
+            // One flag per open block: a restore ran in it.
+            std::vector<bool> restored;
+            int blocks = 0;
+            for (size_t k = 0; k < from; ++k) blocks += body[k] == '{' ? 1 : body[k] == '}' ? -1 : 0;
+            restored.assign(size_t(blocks), false);
+            for (size_t k = from; k < body.size(); ++k) {
+                if (body[k] == '{') restored.push_back(false);
+                else if (body[k] == '}') { if (!restored.empty()) restored.pop_back(); }
+                else if (WordAt(body, k, restore)) { if (!restored.empty()) restored.back() = true; }
+                else if (WordAt(body, k, "return")) {
+                    bool ok = false;
+                    for (bool flag : restored) ok = ok || flag;
+                    check(ok, path + ":" + std::to_string(LineOf(s, bodyStart + k)) +
+                                  ": a return after gpu_mdl_shading_geometry without gpu_mdl_restore_geometry");
+                }
+            }
+        }
+    }
+    return checked;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) {
+        std::fprintf(stderr, "usage: %s <shaders/gpu/gpu_mdl_shading.hlsl>\n", argv[0]);
+        return 2;
+    }
+    CheckCpu();
+    const int functions = CheckHlsl(argv[1]);
+    // gpu_mdl_sample and gpu_mdl_evaluate at least.
+    check(functions >= 2, "found " + std::to_string(functions) + " functions that override the geometry, expected 2+");
+    if (failures) return 1;
+    std::printf("geometry restored on every return (CPU, and %d GPU functions)\n", functions);
+    return 0;
+}

@@ -1,0 +1,227 @@
+# Hydra render delegate
+
+PrismRT is a Hydra render delegate (hdPrism). It renders in usdview and usdrecord, and loads into other Hydra applications whose OpenUSD matches ([Other Hydra hosts](#other-hydra-hosts)). The release packages include usdview and an hdPrism built for it. This page covers usdview, batch renders from `RenderSettings` prims, and the AOVs.
+
+## Open a scene in usdview
+
+| From | Windows | macOS and Linux |
+| --- | --- | --- |
+| A release package | `.\usdview.bat scene.usda` | `./usdview.sh scene.usda` |
+| A [source build](building.md) | `.\run_usdview.ps1 scene.usda --renderer PrismRT` | `./run_usdview.sh scene.usda --renderer PrismRT` |
+
+Without a scene, the package opens the Cornell box. On Windows you can also drop a file on `usdview.bat`.
+
+The packaged usdview opens USD files, and pbrt-v4 and Mitsuba 3 scenes through the included [scene plugins](scene_plugins.md). The packages include no OpenUSD file format plugin for glTF or OBJ: render those files from the [command line](site/cli.md), C++ or Python.
+
+To select PrismRT in a running usdview, use the viewport's **Renderer** menu.
+
+### Status
+
+The heads-up display (**Display > Heads-Up Display**) shows:
+
+- `Device`: the device in use, and the reason if it is not the one you chose.
+- `Status`: what the scene is waiting for, such as compiling materials.
+- `Samples` and `State`: the progress, and `refining` or `converged`.
+
+The first render of a scene compiles its materials and takes longer. While a GPU prepares, the CPU renders a preview.
+
+### Settings
+
+**Renderer > Hydra Settings > More...** lists the settings by group. [Render settings](hydra_settings.md) describes them. Useful ones are:
+
+| Setting | Use |
+| --- | --- |
+| Device | CPU, Vulkan or Metal |
+| Sampling: Samples | The maximum samples per pixel |
+| Sampling: Adaptive sampling threshold | The noise level at which a pixel stops; 0 is off |
+| Denoise: Denoise the displayed colour | The [denoiser](denoising.md), on by default |
+
+To choose the device before usdview starts, set `PRISM_DEVICE`.
+
+To apply a `RenderSettings` prim, right-click it in the prim browser and choose **Set As Active Render Settings**.
+
+### Lights
+
+A scene with no lights, no dome light and no emissive geometry gets usdview's default dome light, which PrismRT's usdview plugin (`prismUsdview`) turns on; PrismRT ignores it in any other scene ([Default dome](site/usd_support.md#default-dome)). **Lights > Enable Default Dome Light** turns it off. `prism_hydra_render` acts as a host that supplies this dome; `--default-dome false` turns it off.
+
+**Prism > Environment...** lights the scene with an HDR image of your choice. It writes a dome light to the session layer only, never to your files.
+
+### Colour
+
+The launchers start usdview with the OpenColorIO colour correction and the `Un-tone-mapped` view. Change the mode in **Display > Color Management**. With OpenUSD 26.08, usdview displays the ACES 2.0 views wrongly: black on Windows and Linux, darker on macOS. See [Colour management](color_management.md#usdview).
+
+### AOVs and picking
+
+- **Renderer > Hydra AOVs** shows another [AOV](#aovs) in the viewport.
+- Click to select a prim. Prim, instance and face picking work; edge, vertex and deep picking do not.
+
+### Launcher variables
+
+Set these before you start usdview:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PRISM_DEVICE` | `auto` | `auto`, `cpu`, `vulkan` or `metal` |
+| `PRISM_USDVIEW_DEFAULT_DOME_LIGHT` | `on` | `off` starts without the default dome. `saved` keeps the last setting of usdview |
+| `PRISM_USDVIEW_COLOR_CORRECTION` | `openColorIO` | Colour correction mode: `openColorIO`, `sRGB`, `disabled` or `saved` |
+| `PRISM_USDVIEW_OCIO_VIEW` | `Un-tone-mapped` when `OCIO` is not set, else the config's default view | OpenColorIO view. `default` selects the default view of the config |
+| `PRISM_USDVIEW_OCIO_DISPLAY` | `sRGB - Display` | OpenColorIO display |
+| `PRISM_USDVIEW_ENVIRONMENT_DIR` | | Folders whose HDR images **Prism > Environment...** offers. Source builds only: the package launchers clear it |
+
+## usdrecord
+
+In a source build, load `prism_env.ps1` or `prism_env.sh`, then:
+
+```sh
+usdrecord --renderer PrismRT --camera /World/Camera --imageWidth 1280 scene.usda out.png
+```
+
+The packages do not include usdrecord. Its defaults differ from the `PrismRT` command:
+
+| usdrecord | To change it |
+| --- | --- |
+| Adds a light at the camera | `--disableCameraLight` |
+| Hides dome lights from the camera | `--enableDomeLightVisibility` |
+| Applies the sRGB curve to the image | `--colorCorrectionMode disabled` |
+| Uses the stage's render settings | `--renderSettingsPrimPath`, `--sessionLayer` |
+
+<figure class="pr-compare" markdown="span">
+  ![The Cornell box from usdrecord, lit from the front by its camera light](images/guides/usdrecord_camera_light.jpg){ loading=lazy width="1280" height="1280" data-label="default" }
+  ![The same box with --disableCameraLight, lit only by its ceiling light](images/guides/usdrecord_no_camera_light.jpg){ loading=lazy width="1280" height="1280" data-label="--disableCameraLight" }
+  <figcaption markdown="span">The Cornell box of `assets/scenes`, recorded by usdrecord with PrismRT on the CPU, 2048 samples per pixel, not denoised, 1280 x 1280. The camera light flattens the shadows.</figcaption>
+</figure>
+
+In a source build, if `run_usdview` stops with `No module named 'PySide6'`, point it at the Python that OpenUSD was built with: `PRISM_PYTHON` names the interpreter (`run_usdview.sh`), `PRISM_PYTHON_ROOT` its folder (both scripts). The Linux command-line package uses `PRISM_PYTHON` the same way ([Install](site/get-started/install.md#variables)).
+
+## Render settings and products
+
+The `PrismRT` command and the batch tool `prism_hydra_render` (a test tool of source builds, in the build's output folder; the packages do not include it) render the products of a USD `RenderSettings` prim:
+
+```powershell
+PrismRT --scene tests/hydra/fixtures/render_products.usda --output-dir build/products
+```
+
+The active prim is the stage's `renderSettingsPrimPath`, or the one you pass with `--render-settings`. The command writes every `RenderProduct` to its `productName`, relative to `--output-dir`. An absolute `productName`, or one with `..`, is written where it points, outside `--output-dir`: check the product names of scenes from others before rendering them. With `--output` or a camera option it writes one image instead and takes the other values from the prim.
+
+| Attribute | usdview | `PrismRT` and `prism_hydra_render` |
+| --- | --- | --- |
+| `prism:*` | Yes | Yes; options take precedence |
+| `materialBindingPurposes` | Yes | Yes |
+| `camera`, `resolution`, `pixelAspectRatio`, `aspectRatioConformPolicy` | usdview's own camera and viewport replace them | Yes; options take precedence |
+| `dataWindowNDC` | usdview's own | Yes; `--data-window` replaces it. A window reaching outside the image (overscan) renders only the part inside, with a warning |
+| `includedPurposes` | usdview's own display purposes | Yes |
+| `products` | No | Yes |
+| `disableMotionBlur` | Yes | Yes |
+| `renderingColorSpace` | Yes | Yes |
+| `disableDepthOfField` | No | No, with a warning |
+| `instantaneousShutter` | No | No |
+
+The C++ SDK and Python never apply a `RenderSettings` prim on their own: `prism::usd::Load` and `prism.usd.load` ignore it. `prism::usd::ResolveRenderSettings` and `prism.usd.resolve_render_settings` return what the command line applies from the prim (the view, products, purposes, `renderingColorSpace` and `prism:*` settings), and `ApplyTo` / `apply_to` writes it into the SDK's options. The command line uses the same resolver, so a file renders the same way through all three. See [Render settings of a USD file](sdk.md#render-settings-of-a-usd-file).
+
+**Precedence inside a Hydra host.** A `prism:*` setting that the host sets (`SetRenderSetting`, for example from usdview's renderer settings panel) takes precedence over the same setting on the active `RenderSettings` prim. It stays in effect when the prim changes, when the scene is updated or re-synced, and when another prim becomes active. A setting the host has not set follows the prim, then the environment variable, then the default. Hydra has no "reset to default" call: a host unsets a setting by passing an empty `VtValue`, after which the setting follows the prim again. A host value equal to the setting's current value changes nothing (usdview's Apply sends every widget); a changed value, the default included, is explicit. Framing (camera, resolution, data window, purposes) is not a `prism:*` setting and stays with the host, as the table shows.
+
+### Output files
+
+- **EXR** files hold every `RenderVar` as a layer of linear floats. `bool prism:output:exrMultiPart = true` on the product writes one part per var.
+- **PNG, JPEG and other 8-bit** files hold only the colour, encoded with the display and view.
+- A data window writes only its pixels. An EXR also records the full image size. The colour matches the full render within the noise.
+- The colour is RGB. A var of type `color4f` adds alpha: 0 where the camera sees no surface and no dome.
+- A var that PrismRT does not support is skipped with a warning.
+
+### Product settings
+
+| Attribute (on the `RenderProduct`) | Default | `PrismRT` option | Effect |
+| --- | --- | --- | --- |
+| `prism:output:exrMultiPart` | false | | An EXR with a part per var instead of one part with every layer |
+| `string[] prism:output:oiioAttributes` | none | `--output-oiio-attrib NAME=VALUE` (repeatable) | OpenImageIO attributes of the file, as `"name=value"` strings |
+
+An attribute is `name=value`, split at the first `=`. The value is an integer if all of it parses as one, else a float if all of it parses as a number, else a string. An empty name is an error (a warning for the product attribute, which skips that entry). The options apply to `--output` and to every product, and replace a product's attribute of the same name; attributes of other names merge.
+
+```
+string[] prism:output:oiioAttributes = ["compression=dwaa:45", "oiio:dither=0"]
+```
+
+Names follow [OpenImageIO's format documentation](https://openimageio.readthedocs.io/en/latest/builtinplugins.html). A format ignores the attributes it does not use. The colour space tags (`oiio:ColorSpace`, `chromaticities`), `oiio:UnassociatedAlpha`, `oiio:subimagename` and `DateTime` are PrismRT's own: a value for one is ignored with a warning. The SDK (`WriteOptions::oiioAttributes`) and Python (`oiio_attributes`) take the same attributes and have the same defaults.
+
+| Format | Attributes |
+| --- | --- |
+| EXR | `compression`: `zip` (default), `zips`, `piz`, `dwaa:45`, `dwab`, `none` |
+| JPEG | `compression=jpeg:90` (quality 1 to 100), `jpeg:subsampling=4:4:4` (`4:2:0`, `4:2:2`, `4:1:1`) |
+| PNG | `png:compressionLevel` (0 to 9) |
+| 8-bit files | `oiio:dither` |
+
+PNG, JPEG and other 8-bit colour outputs are dithered by default (`oiio:dither=1`), which hides banding in smooth gradients. The dither is deterministic: the same image gives the same file. `oiio:dither=0` turns it off. Data layers (ids, masks, depth, normals) are never dithered.
+
+## AOVs
+
+| `sourceName` | Contents | EXR channels |
+| --- | --- | --- |
+| `color`, `Ci`, `C` | Colour | `R G B` for the first; `<var>.R/G/B` for others |
+| `denoised` | [Denoised](denoising.md) colour | `<var>.R/G/B` |
+| `albedo` | Surface colour, also through mirrors and clear glass | `<var>.R/G/B` |
+| `diffuse`, `specular`, `emission` | Parts of the colour: see [Light AOVs](#light-aovs) | `<var>.R/G/B` |
+| `cameraDepth` | Distance along the view axis | `<var>.Z` |
+| `depth` | Normalised device depth, 0 to 1 | `<var>.Z` |
+| `normal`, `Neye` | Normal in world or eye space | `<var>.X/Y/Z` |
+| `Pworld` or `P`, `Peye` | Position in world or eye space | `<var>.X/Y/Z` |
+| `primvars:st`, or `st` with `sourceType` `primvar` | Texture coordinates | `<var>.U/V` |
+| `primId`, `instanceId`, `elementId` | Ids of the prim, instance and face | `<var>.id` |
+
+`<var>` is the name of the `RenderVar` prim. Depth, normal, position, texture coordinate and id AOVs are exact values at the pixel centre, without anti-aliasing. Spheres have no faces, so their `elementId` is -1.
+
+<figure class="pr-compare" markdown="span">
+  ![A bathroom, the denoised colour](images/guides/hydra_aov_color.jpg){ loading=lazy data-label="denoised" }
+  ![The albedo AOV](images/guides/hydra_aov_albedo.jpg){ loading=lazy data-label="albedo" }
+  ![The normal AOV, world space](images/guides/hydra_aov_normal.jpg){ loading=lazy data-label="normal" }
+  ![The cameraDepth AOV, near surfaces bright](images/guides/hydra_aov_depth.jpg){ loading=lazy data-label="cameraDepth" }
+  ![The primId AOV, one colour per prim](images/guides/hydra_aov_primid.jpg){ loading=lazy data-label="primId" }
+  <figcaption markdown="span">Five AOVs of one render, from one EXR product. For display, the normal is shown as 0.5 + 0.5n, the depth is inverted and scaled to the visible range, and each prim id has a random colour.
+    <span data-k="Device">Vulkan, 1024 samples per pixel</span>
+    <span data-k="Author">nacimus</span>
+    <span data-k="Licence">[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</span>
+    <span data-k="Source">"Salle de bain" ([source](https://blendswap.com/blends/view/73937)), via [Benedikt Bitterli's rendering resources](https://benedikt-bitterli.me/resources/), as a Mitsuba scene</span>
+  </figcaption>
+</figure>
+
+Of the light path expressions, only the beauty (`C.*`) is supported. Use the light AOVs for the others.
+
+### Light AOVs
+
+These AOVs split the colour by the first surface that each path hits. `diffuse + specular + emission` equals the colour.
+
+<figure class="pr-compare" markdown="span">
+  ![A bathroom, the colour AOV](images/guides/light_aov_color.jpg){ loading=lazy data-label="color" }
+  ![The diffuse AOV](images/guides/light_aov_diffuse.jpg){ loading=lazy data-label="diffuse" }
+  ![The specular AOV](images/guides/light_aov_specular.jpg){ loading=lazy data-label="specular" }
+  ![The emission AOV: only the window](images/guides/light_aov_emission.jpg){ loading=lazy data-label="emission" }
+  <figcaption markdown="span">The four AOVs of one render, from one EXR product.
+    <span data-k="Device">Vulkan, 1024 samples per pixel, not denoised</span>
+    <span data-k="Author">nacimus</span>
+    <span data-k="Licence">[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)</span>
+    <span data-k="Source">"Salle de bain" ([source](https://blendswap.com/blends/view/73937)), via [Benedikt Bitterli's rendering resources](https://benedikt-bitterli.me/resources/), as a Mitsuba scene</span>
+  </figcaption>
+</figure>
+
+| AOV | Light |
+| --- | --- |
+| `emission` | Emissive surfaces, lights and domes seen directly |
+| `diffuse` | Scattered by the diffuse part of the first surface, including subsurface scattering |
+| `specular` | The rest: reflections, glass and metals |
+
+`albedo` is the reflectance of the first diffuse or rough surface, and 0 where the path hits none.
+
+## Other Hydra hosts
+
+hdPrism uses only Hydra's render delegate API, so any Hydra application can use it. It is a compiled plugin, though: it loads only into an application whose OpenUSD has the same version and a compatible build (ABI), such as the same compiler runtime, Python and namespace. The packaged hdPrism is built against stock OpenUSD 26.08. Applications that ship their own OpenUSD build, such as DCC applications, need an hdPrism [built from source](building.md) against that OpenUSD.
+
+An application loads hdPrism from its plugin folder through `PXR_PLUGINPATH_NAME`. `prism_env.ps1` and `prism_env.sh` set it. [Third-party hosts](hydra_internals.md#third-party-hosts) describes what the delegate expects from a host.
+
+Hosts other than usdview get whole-prim selection highlights for instances, unless they supply complete selection data.
+
+## Known limitations
+
+- Curves, points and volume prims (UsdVol, OpenVDB) are not rendered. Media inside closed meshes do render. See [USD support](site/usd_support.md).
+- The packaged usdview cannot open glTF or OBJ files (no file format plugin for them is included).
+- If the GPU fails during a render, the render stops with the warning `PrismRT: the render failed: <reason>`.
+- The extra clip planes of a camera are ignored.
+- The Linux package has empty OpenColorIO menus in usdview. Use the [launcher variables](#launcher-variables).

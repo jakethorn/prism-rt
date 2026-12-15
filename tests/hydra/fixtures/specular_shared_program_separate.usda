@@ -1,0 +1,39 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@./specular_shared_program.usda@]
+    upAxis = "Y"
+)
+
+# specular_shared_program.usda with each material compiled on its own: every
+# shader authors one more input at its default value (no change to the
+# image), a different one per material, so their networks differ in shape
+# and each program folds its material's values into constants.
+
+over "World"
+{
+    over "Materials"
+    {
+        over "Plastic"
+        {
+            over "Shader"
+            {
+                float inputs:base_weight = 1
+            }
+        }
+        over "HalfGlass"
+        {
+            over "Shader"
+            {
+                float inputs:base_metalness = 0
+            }
+        }
+        over "LowSpecular"
+        {
+            over "Shader"
+            {
+                float inputs:coat_weight = 0
+            }
+        }
+    }
+}

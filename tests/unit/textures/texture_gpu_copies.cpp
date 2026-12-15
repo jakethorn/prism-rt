@@ -1,0 +1,266 @@
+// GPU texture copies (src/texture/gpu_file.h, src/texture/gpu_prepared.h):
+// a texture prepared without a GPU device gets no copy until its first GPU
+// use, which makes it from the prepared .tx.exr bit-identical to the copy a
+// GPU cold start writes from the decode; copies count against the disk
+// budget, and copies of an older version are written again.
+#include "core/resource_limits.h"
+#include "texture/gpu_file.h"
+#include "texture/texture_service.h"
+
+#include <OpenImageIO/imagebuf.h>
+#include <OpenImageIO/imageio.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+int failures = 0;
+void check(bool condition, std::string const &message)
+{
+    if (!condition) {
+        std::cerr << "FAILED: " << message << '\n';
+        ++failures;
+    }
+}
+
+std::vector<char> bytes(fs::path const &path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+std::shared_ptr<prism::TextureService> serviceAt(fs::path const &root, double gib = 20.0)
+{
+    prism::TextureServiceOptions options;
+    options.cacheDirectory = root;
+    options.diskBudgetBytes = prism::TextureArtifactBudgetBytes(prism::PersistentDiskBudgetBytes(gib));
+    return prism::TextureService::Create(options);
+}
+
+struct Case {
+    std::string file;
+    OIIO::TypeDesc type;
+    int width, height, channels;
+    std::vector<std::string> names; // empty: the format's defaults
+    prism::TexturePrepareOptions options;
+    prism::gpu_texture::Component component;
+    // Texel value of channel c at index i, in [0, 1] (scaled by `scale`).
+    float scale = 1.0f;
+    bool multiplesOf257 = false;
+};
+
+void writeSource(fs::path const &path, Case const &c)
+{
+    OIIO::ImageSpec spec(c.width, c.height, c.channels, c.type);
+    if (!c.names.empty()) spec.channelnames = c.names;
+    if (c.channels == 4) spec.alpha_channel = 3;
+    std::mt19937 random(uint32_t(c.width * 131 + c.channels));
+    std::uniform_real_distribution<float> noise(0.0f, 1.0f);
+    std::vector<float> texels(size_t(c.width) * c.height * c.channels);
+    for (size_t i = 0; i < texels.size(); ++i) {
+        const size_t p = i / size_t(c.channels);
+        // Smooth gradients with noise in one channel: compressible and not.
+        float v = i % size_t(c.channels) == 0 ? noise(random)
+                                              : float(p % size_t(c.width)) / float(std::max(1, c.width - 1));
+        if (c.multiplesOf257) v = std::round(v * 255.0f) / 255.0f;
+        texels[i] = v * c.scale;
+    }
+    OIIO::ImageBuf image(spec);
+    if (!image.set_pixels(OIIO::ROI(0, c.width, 0, c.height, 0, 1, 0, c.channels), OIIO::TypeDesc::FLOAT,
+                          texels.data()) ||
+        !image.write(path.string()))
+        throw std::runtime_error("cannot write " + path.string());
+}
+
+} // namespace
+
+int main()
+{
+    using prism::gpu_texture::Component;
+    const fs::path base = fs::temp_directory_path() / "prism-texture-gpu-copies-test";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    fs::create_directories(base / "sources");
+    try {
+        prism::TexturePrepareOptions plain;
+        prism::TexturePrepareOptions gamma;
+        gamma.gamma = 2.2f;
+        // Decoded sRGB texels: half floats, from the decode and the .tx.exr alike.
+        const prism::TexturePrepareOptions srgb = prism::MdlTexturePrepareOptions(2.2f);
+        const std::vector<Case> cases = {
+            {"rgb8.png", OIIO::TypeDesc::UINT8, 37, 23, 3, {}, plain, Component::Unorm8},
+            {"rgba8_frames.png", OIIO::TypeDesc::UINT8, 600, 500, 4, {}, plain, Component::Unorm8},
+            {"ya8.png", OIIO::TypeDesc::UINT8, 33, 17, 2, {}, plain, Component::Unorm8},
+            {"gray16_8bit.png", OIIO::TypeDesc::UINT16, 41, 29, 1, {}, plain, Component::Unorm8, 1.0f, true},
+            {"rgb16.png", OIIO::TypeDesc::UINT16, 45, 31, 3, {}, plain, Component::Unorm16},
+            {"rgba_half.exr", OIIO::TypeDesc::HALF, 50, 21, 4, {}, plain, Component::Float16, 4.0f},
+            {"rgb_float.exr", OIIO::TypeDesc::FLOAT, 64, 30, 3, {}, plain, Component::Float32, 20.0f},
+            {"rgb8_gamma.png", OIIO::TypeDesc::UINT8, 39, 27, 3, {}, gamma, Component::Float32},
+            {"named_half.exr", OIIO::TypeDesc::HALF, 19, 13, 3, {"Z", "M", "C"}, plain, Component::Float16},
+            {"rgb8_srgb.png", OIIO::TypeDesc::UINT8, 35, 26, 3, {}, srgb, Component::Float16},
+            {"rgba8_srgb.png", OIIO::TypeDesc::UINT8, 31, 22, 4, {}, srgb, Component::Float16},
+            {"rgb16_srgb.png", OIIO::TypeDesc::UINT16, 29, 19, 3, {}, srgb, Component::Float16},
+        };
+        for (Case const &c : cases) writeSource(base / "sources" / c.file, c);
+
+        // A: textures prepared without a GPU device (a CPU render), then used
+        // by one. B: prepared for a GPU device from the start.
+        auto lazy = serviceAt(base / "lazy");
+        auto eager = serviceAt(base / "eager");
+        for (Case const &c : cases) {
+            const fs::path source = base / "sources" / c.file;
+            prism::TextureService::RequestGpuCopies(false);
+            auto resource = lazy->prepare(source, c.options);
+            (void)resource->preparedPath(); // the .tx.exr written
+            check(!fs::exists(resource->gpuCopyPath()), c.file + ": a GPU copy was written without a GPU device");
+            const uint64_t usageBefore = lazy->stats().diskUsageBytes;
+            const uint64_t fromPreparedBefore = lazy->stats().gpuFilesFromPrepared;
+            std::string error;
+            const fs::path lazyCopy = lazy->gpuImage(*resource, &error);
+            check(!lazyCopy.empty() && fs::exists(lazyCopy), c.file + ": no GPU copy on first use: " + error);
+            if (lazyCopy.empty()) continue;
+            check(lazy->stats().gpuFilesFromPrepared == fromPreparedBefore + 1,
+                  c.file + ": the GPU copy did not come from the .tx.exr");
+            check(lazy->stats().diskUsageBytes >= usageBefore + fs::file_size(lazyCopy),
+                  c.file + ": the GPU copy written on first use was not counted against the budget");
+
+            prism::TextureService::RequestGpuCopies(true);
+            auto eagerResource = eager->prepare(source, c.options);
+            check(fs::exists(eagerResource->gpuCopyPath()),
+                  c.file + ": a GPU cold start did not write the GPU copy with the .tx.exr");
+            prism::gpu_texture::Header header{};
+            std::vector<uint8_t> payload, expected;
+            check(prism::gpu_texture::Read(lazyCopy, &header, &payload, &error), c.file + ": " + error);
+            check(prism::gpu_texture::Read(eagerResource->gpuCopyPath(), nullptr, &expected, &error),
+                  c.file + ": " + error);
+            check(header.component == c.component,
+                  c.file + ": component " + std::to_string(int(header.component)));
+            check(payload == expected, c.file + ": the copy from the .tx.exr differs from the decode's");
+            check(bytes(lazyCopy) == bytes(eagerResource->gpuCopyPath()),
+                  c.file + ": the copy files differ");
+        }
+
+        // A copy of the previous (uncompressed) version is written again.
+        {
+            prism::TextureService::RequestGpuCopies(false);
+            const fs::path source = base / "sources" / cases[0].file;
+            auto service = serviceAt(base / "legacy");
+            auto resource = service->prepare(source, cases[0].options);
+            (void)resource->preparedPath();
+            prism::gpu_texture::Header old = prism::gpu_texture::MakeHeader(37, 23, 3, Component::Unorm8, 0, 0.0f, 0);
+            old.version = 2;
+            {
+                std::ofstream file(resource->gpuCopyPath(), std::ios::binary | std::ios::trunc);
+                file.write(reinterpret_cast<char const *>(&old), sizeof(old));
+                const std::vector<char> zeros(size_t(old.payloadBytes));
+                file.write(zeros.data(), std::streamsize(zeros.size()));
+            }
+            std::string error;
+            check(!prism::gpu_texture::Read(resource->gpuCopyPath(), nullptr, nullptr, &error),
+                  "a version 2 copy was accepted");
+            const fs::path copy = service->gpuImage(*resource, &error);
+            prism::gpu_texture::Header header{};
+            check(!copy.empty() && prism::gpu_texture::Read(copy, &header, nullptr, &error) && header.version == 5,
+                  "a version 2 copy was not written again: " + error);
+        }
+
+        // At GPU texture precision 16 an 8-bit UNORM copy with mip levels is
+        // widened to a .u16.gpu sibling: level 0 exactly (257 * k), levels
+        // filtered at 16 bits (one-texel 0/255 stripes: 0.5, which 8 bits
+        // round to 128/255). Other copies, and single-level ones, stay as
+        // they are.
+        {
+            prism::TextureService::RequestGpuCopies(true);
+            auto service = serviceAt(base / "sixteen");
+            const fs::path stripes = base / "sources" / "stripes8.png";
+            {
+                OIIO::ImageSpec spec(64, 64, 1, OIIO::TypeDesc::UINT8);
+                std::vector<uint8_t> texels(64 * 64);
+                for (size_t i = 0; i < texels.size(); ++i) texels[i] = (i % 64) % 2 ? 255 : 0;
+                OIIO::ImageBuf image(spec);
+                image.set_pixels(OIIO::ROI(0, 64, 0, 64, 0, 1, 0, 1), OIIO::TypeDesc::UINT8, texels.data());
+                check(image.write(stripes.string()), "cannot write the stripes");
+            }
+            auto resource = service->prepare(stripes, plain);
+            std::string error;
+            const fs::path eight = service->gpuImage(*resource, 8, &error);
+            check(eight == resource->gpuCopyPath(), "precision 8 does not return the copy itself: " + error);
+            const fs::path wide = service->gpuImage(*resource, 16, &error);
+            check(!wide.empty() && wide.filename().string().ends_with(".u16.gpu"),
+                  "precision 16 gives no 16-bit sibling: " + wide.string() + " " + error);
+            prism::gpu_texture::Header h8{}, h16{};
+            std::vector<uint8_t> p8, p16;
+            check(prism::gpu_texture::Read(eight, &h8, &p8, &error), "8-bit copy: " + error);
+            check(prism::gpu_texture::Read(wide, &h16, &p16, &error), "16-bit copy: " + error);
+            check(h8.component == Component::Unorm8 && h16.component == Component::Unorm16 &&
+                      h16.levelCount == h8.levelCount && h16.levelCount > 1,
+                  "the 16-bit sibling has another layout");
+            bool exact = true;
+            for (size_t i = 0; i < 64 * 64; ++i) {
+                uint16_t v = 0;
+                std::memcpy(&v, p16.data() + h16.levels[0].offset + i * 2, 2);
+                exact = exact && v == uint16_t(p8[h8.levels[0].offset + i] * 257u);
+            }
+            check(exact, "the 16-bit level 0 is not 257 times the 8-bit one");
+            bool half = true;
+            for (size_t i = 0; i < size_t(h16.levels[1].width) * h16.levels[1].height; ++i) {
+                uint16_t v = 0;
+                std::memcpy(&v, p16.data() + h16.levels[1].offset + i * 2, 2);
+                half = half && (v == 32767 || v == 32768);
+            }
+            check(half, "the 16-bit level 1 of 0/255 stripes is not 0.5");
+            const auto written = fs::last_write_time(wide);
+            check(service->gpuImage(*resource, 16, &error) == wide && fs::last_write_time(wide) == written,
+                  "the 16-bit sibling is not reused");
+            // A half-float copy (decoded sRGB) and a single-level one keep their own copy.
+            auto decoded = service->prepare(base / "sources" / "rgb8_srgb.png", srgb);
+            check(service->gpuImage(*decoded, 16, &error) == decoded->gpuCopyPath(),
+                  "a half-float copy was widened");
+            const fs::path dot = base / "sources" / "dot8.png";
+            {
+                OIIO::ImageBuf image(OIIO::ImageSpec(1, 1, 1, OIIO::TypeDesc::UINT8));
+                const uint8_t texel = 200;
+                image.set_pixels(OIIO::ROI(0, 1, 0, 1, 0, 1, 0, 1), OIIO::TypeDesc::UINT8, &texel);
+                check(image.write(dot.string()), "cannot write the dot");
+            }
+            auto single = service->prepare(dot, plain);
+            check(service->gpuImage(*single, 16, &error) == single->gpuCopyPath(),
+                  "a single-level copy was widened");
+        }
+
+        // Copies a cold preparation writes count against the budget too.
+        {
+            prism::TextureService::RequestGpuCopies(true);
+            auto service = serviceAt(base / "budget");
+            std::vector<std::shared_ptr<const prism::TextureResource>> held;
+            for (Case const &c : cases) held.push_back(service->prepare(base / "sources" / c.file, c.options));
+            uint64_t onDisk = 0, copies = 0;
+            for (auto const &resource : held) {
+                onDisk += fs::file_size(resource->preparedPath());
+                copies += fs::file_size(resource->gpuCopyPath());
+            }
+            check(copies > 0 && service->stats().diskUsageBytes >= onDisk + copies,
+                  "the budget estimate leaves out GPU copies: " + std::to_string(service->stats().diskUsageBytes) +
+                      " < " + std::to_string(onDisk + copies));
+        }
+        prism::TextureService::RequestGpuCopies(false);
+    } catch (std::exception const &e) {
+        std::cerr << "FAILED: " << e.what() << '\n';
+        ++failures;
+    }
+    fs::remove_all(base, ec);
+    if (failures) return 1;
+    std::cout << "texture GPU copy tests passed\n";
+    return 0;
+}

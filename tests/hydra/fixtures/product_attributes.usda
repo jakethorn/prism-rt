@@ -1,0 +1,63 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+    subLayers = [@parity.usda@]
+)
+
+# Product output settings (docs/hydra.md, "Product settings"): OpenImageIO
+# attributes on a PNG (dither off), a JPEG (quality and subsampling) and a
+# multi-part EXR (compression), as both front ends read them from the product.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (64, 64)
+        rel products = [</Render/Products/Png>, </Render/Products/Jpeg>, </Render/Products/Parts>]
+        int prism:sampling:samples = 8
+        int prism:paths:maxDepth = 8
+    }
+
+    def Scope "Products"
+    {
+        def RenderProduct "Png"
+        {
+            uniform token productName = "product_attributes.png"
+            string[] prism:output:oiioAttributes = ["oiio:dither=0", "png:compressionLevel=9"]
+            rel orderedVars = [</Render/Vars/Color>]
+        }
+
+        def RenderProduct "Jpeg"
+        {
+            uniform token productName = "product_attributes.jpg"
+            string[] prism:output:oiioAttributes = ["compression=jpeg:98", "jpeg:subsampling=4:4:4"]
+            rel orderedVars = [</Render/Vars/Color>]
+        }
+
+        def RenderProduct "Parts"
+        {
+            uniform token productName = "product_attributes_parts.exr"
+            bool prism:output:exrMultiPart = true
+            string[] prism:output:oiioAttributes = ["compression=piz"]
+            rel orderedVars = [</Render/Vars/Color>, </Render/Vars/Normal>]
+        }
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "Color"
+        {
+            uniform token dataType = "color4f"
+            uniform string sourceName = "color"
+        }
+
+        def RenderVar "Normal"
+        {
+            uniform token dataType = "normal3f"
+            uniform string sourceName = "normal"
+        }
+    }
+}

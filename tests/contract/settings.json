@@ -1,0 +1,619 @@
+{
+ "about": "The prism:* render settings (1.x contract): type and default in the Hydra delegate, and what a RenderSettings prim's value does to the CLI's options. Written by tools/contract/update_baseline.py.",
+ "entries": {
+  "domeLightCameraVisibility": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "domeCameraVisibility": false
+   }
+  },
+  "prism:color:display": {
+   "type": "string",
+   "default": "",
+   "probe": "on",
+   "cli_effects": {
+    "display": "on"
+   }
+  },
+  "prism:color:exposure": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "renderExposure": 0.5
+   }
+  },
+  "prism:color:ocioConfig": {
+   "type": "string",
+   "default": "",
+   "probe": "on",
+   "cli_effects": {
+    "ocioConfig": "on"
+   }
+  },
+  "prism:color:outputSpace": {
+   "type": "string",
+   "default": "",
+   "probe": "on",
+   "cli_effects": {
+    "outputSpace": "on"
+   }
+  },
+  "prism:color:view": {
+   "type": "string",
+   "default": "",
+   "probe": "on",
+   "cli_effects": {
+    "view": "on"
+   }
+  },
+  "prism:color:workingSpace": {
+   "type": "string",
+   "default": "",
+   "probe": "on",
+   "cli_effects": {
+    "workingSpace": "on"
+   }
+  },
+  "prism:denoise:enabled": {
+   "type": "bool",
+   "default": true,
+   "probe": "true",
+   "cli_effects": {
+    "denoise": "replace"
+   }
+  },
+  "prism:denoise:interval": {
+   "type": "int",
+   "default": 16,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:denoise:prefilter": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "denoisePrefilter": false
+   }
+  },
+  "prism:denoise:quality": {
+   "type": "string",
+   "default": "high",
+   "probe": "balanced",
+   "cli_effects": {
+    "denoiseQuality": "balanced"
+   }
+  },
+  "prism:device:backgroundPreparation": {
+   "type": "string",
+   "default": "publish",
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:cacheBudgetGB": {
+   "type": "float",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:cacheEnabled": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "cacheEnabled": false
+   }
+  },
+  "prism:device:cacheMaxAgeDays": {
+   "type": "int",
+   "default": -1,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:cacheMinFreeGB": {
+   "type": "float",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:cacheRecentUseHours": {
+   "type": "int",
+   "default": -1,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:gpuPreparationPreview": {
+   "type": "bool",
+   "default": true,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:gpuPreparationPreviewMaxMiB": {
+   "type": "int",
+   "default": 8192,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:sessionCacheGB": {
+   "type": "float",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:shaderCacheBudgetGB": {
+   "type": "float",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:shaderCacheMaxAgeDays": {
+   "type": "int",
+   "default": -1,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:device:type": {
+   "type": "string",
+   "default": "auto",
+   "probe": "cpu",
+   "cli_effects": {
+    "device": "cpu"
+   }
+  },
+  "prism:geometry:backdrop": {
+   "type": "string",
+   "default": "none",
+   "probe": "light",
+   "cli_effects": {
+    "backdrop": "light"
+   }
+  },
+  "prism:geometry:backdropAzimuth": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "backdropAzimuth": 0.5
+   }
+  },
+  "prism:geometry:backdropShape": {
+   "type": "string",
+   "default": "cyclorama",
+   "probe": "wall",
+   "cli_effects": {
+    "backdropShape": "wall"
+   }
+  },
+  "prism:geometry:backdropUpAxis": {
+   "type": "string",
+   "default": "y",
+   "probe": "z",
+   "cli_effects": {
+    "backdropUpAxis": "z"
+   }
+  },
+  "prism:geometry:bvhQuality": {
+   "type": "string",
+   "default": "auto",
+   "probe": "low",
+   "cli_effects": {
+    "bvhQuality": "low"
+   }
+  },
+  "prism:geometry:displacementLevel": {
+   "type": "int",
+   "default": 4,
+   "probe": "3",
+   "cli_effects": {
+    "displacementLevel": 3
+   }
+  },
+  "prism:geometry:displacementMaxFaces": {
+   "type": "int",
+   "default": 262144,
+   "probe": "3",
+   "cli_effects": {
+    "displacementMaxFaces": 3
+   }
+  },
+  "prism:geometry:hiddenGeometryBudgetMiB": {
+   "type": "int",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:geometry:honorDoubleSided": {
+   "type": "bool",
+   "default": false,
+   "probe": "true",
+   "cli_effects": {
+    "honorDoubleSided": true
+   }
+  },
+  "prism:geometry:motionBlur": {
+   "type": "bool",
+   "default": true,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:geometry:sharedTangents": {
+   "type": "string",
+   "default": "auto",
+   "probe": "on",
+   "cli_effects": {
+    "sharedTangents": "on"
+   }
+  },
+  "prism:geometry:sphereBatching": {
+   "type": "bool",
+   "default": false,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:geometry:subdivisionBudgetFaces": {
+   "type": "int",
+   "default": 25165824,
+   "probe": "3",
+   "cli_effects": {
+    "subdivisionBudgetFaces": 3
+   }
+  },
+  "prism:geometry:subdivisionLevel": {
+   "type": "int",
+   "default": 2,
+   "probe": "3",
+   "cli_effects": {
+    "subdivisionLevel": 3
+   }
+  },
+  "prism:geometry:subdivisionMaxFaces": {
+   "type": "int",
+   "default": 65536,
+   "probe": "3",
+   "cli_effects": {
+    "subdivisionMaxFaces": 3
+   }
+  },
+  "prism:materials:compileMode": {
+   "type": "string",
+   "default": "auto",
+   "probe": "class",
+   "cli_effects": {
+    "compileMode": "class"
+   }
+  },
+  "prism:materials:gpuTextureBudgetMiB": {
+   "type": "int",
+   "default": 0,
+   "probe": "3",
+   "cli_effects": {
+    "gpuTextureBudgetMiB": 3
+   }
+  },
+  "prism:materials:gpuTextureFilter": {
+   "type": "string",
+   "default": "hardware",
+   "probe": "reference",
+   "cli_effects": {
+    "gpuTextureFilter": "reference"
+   }
+  },
+  "prism:materials:gpuTexturePrecision": {
+   "type": "int",
+   "default": 8,
+   "probe": "16",
+   "cli_effects": {
+    "gpuTexturePrecision": 16
+   }
+  },
+  "prism:materials:materialxRepairs": {
+   "type": "string",
+   "default": "all",
+   "probe": "on",
+   "cli_effects": {
+    "materialxRepairs": "on"
+   }
+  },
+  "prism:materials:mediaUnits": {
+   "type": "string",
+   "default": "scene",
+   "probe": "auto",
+   "cli_effects": {
+    "mediaUnits": "auto"
+   }
+  },
+  "prism:materials:metersPerUnit": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "metersPerUnit": 0.5
+   }
+  },
+  "prism:materials:refoldDelay": {
+   "type": "float",
+   "default": 2,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:materials:resourceRevision": {
+   "type": "int",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:materials:sssFallback": {
+   "type": "bool",
+   "default": false,
+   "probe": "true",
+   "cli_effects": {
+    "sssFallback": true
+   }
+  },
+  "prism:materials:textureFiltering": {
+   "type": "string",
+   "default": "filtered",
+   "probe": "bilinear",
+   "cli_effects": {
+    "textureFiltering": "bilinear"
+   }
+  },
+  "prism:materials:textureStreaming": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "textureStreaming": false
+   }
+  },
+  "prism:materials:textureStreamingPrepass": {
+   "type": "bool",
+   "default": false,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:materials:untaggedColors": {
+   "type": "string",
+   "default": "lin_rec709",
+   "probe": "working",
+   "cli_effects": {
+    "untaggedColors": "working"
+   }
+  },
+  "prism:paths:causticPass": {
+   "type": "string",
+   "default": "off",
+   "probe": "on",
+   "cli_effects": {
+    "causticPass": "on"
+   }
+  },
+  "prism:paths:domeFolding": {
+   "type": "bool",
+   "default": false,
+   "probe": "true",
+   "cli_effects": {
+    "domeFolding": true
+   }
+  },
+  "prism:paths:emissiveSphereNee": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "emissiveSphereNee": false
+   }
+  },
+  "prism:paths:environmentSampling": {
+   "type": "string",
+   "default": "mis",
+   "probe": "bsdf",
+   "cli_effects": {
+    "environmentSampling": "bsdf"
+   }
+  },
+  "prism:paths:lightSelection": {
+   "type": "string",
+   "default": "all",
+   "probe": "spatial",
+   "cli_effects": {
+    "allLights": false
+   }
+  },
+  "prism:paths:maxDepth": {
+   "type": "int",
+   "default": 32,
+   "probe": "3",
+   "cli_effects": {
+    "maxDepth": 3
+   }
+  },
+  "prism:paths:mediumGuiding": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "mediumGuiding": false
+   }
+  },
+  "prism:paths:mnee": {
+   "type": "string",
+   "default": "auto",
+   "probe": "on",
+   "cli_effects": {
+    "mnee": "on"
+   }
+  },
+  "prism:paths:neeFromDepth": {
+   "type": "int",
+   "default": 2,
+   "probe": "3",
+   "cli_effects": {
+    "neeFromDepth": 3
+   }
+  },
+  "prism:paths:neeMinProbability": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "neeProbabilityMin": 0.5
+   }
+  },
+  "prism:paths:rouletteDepth": {
+   "type": "int",
+   "default": 4,
+   "probe": "3",
+   "cli_effects": {
+    "rouletteDepth": 3
+   }
+  },
+  "prism:paths:rouletteMode": {
+   "type": "string",
+   "default": "clamped",
+   "probe": "unclamped",
+   "cli_effects": {
+    "rouletteMode": 1
+   }
+  },
+  "prism:paths:separateDome": {
+   "type": "bool",
+   "default": true,
+   "probe": "false",
+   "cli_effects": {
+    "separateDome": false
+   }
+  },
+  "prism:preview:adaptive": {
+   "type": "bool",
+   "default": true,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:preview:maxDimension": {
+   "type": "int",
+   "default": 0,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:preview:refinementDelayMs": {
+   "type": "int",
+   "default": 100,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:preview:targetMs": {
+   "type": "int",
+   "default": 33,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:sampling:adaptiveMinSamples": {
+   "type": "int",
+   "default": 64,
+   "probe": "3",
+   "cli_effects": {
+    "adaptiveMinSamples": 3
+   }
+  },
+  "prism:sampling:adaptiveThreshold": {
+   "type": "float",
+   "default": 0.00999999978,
+   "probe": "0.5",
+   "cli_effects": {
+    "adaptiveThreshold": 0.5
+   }
+  },
+  "prism:sampling:directClamp": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "directClamp": 0.5
+   }
+  },
+  "prism:sampling:indirectClamp": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "indirectClamp": 0.5
+   }
+  },
+  "prism:sampling:pixelCenters": {
+   "type": "bool",
+   "default": false,
+   "probe": "true",
+   "cli_effects": {
+    "pixelCenters": true
+   }
+  },
+  "prism:sampling:sampleClamp": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "sampleClamp": 0.5
+   }
+  },
+  "prism:sampling:samples": {
+   "type": "int",
+   "default": 2048,
+   "probe": "3",
+   "cli_effects": {
+    "samples": 3
+   }
+  },
+  "prism:sampling:seed": {
+   "type": "int",
+   "default": 0,
+   "probe": "3",
+   "cli_effects": {
+    "seed": 3
+   }
+  },
+  "prism:sampling:sobolGroups": {
+   "type": "int",
+   "default": 4,
+   "probe": "16",
+   "cli_effects": {
+    "sobolGroups": 16
+   }
+  },
+  "prism:sampling:timeLimitSeconds": {
+   "type": "float",
+   "default": 0,
+   "probe": "0.5",
+   "cli_effects": {
+    "timeLimitSeconds": 0.5
+   }
+  },
+  "prism:selection:outline": {
+   "type": "bool",
+   "default": true,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:selection:outlineRadius": {
+   "type": "int",
+   "default": 2,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "prism:selection:useHostSettings": {
+   "type": "bool",
+   "default": false,
+   "probe": null,
+   "cli_effects": {}
+  },
+  "renderingColorSpace": {
+   "type": "string",
+   "default": "",
+   "probe": null,
+   "cli_effects": {}
+  }
+ }
+}

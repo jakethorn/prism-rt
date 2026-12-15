@@ -1,0 +1,92 @@
+name: manylinux build
+description: >
+  Runs tools/build_wheels_manylinux.sh with podman on a hosted Ubuntu runner:
+  the scene plugin checkouts at the commits tools/deps.json pins, room on the
+  disk for the image layers, and the layer cache in a registry repository.
+  The caller has checked out PrismRT with its submodules.
+
+inputs:
+  args:
+    description: Arguments of tools/build_wheels_manylinux.sh before the output folder (--package, --until, ...)
+    default: ""
+  out:
+    description: The output folder
+    required: true
+  cache-repo:
+    description: The registry repository of the layer cache (lower case)
+    required: true
+  push-cache:
+    description: "'true' writes the layers to the cache repository, otherwise it is only read"
+    default: "false"
+  token:
+    description: A token that can read (and, to push, write) the cache repository's packages
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Scene plugin commits from tools/deps.json
+      id: pins
+      shell: bash
+      run: |
+        python3 -I - tools/deps.json >> "$GITHUB_OUTPUT" <<'EOF'
+        import json, sys
+        d = json.load(open(sys.argv[1]))["scene_plugins"]
+        for key in ("usd_pbrt", "usd_mitsuba"):
+            print(f"{key}_repository={d[key]['repository']}")
+            print(f"{key}_commit={d[key]['commit']}")
+        EOF
+
+    # Each plugin with its core (external/core) at the commit the plugin
+    # records; the driver checks both against tools/deps.json.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.pins.outputs.usd_pbrt_repository }}
+        ref: ${{ steps.pins.outputs.usd_pbrt_commit }}
+        path: scene-plugins/usd-pbrt
+        submodules: recursive
+        persist-credentials: false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.pins.outputs.usd_mitsuba_repository }}
+        ref: ${{ steps.pins.outputs.usd_mitsuba_commit }}
+        path: scene-plugins/usd-mitsuba
+        submodules: recursive
+        persist-credentials: false
+
+    # The image layers of the whole chain need more room than the runner's
+    # root file system has free: drop the preinstalled SDKs PrismRT does not use.
+    - name: Free disk space
+      shell: bash
+      run: |
+        df -h /
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+          /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+        sudo docker image prune --all --force > /dev/null 2>&1 || true
+        df -h /
+
+    - name: Log in to the cache registry
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        REPO: ${{ inputs.cache-repo }}
+      run: printf '%s' "$TOKEN" | podman login "${REPO%%/*}" --username "$GITHUB_ACTOR" --password-stdin
+
+    - name: Build
+      shell: bash
+      env:
+        ARGS: ${{ inputs.args }}
+        OUT: ${{ inputs.out }}
+        REPO: ${{ inputs.cache-repo }}
+        PUSH: ${{ inputs.push-cache }}
+      run: |
+        podman --version
+        cache=(--cache-from "$REPO")
+        [ "$PUSH" != true ] || cache+=(--cache-to "$REPO")
+        # JOBS is a build argument of every stage: the same value on every
+        # runner keeps the cached layers valid.
+        # shellcheck disable=SC2086
+        tools/build_wheels_manylinux.sh --engine podman --jobs 4 "${cache[@]}" $ARGS \
+          --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
+          --core-source scene-plugins/usd-pbrt/external/core "$OUT"
+        df -h /

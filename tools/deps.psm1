@@ -1,0 +1,131 @@
+<#
+.SYNOPSIS
+  Reads tools/deps.json, the single list of PrismRT dependency versions.
+
+.EXAMPLE
+  Import-Module ./tools/deps.psm1
+  (Get-PrismDeps).openusd.tag          # v26.08
+  Get-PrismCacheKey -Stack images      # images-oiio3.1.14.0-ocio-2.6.0-...-<script hash>
+  Get-PrismCacheKey -Stack usd         # usd-26.08-osd-3.6.1-...-ocio-2.6.0-...-<script hash>
+  Get-PrismCacheKey -Stack mdl         # mdl-2026.0.2-nocuda-clang-...-<script hash>
+  Get-PrismCacheKey -Stack oidn        # oidn-2.5.1-ispc-1.30.0-tbb-2022.2.0-...-<script hash>
+  Get-PrismImageDepVersion opencolorio # 2.6.0
+#>
+$script:DepsJson = Join-Path $PSScriptRoot "deps.json"
+$script:RepoRoot = Split-Path -Parent $PSScriptRoot
+
+function Get-PrismDeps {
+    param([string] $Path = $script:DepsJson)
+    return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+}
+
+# The version of one of the image libraries (image_deps.packages).
+function Get-PrismImageDepVersion {
+    param([Parameter(Mandatory)] [string] $Name)
+    $package = (Get-PrismDeps).image_deps.packages | Where-Object { $_.name -eq $Name }
+    if (-not $package) { throw "tools/deps.json has no image library $Name" }
+    return $package.version
+}
+
+# The major.minor version of a Python interpreter, and the suffix its builds
+# add to prefix and work-folder names: "" for deps.json's version (the
+# default), "-py312" for 3.12, so a build for another Python never
+# overwrites the stack in use.
+# python.exe of an install root (or of a venv: Scripts\python.exe); throws when there is none.
+function Get-PrismPythonExe {
+    param([Parameter(Mandatory)] [string] $PythonRoot)
+    foreach ($relative in @("python.exe", "Scripts\python.exe")) {
+        $exe = Join-Path $PythonRoot $relative
+        if (Test-Path -LiteralPath $exe) { return $exe }
+    }
+    throw "python.exe not found in $PythonRoot"
+}
+
+function Get-PrismPythonInfo {
+    param([Parameter(Mandatory)] [string] $PythonExe)
+    $version = (& $PythonExe -c "import sys; print('%d.%d' % sys.version_info[:2])")
+    if ($LASTEXITCODE -or -not $version) { throw "Cannot run $PythonExe" }
+    $version = "$version".Trim()
+    $suffix = if ($version -eq (Get-PrismDeps).python.version) { "" } else { "-py" + $version.Replace(".", "") }
+    return [pscustomobject]@{ Version = $version; Suffix = $suffix }
+}
+
+# "name==version" for each pip package, in a stable order.
+function Get-PrismPipRequirements {
+    param([string[]] $Only = @())
+    $packages = (Get-PrismDeps).python.packages
+    $names = $packages.PSObject.Properties.Name | Sort-Object
+    if ($Only.Count) { $names = $names | Where-Object { $Only -contains $_ } }
+    return @($names | ForEach-Object { "$_==$($packages.$_)" })
+}
+
+# Hash of the files that shape a cache entry. Line endings are normalised so a
+# local checkout and the CI runner produce the same key.
+function Get-PrismFilesHash {
+    param([Parameter(Mandatory)] [string[]] $Files)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $all = New-Object System.Collections.Generic.List[byte]
+    foreach ($file in $Files) {
+        $text = [IO.File]::ReadAllText((Join-Path $script:RepoRoot $file)) -replace "`r`n", "`n"
+        $all.AddRange([Text.Encoding]::UTF8.GetBytes("$file`n$text`n"))
+    }
+    $hash = $sha.ComputeHash($all.ToArray())
+    return (($hash | ForEach-Object { $_.ToString("x2") }) -join "").Substring(0, 16)
+}
+
+<#
+  Cache key of a CI-built dependency stack: the versions that go into it, the
+  stack revision (bump it to force a rebuild), the runner image and a hash of
+  the scripts that build it.
+#>
+function Get-PrismCacheKey {
+    param(
+        [Parameter(Mandatory)] [ValidateSet("images", "usd", "mdl", "oidn")] [string] $Stack,
+        [string] $Platform = $(if ($env:ImageOS) { $env:ImageOS } else { "local" })
+    )
+    $d = Get-PrismDeps
+    switch ($Stack) {
+        "images" {
+            $files = @("tools/build_image_deps_windows.ps1")
+            $list = ((Get-PrismDeps).image_deps.packages | ForEach-Object { "$($_.name)=$($_.version)=$($_.sha512)" }) -join ";"
+            $listHash = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($list))) -replace "-", "").Substring(0, 16).ToLower()
+            $parts = @("images-oiio$(Get-PrismImageDepVersion openimageio)", "ocio-$(Get-PrismImageDepVersion opencolorio)", "pkgs-$listHash")
+        }
+        "usd" {
+            # OpenUSD links the image libraries' OpenColorIO (PRISM_IMAGE_DEPS_PREFIX).
+            $files = @("tools/ci/build_usd_stack.ps1", "tools/ci/fetch_prebuilt.ps1")
+            $usd = "usd-$($d.openusd.version)"
+            $parts = @($usd, "osd-$($d.opensubdiv.version)",
+                "mtlx-$($d.materialx.version)", "tbb-$($d.onetbb.version)",
+                "ocio-$(Get-PrismImageDepVersion opencolorio)",
+                "py$($d.python.version)", ("pip-" + ((Get-PrismPipRequirements) -join "_").Replace("==", "")))
+        }
+        "oidn" {
+            $files = @("tools/ci/build_oidn.ps1")
+            $parts = @("oidn-$($d.oidn.version)", "ispc-$($d.oidn.ispc)", "tbb-$($d.onetbb.version)")
+        }
+        "mdl" {
+            # The image plugin links the image libraries' OpenImageIO.
+            $files = @("tools/ci/build_mdl_sdk.ps1")
+            $parts = @("mdl-$($d.mdl_sdk.tag)", "nocuda", "clang-$($d.mdl_sdk.clang)",
+                "boost-$($d.mdl_sdk.boost.version)", "oiio-$(Get-PrismImageDepVersion openimageio)")
+        }
+    }
+    $parts += @("r$($d.stack_revision)", $Platform, (Get-PrismFilesHash $files))
+    return ($parts -join "-")
+}
+
+# Keeps the build machine's folders out of what a Windows dependency build produces. Compiler:
+# /d1trimfile drops the work folder from __FILE__ (cl.exe takes the options of CL before its command
+# line). Linker: /PDBALTPATH names the PDB by file name only (link.exe takes the options of LINK; %_PDB%
+# is expanded by the linker, not by the shell). clang (the MDL SDK's bitcode) reads
+# CCC_OVERRIDE_OPTIONS, which adds -ffile-prefix-map to every invocation of the driver.
+function Set-PrismBuildPathTrim {
+    param([Parameter(Mandatory)] [string] $WorkDir)
+    $root = [IO.Path]::GetFullPath($WorkDir).TrimEnd('\')
+    $env:CL = ("/d1trimfile:{0}\ {1}" -f $root, $env:CL).Trim()
+    $env:LINK = ("/PDBALTPATH:%_PDB% {0}" -f $env:LINK).Trim()
+    $env:CCC_OVERRIDE_OPTIONS = ("+-ffile-prefix-map={0}=. +-ffile-prefix-map={1}=." -f $root.Replace('\', '/'), $root)
+}
+
+Export-ModuleMember -Function Get-PrismDeps, Get-PrismImageDepVersion, Get-PrismPythonExe, Get-PrismPythonInfo, Get-PrismPipRequirements, Get-PrismFilesHash, Get-PrismCacheKey, Set-PrismBuildPathTrim

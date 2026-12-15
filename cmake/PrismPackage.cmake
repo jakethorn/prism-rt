@@ -1,0 +1,76 @@
+# The installed CMake package of the SDK (docs/sdk.md): find_package(Prism CONFIG) gives the imported
+# targets Prism::prism (the core) and, by component, Prism::prism_usd (usd), Prism::prism_io (io),
+# Prism::prism_gltf (gltf) and Prism::prism_obj (obj). Their export sets are installed with the
+# libraries (cmake/PrismInstall.cmake).
+# Included at the end of the top-level CMakeLists.txt, once every target has its links.
+
+include(CMakePackageConfigHelpers)
+include(GNUInstallDirs)
+
+set(PRISM_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/Prism" CACHE STRING
+    "Where the CMake package (PrismConfig.cmake) is installed, relative to the prefix")
+
+# The usage requirements `target` gives the build tree's targets are wrapped in $<BUILD_INTERFACE:>,
+# so the installed interface carries none of them: the shared libraries' dependencies are private to
+# them (the public headers use the standard library and PrismRT's own types; prism/usd.h also
+# OpenUSD's), and the build's include directories and options are not installed. Kept: entries
+# already limited to the build or the install, and the link items named after KEEP (a static
+# library's own dependencies, which its users link).
+function(_prism_build_only_usage target)
+    cmake_parse_arguments(arg "" "" "KEEP" ${ARGN})
+    foreach(property INTERFACE_LINK_LIBRARIES INTERFACE_INCLUDE_DIRECTORIES
+                     INTERFACE_SYSTEM_INCLUDE_DIRECTORIES INTERFACE_COMPILE_DEFINITIONS
+                     INTERFACE_COMPILE_OPTIONS INTERFACE_LINK_OPTIONS INTERFACE_LINK_DIRECTORIES
+                     INTERFACE_SOURCES)
+        get_target_property(values ${target} ${property})
+        if(NOT values)
+            continue()
+        endif()
+        set(result "")
+        foreach(value IN LISTS values)
+            string(REGEX REPLACE "^\\$<LINK_ONLY:(.*)>$" "\\1" item "${value}")
+            if(item MATCHES "^\\$<(BUILD|INSTALL)_INTERFACE:" OR item IN_LIST arg_KEEP)
+                list(APPEND result "${value}")
+            elseif(value MATCHES "[<>]" AND NOT value MATCHES "^\\$<[A-Z_]+:[^<>;]*>$")
+                # A nested generator expression could hold a ';' that the list split.
+                message(FATAL_ERROR "${target} ${property}: cannot limit '${value}' to the build tree")
+            else()
+                list(APPEND result "$<BUILD_INTERFACE:${value}>")
+            endif()
+        endforeach()
+        set_property(TARGET ${target} PROPERTY ${property} "${result}")
+    endforeach()
+endfunction()
+
+# OpenUSD's library that prism/usd.h needs (its headers and those it reaches): usd, or usd_ms in a
+# monolithic OpenUSD build.
+if(TARGET usd_ms AND NOT TARGET usd)
+    set(_prism_pxr_usd usd_ms)
+else()
+    set(_prism_pxr_usd usd)
+endif()
+# The static modules' own dependencies: their objects call these libraries, so their users link them
+# too (the packages the component finds, PrismConfig.cmake.in).
+set(_prism_io_links OpenImageIO::OpenImageIO MaterialXCore)
+set(_prism_gltf_links embree OpenImageIO::OpenImageIO MaterialXCore MaterialXFormat)
+set(_prism_obj_links embree OpenImageIO::OpenImageIO MaterialXCore MaterialXFormat)
+target_link_libraries(prism_io PRIVATE ${_prism_io_links})
+target_link_libraries(prism_gltf PRIVATE ${_prism_gltf_links})
+target_link_libraries(prism_obj PRIVATE ${_prism_obj_links})
+target_link_libraries(prism_usd INTERFACE "$<INSTALL_INTERFACE:${_prism_pxr_usd}>")
+
+_prism_build_only_usage(prism)
+_prism_build_only_usage(prism_usd KEEP prism)
+_prism_build_only_usage(prism_io KEEP prism ${_prism_io_links})
+_prism_build_only_usage(prism_gltf KEEP prism ${_prism_gltf_links})
+_prism_build_only_usage(prism_obj KEEP prism ${_prism_obj_links})
+
+foreach(_prism_export IN ITEMS PrismTargets PrismUsdTargets PrismIoTargets PrismGltfTargets PrismObjTargets)
+    install(EXPORT ${_prism_export} NAMESPACE Prism:: DESTINATION "${PRISM_INSTALL_CMAKEDIR}")
+endforeach()
+configure_package_config_file(cmake/PrismConfig.cmake.in "${CMAKE_BINARY_DIR}/package/PrismConfig.cmake"
+    INSTALL_DESTINATION "${PRISM_INSTALL_CMAKEDIR}")
+write_basic_package_version_file("${CMAKE_BINARY_DIR}/package/PrismConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMajorVersion)
+install(FILES "${CMAKE_BINARY_DIR}/package/PrismConfig.cmake" "${CMAKE_BINARY_DIR}/package/PrismConfigVersion.cmake"
+    DESTINATION "${PRISM_INSTALL_CMAKEDIR}")

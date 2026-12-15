@@ -1,0 +1,51 @@
+<scene version="3.0.0">
+  <!-- A small Mitsuba 3 scene for the CLI-vs-Hydra parity and stability tests. -->
+  <sensor type="perspective" id="Main">
+    <float name="fov" value="40"/>
+    <transform name="to_world">
+      <lookat origin="0, 2.5, 6" target="0, 0.6, 0" up="0, 1, 0"/>
+    </transform>
+    <film type="hdrfilm">
+      <integer name="width" value="64"/>
+      <integer name="height" value="64"/>
+    </film>
+  </sensor>
+
+  <emitter type="constant">
+    <rgb name="radiance" value="0.6, 0.7, 0.9"/>
+  </emitter>
+  <emitter type="directional">
+    <vector name="direction" x="-3" y="-6" z="-2"/>
+    <rgb name="irradiance" value="3, 2.8, 2.5"/>
+  </emitter>
+
+  <bsdf type="diffuse" id="Ground">
+    <rgb name="reflectance" value="0.5, 0.5, 0.45"/>
+  </bsdf>
+  <bsdf type="diffuse" id="Clay">
+    <rgb name="reflectance" value="0.7, 0.25, 0.2"/>
+  </bsdf>
+  <bsdf type="roughplastic" id="Varnish">
+    <rgb name="diffuse_reflectance" value="0.1, 0.3, 0.6"/>
+    <string name="distribution" value="ggx"/>
+    <float name="alpha" value="0.1"/>
+  </bsdf>
+
+  <shape type="rectangle" id="Floor">
+    <transform name="to_world">
+      <rotate x="1" angle="-90"/>
+      <scale x="5" y="5" z="1"/>
+    </transform>
+    <ref id="Ground"/>
+  </shape>
+  <shape type="sphere" id="ClaySphere">
+    <point name="center" x="-1" y="0.8" z="0"/>
+    <float name="radius" value="0.8"/>
+    <ref id="Clay"/>
+  </shape>
+  <shape type="sphere" id="VarnishSphere">
+    <point name="center" x="1.1" y="0.6" z="0.3"/>
+    <float name="radius" value="0.6"/>
+    <ref id="Varnish"/>
+  </shape>
+</scene>

@@ -1,0 +1,636 @@
+// The Vulkan device's state (VulkanDevice::Impl) and the helpers its sources
+// share: setup and scene preparation (vulkan_device.cpp), material programs
+// and pipelines (vulkan_program_pipeline.cpp), the speculation while
+// materials compile (vulkan_speculation.cpp), textures, texture streaming,
+// buffers, acceleration structures and dispatch (vulkan_textures.cpp,
+// vulkan_streaming.cpp, vulkan_buffers.cpp, ...).
+#pragma once
+
+#include "device/keyed_workers.h"
+#include "vulkan_device.h"
+#include "vulkan_dispatch_grid.h"
+#include "vulkan_material_calls.h"
+#if PRISM_HAS_VK_OIDN
+#include "vulkan_denoiser.h"
+#endif
+
+#include "device/gpu/link_unit.h"
+#include "device/gpu/program_set_cache.h"
+#include "device/gpu/gpu_motion.h"
+#include "device/gpu/instance_split.h"
+#include "device/gpu/kernel_features.h"
+#include "device/gpu/texture_budget.h"
+#include "device/gpu/texture_streaming.h"
+#include "core/progress.h"
+#include "texture/texture_service.h"
+#include "texture/gpu_file.h"
+#include "scene/varying_emitter_signal.h"
+#include "material/program/planner.h"
+#include "material/program/program_events.h"
+
+#include "vulkan_api.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace prism::device {
+
+using prism::device::gpu::GpuSceneData;
+
+using Clock = std::chrono::steady_clock;
+constexpr uint32_t kMaxImages = 4096;
+
+// How an image's texels are stored on the GPU.
+enum class Storage { Unorm8, Unorm16, Float16, Float32 };
+
+// An uninitialized byte buffer (a std::vector would clear it first).
+struct Bytes {
+    std::unique_ptr<uint8_t[]> data;
+    size_t size = 0;
+    Bytes() = default;
+    explicit Bytes(size_t n) : data(new uint8_t[n]), size(n) {}
+    void swap(Bytes& other) noexcept
+    {
+        std::swap(data, other.data);
+        std::swap(size, other.size);
+    }
+};
+
+struct GpuCopy {
+    std::filesystem::path path;
+    gpu_texture::Header header{};
+    Storage storage = Storage::Float32;
+    bool valid = false;
+};
+
+// Texel data of one image, converted for upload. Same storage policy as
+// the Metal device (see UploadImage there), except that a GPU copy keeps
+// 16-bit integer texels as UNORM16 and reduced 8-bit images 8-bit.
+struct PreparedImage {
+    Bytes staging;
+    int width = 0, height = 0;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    uint32_t levels = 1;
+    bool fromCopy = false;
+};
+
+// Texel storage and GPU copies (vulkan_textures.cpp).
+VkFormat StorageFormat(Storage s, int stored);
+bool SameStorage(gpu_texture::Component c, Storage s);
+bool GpuCopiesEnabled();
+size_t ConvertedBytes(gpu_texture::Header const& h, Storage storage, uint32_t first, uint32_t count);
+
+// Texels of levels [first, first + count) of a GPU copy read from its file
+// (`raw`, contiguous), in `storage` with `stored` components: RGB padded to
+// RGBA, other precisions converted through float as prepareImageFromCopy
+// does. `offsets` receives each level's offset in `out` (out.size bytes).
+void ConvertLevels(gpu_texture::Header const& h, Storage storage, uint32_t first, uint32_t count, uint8_t const* raw,
+                   uint8_t* out, std::vector<VkDeviceSize>* offsets);
+
+inline double SecondsSince(Clock::time_point start)
+{
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+struct Buffer {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    void* mapped = nullptr;
+    VkDeviceSize size = 0;
+    VkDeviceAddress address = 0;
+    bool deviceLocal = false; // a read-only scene slot in device-local memory
+};
+
+struct Image {
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkDeviceSize bytes = 0;
+};
+
+struct AccelerationStructure {
+    VkAccelerationStructureKHR handle = VK_NULL_HANDLE;
+    Buffer storage;
+    VkDeviceAddress address = 0;
+};
+
+// Texture streaming settings (vulkan_streaming.cpp).
+uint32_t StreamingTailSize();
+uint32_t StreamingFeedbackStride();
+uint32_t StreamingLodMargin();
+double StreamingThreshold();
+uint64_t StreamingBatchBytes();
+
+// Defined in vulkan_acceleration.cpp and vulkan_device.cpp.
+bool SplitCutouts();
+const char* ResultText(VkResult result);
+// The device can stream textures, and scenes are expected to (the environment
+// default) before one arrives (vulkan_device.cpp).
+bool StreamingEnabled();
+bool StreamingExpected();
+
+// The compute kernel's source and base size, and the planner's view of the
+// device and settings (vulkan_program_pipeline.cpp).
+bool AssembleVulkanKernel(std::string const& mdlCode, std::string* source, std::string* error,
+                          bool lightAovs = false, uint32_t kernelFeatures = gpu::kAllKernelFeatures,
+                          bool costProfile = false,
+                          prism::material::ProgramForm form = prism::material::ProgramForm::HlslSource);
+size_t KernelBaseBytes();
+prism::material::DeviceMaterialCaps PlannerCaps(bool callables, bool reorders);
+prism::material::PlannerPolicy PlannerPolicySetting(bool callables);
+
+// Defined in vulkan_speculation.h; VulkanDevice::Create makes the device's one.
+struct CallableSpeculation;
+
+struct VulkanDevice::Impl {
+    // CancelPreparation: the device is about to go; preparation fails fast.
+    std::atomic<bool> cancelled{false};
+    // A wait for a submission timed out (waitFence): the GPU may still run
+    // it, so nothing is submitted again and nothing it may use is freed (the
+    // destructor leaks the device instead of waiting for it).
+    std::atomic<bool> hung{false};
+    // Background teardown (device_teardown.h): the owner of progressModel
+    // and logger (DeviceResources::owner), held until the destruction ends;
+    // detach() is the part ~VulkanDevice runs itself; memoryReleased is
+    // called by ~Impl once the device memory is freed.
+    std::shared_ptr<const void> owner;
+    void detach();
+    std::function<void()> memoryReleased;
+    // Driver compiles the device cannot interrupt (the compute kernel's
+    // pipeline) run on their own threads: a cancelled preparation stops
+    // waiting for one, which then destroys its result itself. ~Impl joins them.
+    struct DriverCompile {
+        std::mutex mutex;
+        std::condition_variable changed;
+        bool done = false, abandoned = false, moduleFailed = false;
+        VkResult result = VK_ERROR_UNKNOWN;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+    };
+    std::mutex driverMutex;
+    std::vector<std::pair<std::shared_ptr<DriverCompile>, std::thread>> driverCompiles;
+    // Waits for `fence`, at most vulkan::FenceTimeoutNanoseconds() (once hung,
+    // it only polls). `kernel`: a render kernel's submission, the one
+    // PRISM_GPU_SIMULATE_TIMEOUT=1 (test hook) reports as timed out once.
+    VkResult waitFence(VkFence fence, bool kernel = false);
+    // The error of a failed submission or wait.
+    static std::string submissionError(VkResult result);
+    VkInstance instance = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+    VkDevice device = VK_NULL_HANDLE;
+    VkQueue queue = VK_NULL_HANDLE;
+    uint32_t queueFamily = 0;
+    VkCommandPool commandPool = VK_NULL_HANDLE;
+    VkFence fence = VK_NULL_HANDLE;
+    VkPhysicalDeviceMemoryProperties memoryProperties{};
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationProperties{};
+    float timestampPeriod = 1.0f;
+    vulkan::DispatchLimits dispatchLimits; // of the chosen device (vulkan_dispatch_grid.h)
+    // A CPU implementation (VK_PHYSICAL_DEVICE_TYPE_CPU, e.g. lavapipe): back-face
+    // culling in the shader (see vulkan::HardwareCullingSetting).
+    bool softwareDevice = false;
+    std::string name;
+
+    PFN_vkCreateAccelerationStructureKHR createAccelerationStructure = nullptr;
+    PFN_vkDestroyAccelerationStructureKHR destroyAccelerationStructure = nullptr;
+    PFN_vkGetAccelerationStructureBuildSizesKHR getBuildSizes = nullptr;
+    PFN_vkCmdBuildAccelerationStructuresKHR cmdBuild = nullptr;
+    PFN_vkGetAccelerationStructureDeviceAddressKHR getStructureAddress = nullptr;
+
+    std::atomic<bool> dirty{true};
+    SceneManager const* boundScene = nullptr;
+    // A scene that failed to prepare fails again until it changes.
+    SceneManager const* failedScene = nullptr;
+    std::string failedError;
+    std::unique_ptr<GpuSceneData> data;
+    uint32_t mdlTextureCount = 1;
+
+    Buffer buffers[kSlotCount];
+    // The host's copies of the render slots kept in device-local memory
+    // (DeviceRenderSlot; empty for one in host memory), host-cached:
+    // renderBuffer returns them, syncRenderBuffer copies to and from them.
+    Buffer hostViews[kSlotCount];
+    // Device-local slots waiting for their staging copy (flushUploads).
+    struct PendingUpload {
+        int slot = 0;
+        Buffer staging;
+    };
+    std::vector<PendingUpload> pendingUploads;
+    std::vector<VkImageView> imageViews;
+    struct CachedImage {
+        std::weak_ptr<const prism::TextureResource> resource;
+        Image image;
+        bool floatPrecision = false;
+        int shift = 0;   // resolution halvings (texture budget)
+        // Streamed: the image holds levels streamedLevel and coarser (-1: whole).
+        int streamedLevel = -1;
+        Storage storage = Storage::Float32;
+        int precision = 8; // the prism:materials:gpuTexturePrecision it was uploaded at
+    };
+    std::unordered_map<const prism::TextureResource*, CachedImage> imageCache;
+    size_t reportedReducedImages = 0;
+    std::vector<AccelerationStructure> bottomLevel;
+    // Per bottom-level structure: the prototype key it was built for, and
+    // whether a blurring render refits it (its geometry then moves, so it is
+    // not kept for another scene).
+    std::vector<gpu::PrototypeKey> bottomKeys;
+    std::vector<bool> bottomRefits;
+    // The last build's bottom-level structures kept and built.
+    uint32_t keptStructures = 0, builtStructures = 0;
+    // Their sums over the scene builds (AccelerationStats), read from other threads.
+    std::atomic<uint64_t> totalKeptStructures{0}, totalBuiltStructures{0};
+    // The bottom-level structure of each prototype (~0u: none).
+    std::vector<uint32_t> structureOfPrototype;
+    // The top-level entries of the instances (gpu/instance_split.h): split
+    // by opacity (PRISM_VULKAN_SPLIT_CUTOUTS) and by back-face culling
+    // (PRISM_VULKAN_HARDWARE_CULLING); the structures of the parts and the
+    // parts they were built for.
+    gpu::InstanceSplit instanceSplit;
+    std::vector<AccelerationStructure> partLevel;
+    std::vector<gpu::InstanceSplit::Part> builtParts;
+    // Plans the entries for the instance records of `d` (a blurring render
+    // keeps its deforming prototypes whole, their structures refit, and
+    // culls in the shader).
+    void planInstanceSplit(GpuSceneData const& d, bool motionMode);
+    // The geometry buffers and `bottomLevel` hold `data`'s geometry, so an
+    // edit that keeps it (gpu::SameGeometry) rebuilds only the top level.
+    bool geometryCurrent = false;
+    AccelerationStructure topLevel;
+    VkSampler samplers[kSamplerCount] = {};
+    VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
+    VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
+    VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+    VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    std::unordered_map<std::string, VkPipeline> pipelines;
+    // Identifies this driver's pipeline-cache data (see PipelineCacheTag).
+    std::string pipelineCacheTag;
+    VkPhysicalDeviceProperties deviceProperties{};
+    // The largest render buffer: the smaller of maxStorageBufferRange (the
+    // buffers are bound whole) and maxMemoryAllocationSize.
+    uint64_t maxBufferBytes = 0;
+    // Ray tracing pipelines with material callables, by generated MDL code
+    // and reordering; `callables` is the one in use (null: `pipeline` is the
+    // compute kernel).
+    vulkan::RayTracingSupport rayTracing;
+    std::unordered_map<std::string, std::unique_ptr<vulkan::MaterialCallPipeline>> callablePipelines;
+    // The compiled shaders (pipeline libraries) of every callable pipeline.
+    std::unique_ptr<vulkan::MaterialCallShaders> callableShaders;
+    vulkan::MaterialCallPipeline const* callables = nullptr;
+    // The generated MDL code `pipeline` was built from: `pipelineBase`, the
+    // material set's code, with the scene's kernel features (a copy with
+    // MdlShaderCode::kernelFeatures set, or pipelineBase itself with every
+    // feature). Scenes of the same code and features keep the pipeline.
+    std::shared_ptr<const gpu::MdlShaderCode> pipelineCode;
+    std::shared_ptr<const gpu::MdlShaderCode> pipelineBase;
+    // The light AOV variant of `pipeline` (prepareLightAovs), built for
+    // `aovBase` (the pipelineCode it varies); frames with kFrameLightAovs run it.
+    VkPipeline aovPipeline = VK_NULL_HANDLE;
+    vulkan::MaterialCallPipeline const* aovCallables = nullptr;
+    std::shared_ptr<const gpu::MdlShaderCode> aovBase;
+    // Frames will ask for the light AOVs (ExpectLightAovs, or a frame did):
+    // compilePipeline then compiles the variant's SPIR-V on a thread of its
+    // own while it compiles the kernel, and prepareLightAovs joins the one of
+    // its kernel (the variant is then in the SPIR-V cache). Finished ones are
+    // joined when the next starts, the rest when the device goes.
+    std::atomic<bool> expectLightAovs{false};
+    KeyedWorkers<std::shared_ptr<const gpu::MdlShaderCode>> aovSpirv;
+    // The kernel compilePipeline is compiling (kernelCompilingMutex): a hint
+    // that comes during its compile starts the variant at once.
+    std::mutex kernelCompilingMutex;
+    std::shared_ptr<const gpu::MdlShaderCode> kernelCompiling;
+    void startAovSpirv(std::shared_ptr<const gpu::MdlShaderCode> const& base);
+    void joinAovSpirv(std::shared_ptr<const gpu::MdlShaderCode> const* base);
+    // The material set's plan (prepareMaterials); its layout reason is why the
+    // scene's materials use the per-program layout (callables), for the log.
+    prism::material::ProgramSetPlan programPlan;
+    // The size rule's view of the planned set (prepareMaterials), for the exact rule (compilePipeline).
+    prism::material::LayoutShape layoutShape;
+    // What the callable speculation bet on for that set, and the sets whose
+    // pipeline did not match it (load profile mark plan.speculation_miss).
+    prism::material::SpeculatedSet speculated;
+    uint32_t speculationMisses = 0;
+    mutable std::mutex planCountsMutex;
+    prism::material::PlanCounts planCounts;
+    // The program keys of `keyedCode` (a link unit's key hashes its code once).
+    std::shared_ptr<const gpu::MdlShaderCode> keyedCode;
+    std::vector<prism::material::ProgramKey> keyedPrograms;
+    // Query pairs: 0 for dispatch, then kChunkQueryPairs for pass chunks.
+    VkQueryPool timestamps = VK_NULL_HANDLE;
+    // Pass chunks queued without waiting (submitChunk, waitChunk), in
+    // submission order on the one queue: each has its own command buffer,
+    // fence and timestamp pair. Chunks write disjoint pixels; the frame and
+    // pixel list they read are updated in their command buffers.
+    struct Chunk {
+        VkCommandBuffer commands = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        uint32_t query = 0;
+        int readback = -1; // texture feedback readback (-1: none)
+        bool done = false, ok = true;
+        double seconds = 0.0;
+        std::string error;
+    };
+    static constexpr uint32_t kChunkQueryPairs = 4;
+    std::deque<Chunk> chunks;
+    std::vector<VkFence> spareFences;
+    uint32_t chunkQueries = 0;
+    // The pass's pixel list (host-visible), copied into kSlotPixels per chunk.
+    Buffer passList;
+    // Early programs (the renderer's ProgramEvents) and the callables they
+    // start (CallableSpeculation).
+    std::shared_ptr<CallableSpeculation> speculation;
+    // The planner's view of this device, filled at initialize.
+    prism::material::DeviceMaterialCaps materialCaps;
+    std::shared_ptr<prism::material::ProgramEvents> programEvents;
+    int programListener = 0;
+    int emitterListener = 0;
+
+    // Submissions to `queue` and waits for the device to be idle: the early
+    // image uploads below submit from their own thread.
+    std::mutex queueMutex;
+    // Early image uploads: textures are uploaded at full resolution from
+    // their GPU copies as they are prepared (TextureService prepared
+    // observers), while the scene still loads, until their estimated memory
+    // reaches the texture budget. uploadImages takes those its scene uses,
+    // with the storage and resolution it chose, and frees the others.
+    struct EarlyImage {
+        Image image;
+        Storage storage = Storage::Float32;
+    };
+    std::mutex earlyMutex;
+    std::condition_variable earlyChanged;
+    std::unordered_map<std::string, EarlyImage> earlyImages;      // by GPU copy path
+    std::unordered_set<std::string> earlySeen, residentPaths;   // requested; in imageCache
+    std::deque<std::shared_ptr<const prism::TextureResource>> earlyQueue;
+    std::thread earlyWorker;
+    bool earlyStop = false, earlyPaused = false, earlyBusy = false;
+    uint64_t earlyBytes = 0, earlyBudget = 0;
+    // DeviceOptions::initialTextureBudgetMiB: the budget of the early uploads.
+    int initialTextureBudgetMiB = 0;
+    // DeviceOptions::initialTexturePrecision: the GPU texture precision of the early uploads.
+    int initialTexturePrecision = 8;
+    // The renderer's texture service (DeviceResources::textures): early
+    // uploads observe it, scenes' images are read through it.
+    std::shared_ptr<prism::TextureService> textures;
+    // The renderer's progress model and logger, bound on the device's own
+    // threads, and its note of varying emission (DeviceOptions).
+    prism::Progress* progressModel = nullptr;
+    prism::Logger const* logger = &prism::logging::Default();
+    std::shared_ptr<prism::VaryingEmitterSignal> varyingEmitters;
+    std::vector<gpu::ImageFootprint> earlyFootprints; // every image offered since the last scene
+    uint32_t earlyUploaded = 0, earlySkipped = 0;
+    double earlySeconds = 0.0;
+    VkCommandPool earlyPool = VK_NULL_HANDLE;
+    VkFence earlyFence = VK_NULL_HANDLE;
+    bool unorm16Filterable = false;
+    int textureObserver = 0;
+    void earlyPrepared(std::shared_ptr<const prism::TextureResource> const& resource);
+    void earlyLoop();
+    bool earlyUpload(prism::TextureResource const& resource);
+    // Stops the early uploads (waits for the one in progress) for uploadImages.
+    void pauseEarly();
+    void resumeEarly();
+
+    // Texture streaming (texture_streaming.h). Each streamed image holds a
+    // contiguous range of its mip levels, [finest, coarsest]: its VkImage is
+    // allocated at the finest resident level's size, and sampling with
+    // normalized coordinates clamps the level of detail to it by itself.
+    // Changing the range creates a new image from the GPU copy's levels on
+    // the streaming thread (its own command pool and fence; submissions
+    // share the queue under queueMutex), and the render thread swaps the
+    // descriptor and the GpuImage record before a dispatch, when no
+    // submission of it is pending (dispatches wait for their fence), so no
+    // descriptor is updated while in use. Feedback: every dispatch records
+    // the finest level each image is asked for in a device buffer, copies it
+    // to a free host buffer of a small ring and resets it in the same
+    // submission; the streaming thread reads the copies (a dispatch without
+    // a free buffer leaves the feedback to accumulate).
+    struct StreamSource {
+        size_t image = 0; // index in the scene's images
+        GpuCopy copy;
+        const prism::TextureResource* resource = nullptr;
+    };
+    struct StreamReady {
+        size_t index = 0; // planner index
+        Image image;
+        uint32_t finest = 0;
+    };
+    struct Streaming {
+        bool active = false; // the bound scene streams (render thread)
+        std::mutex mutex;
+        std::condition_variable changed;
+        gpu::StreamingPlanner planner;
+        std::vector<StreamSource> sources;
+        std::vector<uint32_t> inFlight; // target being created (kNoRequest: none)
+        std::vector<StreamReady> ready;
+        std::vector<uint32_t> lastPlan;
+        uint32_t lastPending = 0;
+        static constexpr int kReadbacks = 3;
+        Buffer readback[kReadbacks];
+        int readbackState[kReadbacks] = {}; // 0 free, 1 copy submitted, 2 filled
+        uint64_t readbackAccumulation[kReadbacks] = {};
+        uint32_t feedbackImages = 0;
+        uint64_t accumulation = 0;
+        uint64_t phase = 0;
+        bool replan = false, busy = false, paused = true, stop = false;
+        bool hold = false, frozen = false, restartPending = false, upgraded = false, settleChanged = false;
+        int holdSample = 0; // the pass a hold applies to (its sample index)
+        bool fullFeedback = false, afterPreview = false, resetFeedback = false;
+        uint32_t restarts = 0;
+        int sample = 0; // of the current pass
+        uint64_t roundsSinceFiner = 0;
+        std::thread worker;
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        // Statistics.
+        std::atomic<uint64_t> uploads{0}, uploadedBytes{0}, feedbackRounds{0}, restartsTotal{0}, imageBytes{0};
+        bool reportedBelow = false;
+    } streaming;
+    bool streamScene = false; // the scene being prepared asks for streaming
+    int sceneTextureBudgetMiB = 0; // its prism:materials:gpuTextureBudgetMiB (0: automatic)
+    int sceneTexturePrecision = 8; // its prism:materials:gpuTexturePrecision (8 or 16)
+    bool memoryBudget = false; // VK_EXT_memory_budget
+    // The cost profile (vulkan_cost_profile.h): asked for and supported. Its
+    // per-pixel sums (device-local) are bound at kCostProfileSlot; image
+    // renders clear them first (beginCostProfile) and write them out after.
+    bool costProfile = false;
+    Buffer costBuffer;
+    bool bindCostBuffer(VkDeviceSize bytes, std::string* error);
+    bool beginCostProfile(uint32_t pixels, std::string* error);
+    bool endCostProfile(unsigned width, unsigned height, std::string* error);
+    // Device-local memory this process uses (VK_EXT_memory_budget; 0 without it).
+    uint64_t deviceLocalUsage() const;
+    void streamLoop();
+    // Reads, converts and uploads levels [finest, ...) of each job into new
+    // images (one submission on `pool`, waited with `fence`); false on failure.
+    struct StreamJob {
+        GpuCopy const* copy = nullptr;
+        uint32_t finest = 0;
+    };
+    bool createStreamedImages(std::vector<StreamJob> const& jobs, VkCommandPool pool, VkFence fence,
+                              std::vector<Image>* images, uint64_t* bytes, std::string* error);
+    void pauseStreaming();
+    void resumeStreaming();
+    // Swaps in finished images (render thread, between submissions).
+    void applyStreaming(bool newAccumulation);
+    bool createFeedbackBuffers(uint32_t images, std::string* error);
+    void beginWork(uint32_t mode, int sample);
+    bool accumulationOutdated();
+    bool settleResidency();
+    TextureStreamingStats streamingStats();
+
+    ~Impl();
+    bool initialize(std::string* reason);
+    uint32_t memoryType(uint32_t bits, VkMemoryPropertyFlags flags) const;
+    // `type`: a specific memory type instead of the first matching one.
+    bool createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, Buffer* buffer, bool hostVisible = true,
+                      bool hostCached = false, uint32_t type = ~0u);
+    void destroyBuffer(Buffer& buffer);
+    // Where upload() puts the read-only scene slots: host-visible system
+    // memory, device-local memory the host maps (ReBAR) and writes directly,
+    // or device-local memory filled from staging copies (flushUploads).
+    enum class Placement { Host, Mapped, Staged };
+    Placement placement = Placement::Host;
+    uint32_t localHeap = 0;     // the largest device-local heap
+    uint32_t rebarType = ~0u;   // a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT type on it
+    Placement choosePlacement(uint64_t bufferBytes, uint64_t structureBytes);
+    // Uploads a slot: host-visible for the slots the host touches per pass,
+    // otherwise as `placement` says.
+    // `tail`: `tailSize` more bytes after the `size` bytes of `bytes`.
+    bool upload(int slot, const void* bytes, size_t size, const void* tail = nullptr, size_t tailSize = 0);
+    bool flushUploads(std::string* error);
+    void destroyStructure(AccelerationStructure& structure);
+    VkCommandBuffer beginCommands();
+    // `kernel`: a render kernel run (waitFence).
+    bool submit(VkCommandBuffer commands, std::string* error, bool kernel = false);
+    bool ensureScene(SceneManager& scene, std::string* error);
+    // Generates the scene's MDL shader code and uploads its data; `compile`
+    // tells whether its pipeline still has to be built (compilePipeline).
+    bool prepareMaterials(std::shared_ptr<const gpu::MdlShaderCode>* code, bool* compile, std::string* error);
+    // Builds the pipeline of `code`; runs while the scene uploads.
+    bool compilePipeline(std::shared_ptr<const gpu::MdlShaderCode> const& shared, std::string* error);
+    // The set's pipeline is built: the sealed plan against the speculation (load profile).
+    void notePlanOutcome();
+    // Copies the current plan's counts for MaterialPlan (newSet: a set was just planned).
+    void publishPlanCounts(bool newSet);
+    // The material set's KernelSetMarker (empty: none), set by prepareMaterials.
+    std::filesystem::path kernelSetMarker;
+    // Writes it once the set's compute kernel is ready.
+    void noteKernelBuilt()
+    {
+        if (kernelSetMarker.empty()) return;
+        std::error_code ignored;
+        if (!std::filesystem::exists(kernelSetMarker, ignored)) {
+            std::filesystem::create_directories(kernelSetMarker.parent_path(), ignored);
+            std::ofstream(kernelSetMarker) << "compute kernel built\n";
+        }
+    }
+    bool prepareLightAovs(std::string* error);
+    bool buildCallablePipeline(std::shared_ptr<const gpu::MdlShaderCode> const& code, std::string const& reason,
+                               std::string* error);
+    bool uploadImages(std::string* error);
+    // Sets the size and mip levels of `out` (format set).
+    void finishImage(PreparedImage& out, int width, int height) const;
+    // The texels of `copy`, reduced `shift` times, in its storage.
+    bool prepareImageFromCopy(GpuCopy const& copy, int shift, PreparedImage& out, uint64_t* readNanoseconds,
+                              uint64_t* convertNanoseconds) const;
+    // Creates the image of `prepared`, recording its upload and mipmaps.
+    bool recordImage(VkCommandBuffer commands, PreparedImage const& prepared, Buffer const& staging, Image* image);
+    void destroyImage(Image& image);
+    // With `keepBottomLevel`, only the top level is rebuilt. With
+    // `motionMode` (a blurring render, motion.overlay set) the deforming
+    // prototypes' structures and the top level allow updates (refits per
+    // pass) and keep what their updates need (motion).
+    bool buildAccelerationStructures(bool keepBottomLevel, std::string* error, bool motionMode = false);
+
+    // Motion blur (docs/motion_blur.md):
+    // a blurring render binds the motion overlay's light data in place of
+    // the static scene's, and before each pass writes the instant's entries
+    // (instances, deformed vertices, moving lights; GpuMotion::at) and refits
+    // the deforming bottom levels and the top level (rebuilt every
+    // kTopLevelRebuild updates). Motion blur off binds the static scene again.
+    struct Motion {
+        std::unique_ptr<gpu::GpuMotion> overlay;
+        bool bound = false;          // the slots and structures hold the overlay
+        double time = 0.0;           // the instant they hold
+        bool placed = false;         // `time` is valid
+        uint32_t updates = 0;        // top-level updates since its last build
+        Buffer instances;            // the top level's instances (host-visible)
+        Buffer boxes;                // AABBs of deforming sphere prototypes (host-visible)
+        std::unordered_map<uint32_t, size_t> boxOffsets;  // by prototype: first box in `boxes`
+        Buffer scratch;              // update scratch
+        Buffer staging;              // entries copied into device-local slots
+        struct Refit {
+            uint32_t structure = 0;
+            VkAccelerationStructureGeometryKHR geometry{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
+            uint32_t primitives = 0;
+            VkDeviceSize scratchOffset = 0;
+        };
+        std::vector<Refit> refits;
+        VkAccelerationStructureGeometryKHR top{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
+        uint32_t topCount = 0;
+        VkDeviceSize topScratchOffset = 0;
+    } motion;
+    static constexpr uint32_t kTopLevelRebuild = 16;
+    bool setInstant(SceneManager& scene, std::shared_ptr<const prism::motion::Layer> const& layer, double time,
+                    std::string* error);
+    // Writes `bytes` at `offset` of a scene slot: directly when it is mapped,
+    // otherwise through `motion.staging` (`copies`, recorded by setInstant).
+    void writeEntries(int slot, VkDeviceSize offset, const void* bytes, size_t size,
+                      std::vector<std::pair<int, VkBufferCopy>>& copies, std::vector<uint8_t>& staged);
+    void releaseMotion();
+    bool writeDescriptors(std::string* error);
+    void* renderBuffer(int slot, size_t bytes);
+    // Whether render buffers of `bytes` more fit in device-local memory: as
+    // for the scene buffers (choosePlacement), the rest of the texture
+    // budget must still fit after them.
+    bool renderBufferFits(uint64_t bytes);
+    // Copies `regions` (the same offsets on both sides) of a device-local
+    // render slot to its host view or back, or zeroes them on the device
+    // (srcOffset, size), after the work submitted before; waits for the copy.
+    // A slot in host memory needs no copy (Clear zeroes it in place).
+    enum class Sync { Download, Upload, Clear };
+    bool syncRenderBuffer(int slot, std::vector<VkBufferCopy> const& regions, Sync sync, std::string* error);
+    bool dispatch(GpuFrame const& frame, uint32_t threads, double* gpuSeconds, std::string* error);
+    // The scene renders with the compute kernel (not callables).
+    bool kernelLayout() const { return pipeline != VK_NULL_HANDLE && !callables; }
+    // Records and submits a kernel run: waiting for it (chunk null), or
+    // queued as chunk, which then reads the pass list from entry `offset`.
+    bool run(GpuFrame const& frame, uint32_t threads, Chunk* chunk, size_t offset, double* gpuSeconds,
+             std::string* error);
+    bool beginChunks(size_t entries, std::string* error);
+    bool submitChunk(GpuFrame const& frame, uint32_t threads, size_t offset, std::string* error);
+    bool waitChunk(double* gpuSeconds, std::string* error);
+    // Waits for chunk and releases its command buffer and fence.
+    void finishChunk(Chunk& chunk);
+    // Finishes every queued chunk (their results stay for waitChunk); false
+    // when one failed.
+    bool drainChunks(std::string* error);
+
+#if PRISM_HAS_VK_OIDN
+    // The denoiser (vk_oidn): its features are enabled with the device when
+    // the GPU has them (denoiseUnavailable empty); it is created at its
+    // first use, which logs once which denoiser the device uses.
+    std::vector<const char*> enabledExtensions;
+    std::string denoiseUnavailable;
+    std::mutex denoiserMutex;
+    bool denoiserTried = false;
+    std::shared_ptr<vulkan::VulkanDenoiser> denoiser;
+    std::shared_ptr<vulkan::VulkanDenoiser> gpuDenoiser();
+#endif
+};
+
+} // namespace prism::device

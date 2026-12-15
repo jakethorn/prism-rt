@@ -1,0 +1,149 @@
+# Hydra internals
+
+For developers who embed hdPrism in an application or change the delegate. To use it, see [Hydra render delegate](hydra.md).
+
+hdPrism reads geometry, materials and lights from Hydra's scene index. OpenUSD's render-delegate adapter passes it the camera, the buffers and the tasks. It needs no patched OpenUSD.
+
+## Third-party hosts
+
+`prism_hydra_host_contract_test` checks the behaviour in this section.
+
+### Settings and alpha
+
+- Set [render settings](hydra_settings.md) with `SetRenderSetting`. Settings made before the render index exists are kept.
+- The colour AOV is premultiplied and linear, in the output space (`prism:color:aovColorSpace` names it). With `domeLightCameraVisibility` false, background pixels are exactly (0, 0, 0, 0), so the host's background shows.
+- AOV buffers can have float32, float16, 8-bit normalised, or 16-bit and 32-bit integer components. The packed depth-stencil format `HdFormatFloat32UInt8` is rejected with a warning.
+- Hydra does not carry the stage's `metersPerUnit`. Set `prism:materials:metersPerUnit` yourself if you use `auto` media units.
+
+### Execute and convergence
+
+- `Execute` captures the scene in short slices, so it returns quickly. A large scene needs several calls, and every edit needs at least one.
+- `prism:device:backgroundPreparation` controls what continues between the calls:
+
+| Value | Between calls, once the host is quiet for 100 ms |
+| --- | --- |
+| `off` | Nothing |
+| `publish` (default) | Prepares the captured scene and starts the render |
+| `full` | Also captures the scene. Use it only if the host never edits the stage outside its calls |
+
+- Once the render runs, the host can poll `IsConverged()`. The statistic `preparationWaitsForExecute` is true when only another `Execute` can make progress.
+- Calling `Execute` again without changes is cheap and does not restart the render.
+
+### Stop, pause and delete
+
+- `Stop` waits for the render thread and stays stopped until `Restart`, which starts a new accumulation. `Pause` and `Resume` keep the accumulation.
+- `IsStopped` and `IsPaused` are not implemented and return false.
+- You can delete the delegate at any time, also while it prepares. Work that cannot be interrupted finishes on its own threads and is discarded.
+- Several delegates can run in one process, each with its own colour working space.
+
+### Textures
+
+- The delegate keeps no source texture open, so files can be replaced while it runs.
+- A changed file is read again when the host re-syncs the material, or when it calls `HdResourceRegistry::ReloadResource(HdResourceTypeTokens->texture, path)`. Call it between frames, from the thread that drives `Execute`.
+- `path` is the absolute path, the resolved path or an asset path that the resolver accepts. A relative path such as `./a.png` does not work.
+- Only the materials and lights that read the file are prepared again.
+- Textures inside USDZ packages cannot be reloaded this way. Textures from `memtex:` can, and changes to them are also found automatically.
+
+### A host's own render index
+
+A host that creates its own `HdRenderIndex` gets the same scene filters as usdview, for example for implicit shapes and light linking.
+
+## CLI and Hydra parity
+
+PrismRT has two USD loaders: the CLI's (`src/usd/usd_stage_mesh.h`) and the delegate's (`src/hydra/scene_bridge.cpp`). Both use the same [material service](hydra_materials.md). A scene feature must be added to both, with a parity fixture in `cmake/PrismRenderTests.cmake`:
+
+```cmake
+prism_add_parity_fixture(NAME my_feature SCENE tests/hydra/fixtures/my_feature.usda
+    [CAMERA /World/Camera] [WIDTH 64] [HEIGHT 64] [SPP 16]
+    [TOLERANCE 0.01] [MEAN_TOLERANCE 0.01]
+    [ARGS <options of both>] [CLI_ARGS ...] [HYDRA_ARGS ...]
+    [PRODUCTS <product files>...] [LAYERS <file>:<layer>...]
+    [EXACT_LAYERS <file>:<layer>...] [RELABEL_LAYERS <file>:<layer>...]
+    [CLI_DEVICE cpu|vulkan|metal])
+```
+
+The fixture renders with both loaders on the CPU and compares the images by normalised RMSE and mean luminance.
+
+| Argument | Meaning |
+| --- | --- |
+| `TOLERANCE`, `MEAN_TOLERANCE` | Limits of the two measures. Explain a value above 1% next to the call |
+| `PRODUCTS` | Compares these files of the stage's render products |
+| `LAYERS` | Compares more EXR layers within the tolerances |
+| `EXACT_LAYERS` | Compares layers exactly |
+| `RELABEL_LAYERS` | Compares id layers up to a renumbering |
+| `CLI_DEVICE` | Renders the CLI's side on a GPU. End the fixture `NAME` in `_vulkan` or `_metal` |
+
+Most fixtures agree to rounding. Some, such as `lights`, differ by noise because the loaders order the lights differently. The images are in `build/parity/<name>/{cli,hydra}`.
+
+### Comparing the loaders on a large scene
+
+Small rounding differences send some paths elsewhere, so a large scene is not identical even with the same seed. To tell noise from a loader difference:
+
+1. Render both with `--device cpu --adaptive-threshold 0` and the same seed, size and samples.
+2. Render each with a second seed. The difference between the loaders should stay below the difference between seeds.
+3. Repeat with more samples. Noise falls with the square root of the count; a loader difference does not.
+4. To find a real difference, use `--max-depth 2` and deactivate parts of the scene.
+
+## Interactive rendering
+
+- After a camera move, the delegate shows a low-resolution preview, then starts the full render after `prism:preview:refinementDelayMs`. Preview samples are not part of the final image.
+- Edits of lights alone wait while the camera moves.
+- The viewport shows finished 32x32 tiles during a pass. AOV buffers change only at the end of a pass.
+- If only geometric AOVs are bound, the delegate renders one pass through the pixel centres, without jitter, and no colour AOV.
+- Edits are applied to a second copy of the scene, which replaces the first when it is ready. Transform, visibility and material edits do not rebuild the geometry.
+
+### CPU preview while the GPU prepares
+
+If a GPU is still preparing after one second, the CPU renders a preview. When the GPU is ready, it continues the accumulation from the CPU's sample count. Renders with `prism:materials:textureStreamingPrepass`, such as those of `prism_hydra_render`, wait for the GPU instead, so that they are repeatable.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PRISM_GPU_PREPARATION_PREVIEW_DELAY_MS` | 1000 | Wait before the preview starts |
+| `PRISM_GPU_PREPARATION_PREVIEW_THREADS` | An eighth of the threads, at least 2 | CPU threads of the preview |
+
+## Statistics
+
+`GetRenderStats()` returns these keys, among others. They are for display and diagnosis; only the names below are meant for hosts.
+
+| Key | Meaning |
+| --- | --- |
+| `percentDone` | Progress; 100 only when converged |
+| `activePixelFraction` | Share of pixels that are still sampled |
+| `elapsedSeconds` | Render time since the last restart |
+| `samplesPerSecond` | Pixel samples per second over the last passes |
+| `estimatedSecondsRemaining` | -1 while unknown, 0 when converged |
+| `timeLimitReached` | The time limit stopped the render |
+| `activeRenderSettings` | The active `RenderSettings` prim |
+| `denoiser`, `denoises`, `denoiseMilliseconds` | The denoiser, how often it ran and its last time |
+| `prismDevice` | The device, with the reason after a fallback |
+| `prismPhase` | `idle`, `device`, `loading`, `materials`, `textures`, `kernel`, `upload`, `rendering` or `error` |
+| `prismPhaseDetail`, `prismPhaseSeconds`, `prismActivePhases` | Details of the phase, its time, and every active phase |
+| `prism<Kind>Done`, `prism<Kind>Total` for `Meshes`, `Materials`, `Textures` and `Upload` | Progress of each kind of work |
+| `prismGpuPreview` | The CPU renders while the GPU prepares |
+| `prismError` | The last error while loading the scene |
+| `materialResolutionCounts` | How often each material was prepared |
+
+PrismRT's usdview plugin (`prismUsdview`, in `tools/usdview_plugins/`) builds its heads-up display from these keys. It also passes usdview's selected instances to the delegate and adds the **Prism** menu.
+
+## Diagnostic variables
+
+| Variable | Effect |
+| --- | --- |
+| `PRISM_LOAD_PROFILE=1` | Prints a timeline of the loading phases to standard error, with wall and CPU time |
+| `PRISM_PROFILE_BUFFERS=1` | Measures the time spent writing buffers |
+| `PRISM_MDL_VERBOSE=1` | Prints the MDL compiler's messages |
+| `PRISM_VERBOSE_LIGHTS=1` | Prints the light table |
+| `PRISM_CAUSTIC_DEBUG=pt` or `lt` | Renders caustics with only camera paths or only light paths |
+| `PRISM_MATERIAL_THREADS` | Material compile threads; default half the hardware threads, at most 8 |
+| `PRISM_MATERIAL_CONVERSION=hdmtlx` or `check` | Converts material networks with USD's hdMtlx, or with both converters to compare them |
+
+`tools/bench/benchmark_loading.py` measures loading in `testusdview`.
+
+## Tests
+
+| Test | Checks |
+| --- | --- |
+| `prism_parity_*` | The two loaders against each other |
+| `prism_hydra_validate_script`, `prism_hydra_validate_exports_script` | `tests/hydra/validate.py` and `validate_exports.py`: repeatability and parity |
+
+`tests/hydra/usdview_smoke.py` and `usdview_motion.py` check picking, selection, AOVs and navigation in usdview. Run them with `testusdview --testScript`.

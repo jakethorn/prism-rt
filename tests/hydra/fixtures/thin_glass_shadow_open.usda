@@ -1,0 +1,18 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [
+        @./thin_glass_shadow.usda@
+    ]
+    upAxis = "Y"
+)
+
+# thin_glass_shadow.usda without its pane: the floor's full light.
+over "World"
+{
+    over "Pane" (
+        active = false
+    )
+    {
+    }
+}

@@ -1,0 +1,78 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Unshaped area lights over a diffuse floor (albedo 0.5), seen from above by
+# an orthographic camera: 512 x 128 pixels over x in [-8, 8], z in [-2, 2]
+# (image top: z = -2). Each light is centred 1 unit above the floor:
+#   Rect      x = -6: 1.2 x 0.6, intensity 4, exposure 1, normalized, aimed down
+#   Disk      x = -2: radius 0.4, intensity 3, aimed down
+#   Sphere    x =  2: radius 0.25, intensity 10
+#   Cylinder  x =  6: length 1.2 along x, radius 0.1, intensity 8
+# prism_light_shaping_test area checks the render against the irradiance of
+# the four lights integrated over their surfaces (UsdLux radiance
+# L = intensity * 2^exposure, over the area when normalized), with next-event
+# estimation and with BSDF sampling alone.
+def Xform "World"
+{
+    def Mesh "Floor"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-8.5, 0, 2.5), (8.5, 0, 2.5), (8.5, 0, -2.5), (-8.5, 0, -2.5)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (interpolation = "vertex")
+        color3f[] primvars:displayColor = [(0.5, 0.5, 0.5)]
+    }
+
+    def RectLight "Rect"
+    {
+        float inputs:width = 1.2
+        float inputs:height = 0.6
+        float inputs:intensity = 4
+        float inputs:exposure = 1
+        bool inputs:normalize = true
+        double3 xformOp:translate = (-6, 1, 0)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def DiskLight "Disk"
+    {
+        float inputs:radius = 0.4
+        float inputs:intensity = 3
+        double3 xformOp:translate = (-2, 1, 0)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def SphereLight "Sphere"
+    {
+        float inputs:radius = 0.25
+        float inputs:intensity = 10
+        double3 xformOp:translate = (2, 1, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def CylinderLight "Cylinder"
+    {
+        float inputs:radius = 0.1
+        float inputs:length = 1.2
+        float inputs:intensity = 8
+        double3 xformOp:translate = (6, 1, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 160
+        float verticalAperture = 40
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 5, 0)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

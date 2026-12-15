@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!-- A document without a colorspace, referenced into
+     tests/hydra/fixtures/untagged_colors.usda: its constant and its image
+     carry no colour space, and the renderer reads them as its untagged
+     colour policy does (linear Rec.709 by default). -->
+<materialx version="1.39">
+  <standard_surface name="SR_emission" type="surfaceshader">
+    <input name="base" type="float" value="0" />
+    <input name="specular" type="float" value="0" />
+    <input name="emission" type="float" value="1" />
+    <input name="emission_color" type="color3" value="0.5, 0.2, 0.1" />
+  </standard_surface>
+  <surfacematerial name="Emission" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_emission" />
+  </surfacematerial>
+  <nodegraph name="NG_patch">
+    <image name="patch" type="color3">
+      <input name="file" type="filename" value="../color_patch.ppm" />
+    </image>
+    <output name="out" type="color3" nodename="patch" />
+  </nodegraph>
+  <standard_surface name="SR_image" type="surfaceshader">
+    <input name="base" type="float" value="0" />
+    <input name="specular" type="float" value="0" />
+    <input name="emission" type="float" value="1" />
+    <input name="emission_color" type="color3" nodegraph="NG_patch" output="out" />
+  </standard_surface>
+  <surfacematerial name="Image" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_image" />
+  </surfacematerial>
+</materialx>

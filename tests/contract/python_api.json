@@ -1,0 +1,9652 @@
+{
+ "about": "The public API of the prismrt package (1.x contract). Written by tools/contract/update_baseline.py.",
+ "entries": {
+  "prismrt": {
+   "kind": "module"
+  },
+  "prismrt.Aov": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Albedo": 11,
+    "CameraDepth": 2,
+    "Color": 0,
+    "Denoised": 15,
+    "Depth": 1,
+    "Diffuse": 12,
+    "ElementId": 9,
+    "Emission": 14,
+    "InstanceId": 10,
+    "Neye": 4,
+    "Normal": 3,
+    "Peye": 5,
+    "PrimId": 8,
+    "Pworld": 6,
+    "Specular": 13,
+    "St": 7
+   }
+  },
+  "prismrt.Backdrop": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Backdrop.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Backdrop.azimuth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.Backdrop.bounds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "tuple"
+  },
+  "prismrt.Backdrop.camera": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CameraDesc"
+  },
+  "prismrt.Backdrop.environment": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.EnvironmentId"
+  },
+  "prismrt.Backdrop.instance": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.InstanceId"
+  },
+  "prismrt.Backdrop.lights": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.LightId]"
+  },
+  "prismrt.Backdrop.material": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MaterialId"
+  },
+  "prismrt.Backdrop.mesh": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MeshId"
+  },
+  "prismrt.Backdrop.shape": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Backdrop.style": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Backdrop.up_axis": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.BufferView": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.BufferView.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "\"ndarray[order='C', device='cpu', writable=False]\"",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "array"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 0
+       },
+       "kind": "positional_or_keyword",
+       "name": "components"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": ""
+       },
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.BufferView.__len__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "int"
+    }
+   ]
+  },
+  "prismrt.BufferView.address": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.BufferView.components": {
+   "default": 1,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.BufferView.count": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.BufferView.nbytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.BufferView.owned": {
+   "default": false,
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.BufferView.stride_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.BufferView.type": {
+   "default": "DataType.Float32",
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DataType"
+  },
+  "prismrt.CacheClearResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CacheClearResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CacheClearResult.bytes_removed": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheClearResult.files_removed": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheClearResult.locking_processes": {
+   "default": [],
+   "kind": "property",
+   "readonly": true,
+   "type": "list[int]"
+  },
+  "prismrt.CacheClearResult.reason": {
+   "default": "",
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.CacheClearResult.refused": {
+   "default": false,
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.CacheClearResult.skipped_in_use": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheClearResult.skipped_locked": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CacheInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CacheInfo.cache_root": {
+   "default": ".",
+   "kind": "property",
+   "readonly": true,
+   "type": "pathlib.Path"
+  },
+  "prismrt.CacheInfo.free_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheInfo.legacy_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheInfo.min_free_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheInfo.pools": {
+   "default": [],
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.CachePoolInfo]"
+  },
+  "prismrt.CacheInfo.sessions": {
+   "default": [],
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.CacheSessionInfo]"
+  },
+  "prismrt.CacheInfo.shader_root": {
+   "default": ".",
+   "kind": "property",
+   "readonly": true,
+   "type": "pathlib.Path"
+  },
+  "prismrt.CachePoolInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CachePoolInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CachePoolInfo.budget_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CachePoolInfo.bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CachePoolInfo.files": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CachePoolInfo.locked_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CachePoolInfo.max_age_days": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CachePoolInfo.name": {
+   "default": "",
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.CachePoolInfo.oldest_use_seconds": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheSessionInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CacheSessionInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CacheSessionInfo.process_id": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheSessionInfo.started_seconds": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheSessionInfo.store": {
+   "default": ".",
+   "kind": "property",
+   "readonly": true,
+   "type": "pathlib.Path"
+  },
+  "prismrt.CacheTrimResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CacheTrimResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CacheTrimResult.bytes_after": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheTrimResult.bytes_before": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheTrimResult.bytes_removed": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheTrimResult.files_removed": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheTrimResult.locked_bytes": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CacheTrimResult.skipped": {
+   "default": false,
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.Camera": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Camera.from_matrix": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera_to_world"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.Camera.look_at": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "eye"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "target"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         0.0,
+         1.0,
+         0.0
+        ]
+       },
+       "kind": "positional_or_keyword",
+       "name": "up"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "vertical_fov"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 50.0
+       },
+       "kind": "keyword_only",
+       "name": "focal_length"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.0
+       },
+       "kind": "keyword_only",
+       "name": "aspect"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.Camera.transform": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.CameraDesc",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "desc"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "time"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.CameraDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CameraDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CameraDesc.camera_to_world": {
+   "default": [
+    [
+     0.0,
+     [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    ]
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.CameraDesc.exposure_scale": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.f_stop": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.far_clip": {
+   "default": 1.0000000150474662e+30,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.focal_length": {
+   "default": 50.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.focus_distance": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.horizontal_aperture": {
+   "default": 20.954999923706055,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.horizontal_aperture_offset": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.near_clip": {
+   "default": 0.0010000000474974513,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.projection": {
+   "default": "Projection.Perspective",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Projection"
+  },
+  "prismrt.CameraDesc.shutter": {
+   "default": null,
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Shutter | None"
+  },
+  "prismrt.CameraDesc.vertical_aperture": {
+   "default": 15.290800094604492,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraDesc.vertical_aperture_offset": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.CameraId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CameraId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.CameraId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CancelledError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.CancelledError.code": {
+   "kind": "attribute",
+   "value": "Cancelled"
+  },
+  "prismrt.Capabilities": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Capabilities.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Capabilities.denoising": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.Capabilities.denoising_note": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Capabilities.motion_blur": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.ColorInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.ColorInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.ColorInfo.config": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorInfo.config_name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorInfo.display": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorInfo.output_space": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorInfo.view": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorInfo.working_space": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ColorOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.ColorOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.ColorOptions.config": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ColorOptions.display": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ColorOptions.output_space": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ColorOptions.rendering_color_space": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ColorOptions.view": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ColorOptions.working_space": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.CommitResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.CommitResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.CommitResult.acceleration_shared": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.CommitResult.dirty": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.instances": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.lighting_rebuilt": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.CommitResult.lights": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.materials_compiled": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.meshes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.meshes_converted": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.meshes_reused": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.placements_attached": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.placements_updated": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.revision": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CommitResult.revision_reused": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.CommitResult.seconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.CommitResult.triangles": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.CompileMode": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Auto": 0,
+    "Class": 1,
+    "Shared": 2
+   }
+  },
+  "prismrt.ConformPolicy": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "AdjustApertureHeight": 3,
+    "AdjustApertureWidth": 2,
+    "AdjustPixelAspectRatio": 4,
+    "CropAperture": 1,
+    "ExpandAperture": 0
+   }
+  },
+  "prismrt.DataType": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Float32": 0,
+    "Float64": 1,
+    "Int32": 2,
+    "UInt32": 3,
+    "UInt8": 4
+   }
+  },
+  "prismrt.DenoiseQuality": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Balanced": 1,
+    "Fast": 0,
+    "High": 2
+   }
+  },
+  "prismrt.DenoiseSettings": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.DenoiseSettings.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.DenoiseSettings.hdr": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.DenoiseSettings.prefilter": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.DenoiseSettings.quality": {
+   "default": "DenoiseQuality.High",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.DenoiseQuality"
+  },
+  "prismrt.DeviceInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.DeviceInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.DeviceInfo.hardware_ray_tracing": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.DeviceInfo.kind": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DeviceKind"
+  },
+  "prismrt.DeviceInfo.motion_blur": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.DeviceInfo.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.DeviceKind": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Cpu": 0,
+    "Metal": 2,
+    "Vulkan": 1
+   }
+  },
+  "prismrt.DeviceLostError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.DeviceLostError.code": {
+   "kind": "attribute",
+   "value": "DeviceLost"
+  },
+  "prismrt.DeviceOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.DeviceOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.DeviceOptions.disable_metal": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.DeviceOptions.disable_vulkan": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.DeviceOptions.initial_texture_budget_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.DeviceOptions.initial_texture_precision": {
+   "default": 8,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.DevicePreference": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Auto": 0,
+    "Cpu": 1,
+    "Metal": 3,
+    "Vulkan": 2
+   }
+  },
+  "prismrt.Diagnostic": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Diagnostic.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Diagnostic.category": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Diagnostic.level": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DiagnosticLevel"
+  },
+  "prismrt.Diagnostic.message": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.DiagnosticLevel": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Error": 2,
+    "Info": 0,
+    "Warning": 1
+   }
+  },
+  "prismrt.DirtyKind": {
+   "bases": [
+    "IntFlag",
+    "int",
+    "ReprEnum",
+    "Flag",
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Environment": 16,
+    "Light": 8,
+    "Material": 4,
+    "Placement": 1,
+    "Prototype": 2,
+    "Structure": 32
+   }
+  },
+  "prismrt.EnvironmentDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.EnvironmentDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.EnvironmentDesc.color": {
+   "default": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.EnvironmentDesc.color_space": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.EnvironmentDesc.diffuse": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.EnvironmentDesc.exposure": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.EnvironmentDesc.intensity": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.EnvironmentDesc.kind": {
+   "default": "EnvironmentKind.Dome",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.EnvironmentKind"
+  },
+  "prismrt.EnvironmentDesc.specular": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.EnvironmentDesc.texture": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.EnvironmentDesc.texture_color_space": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.EnvironmentDesc.transform": {
+   "default": [
+    [
+     0.0,
+     [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    ]
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.EnvironmentId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.EnvironmentId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.EnvironmentId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.EnvironmentKind": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Constant": 2,
+    "Dome": 0,
+    "LatLong": 1
+   }
+  },
+  "prismrt.Error": {
+   "bases": [
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.Error.code": {
+   "kind": "attribute",
+   "value": "Internal"
+  },
+  "prismrt.GltfCameraInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.GltfCameraInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.GltfCameraInfo.desc": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CameraDesc"
+  },
+  "prismrt.GltfCameraInfo.index": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.GltfCameraInfo.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.GltfLoadResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.GltfLoadResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.GltfLoadResult.cameras": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.GltfCameraInfo]"
+  },
+  "prismrt.GltfLoadResult.failed_materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.GltfLoadResult.instance": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.InstanceId"
+  },
+  "prismrt.GltfLoadResult.instances": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.InstanceId]"
+  },
+  "prismrt.GltfLoadResult.lights": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.LightId]"
+  },
+  "prismrt.GltfLoadResult.materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.GltfLoadResult.mesh": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MeshId"
+  },
+  "prismrt.GltfLoadResult.meshes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism.MeshId]"
+  },
+  "prismrt.GltfLoadResult.triangles": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Image": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Image.__array__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "dtype"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "copy"
+      }
+     ],
+     "returns": "object"
+    }
+   ]
+  },
+  "prismrt.Image.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "\"ndarray[order='C', device='cpu', writable=False]\"",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "array"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Image.address": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Image.channels": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Image.dtype": {
+   "default": "float32",
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Image.empty": {
+   "default": true,
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.Image.height": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Image.numpy": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "object"
+    }
+   ]
+  },
+  "prismrt.Image.shape": {
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "kind": "property",
+   "readonly": true,
+   "type": "tuple"
+  },
+  "prismrt.Image.to_display": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      }
+     ],
+     "returns": "prismrt._prism.Image"
+    }
+   ]
+  },
+  "prismrt.Image.type": {
+   "default": "DataType.Float32",
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DataType"
+  },
+  "prismrt.Image.width": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Image.write": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "aov"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "oiio_attributes"
+      }
+     ],
+     "returns": "list[str]"
+    }
+   ]
+  },
+  "prismrt.InstanceDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.InstanceDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.InstanceDesc.instance_id": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.InstanceDesc.light_link_categories": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[str]"
+  },
+  "prismrt.InstanceDesc.materials": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.MaterialId]"
+  },
+  "prismrt.InstanceDesc.prim_id": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.InstanceDesc.primvars": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.Primvar]"
+  },
+  "prismrt.InstanceDesc.prototype": {
+   "default": {
+    "__type__": "MeshId",
+    "value": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.MeshId | prismrt._prism.SpheresId"
+  },
+  "prismrt.InstanceDesc.shadow_link_categories": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[str]"
+  },
+  "prismrt.InstanceDesc.transform": {
+   "default": [
+    [
+     0.0,
+     [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    ]
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.InstanceDesc.user_data": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.InstanceDesc.visible": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.InstanceId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.InstanceId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.InstanceId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.InternalError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.InternalError.code": {
+   "kind": "attribute",
+   "value": "Internal"
+  },
+  "prismrt.Interpolation": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Constant": 0,
+    "FaceVarying": 4,
+    "Instance": 5,
+    "Uniform": 1,
+    "Varying": 2,
+    "Vertex": 3
+   }
+  },
+  "prismrt.InvalidArgumentError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "ValueError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.InvalidArgumentError.code": {
+   "kind": "attribute",
+   "value": "InvalidArgument"
+  },
+  "prismrt.InvalidHandleError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "ValueError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.InvalidHandleError.code": {
+   "kind": "attribute",
+   "value": "InvalidHandle"
+  },
+  "prismrt.LightDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.LightDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.LightDesc.angle": {
+   "default": 0.5299999713897705,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.camera_visible": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.LightDesc.color": {
+   "default": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.LightDesc.color_space": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightDesc.diffuse": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.exposure": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.height": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.intensity": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.length": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.light_link_category": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightDesc.normalize": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.LightDesc.radius": {
+   "default": 0.5,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.shadow_link_category": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightDesc.shape": {
+   "default": "LightShape.Sphere",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.LightShape"
+  },
+  "prismrt.LightDesc.shaping": {
+   "default": {
+    "__type__": "LightShaping",
+    "active": false,
+    "cone_angle": 90.0,
+    "cone_softness": 0.0,
+    "focus": 0.0,
+    "focus_tint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "focus_tint_color_space": "lin_rec709",
+    "ies_angle_scale": 0.0,
+    "ies_file": "",
+    "ies_normalize": false
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.LightShaping"
+  },
+  "prismrt.LightDesc.specular": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightDesc.texture": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightDesc.texture_color_space": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightDesc.transform": {
+   "default": [
+    [
+     0.0,
+     [
+      [
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    ]
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.LightDesc.treat_as_point": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.LightDesc.width": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.LightId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.LightId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.LightShape": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Cylinder": 3,
+    "Disk": 2,
+    "Distant": 4,
+    "Point": 5,
+    "Rect": 1,
+    "Sphere": 0
+   }
+  },
+  "prismrt.LightShaping": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.LightShaping.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.LightShaping.active": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.LightShaping.cone_angle": {
+   "default": 90.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightShaping.cone_softness": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightShaping.focus": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightShaping.focus_tint": {
+   "default": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.LightShaping.focus_tint_color_space": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightShaping.ies_angle_scale": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.LightShaping.ies_file": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.LightShaping.ies_normalize": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.Limits": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Limits.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Limits.cache_budget_gb": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Limits.cache_max_age_days": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.cache_min_free_gb": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Limits.cache_recent_use_hours": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.material_cache_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.material_threads": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.preparation_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.session_cache_gb": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Limits.shader_cache_budget_gb": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Limits.shader_cache_max_age_days": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.texture_cache_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.texture_open_files": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.texture_prepare_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.texture_threads": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.texture_writer_threads": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Limits.threads": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.LogLevel": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Debug": 0,
+    "Error": 3,
+    "Info": 1,
+    "Warning": 2
+   }
+  },
+  "prismrt.MaterialDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MaterialDesc.color": {
+   "default": [
+    0.18000000715255737,
+    0.18000000715255737,
+    0.18000000715255737
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.MaterialDesc.display_color_primvar": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialDesc.display_opacity_primvar": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialDesc.document": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialDesc.intensity": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.MaterialDesc.kind": {
+   "default": "MaterialKind.Diffuse",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.MaterialKind"
+  },
+  "prismrt.MaterialDesc.material_name": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialDesc.name": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialDesc.opacity": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.MaterialDesc.outputs": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.MaterialOutputDesc]"
+  },
+  "prismrt.MaterialDesc.path": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialDesc.search_path": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MaterialId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MaterialKind": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Diffuse": 2,
+    "Emissive": 3,
+    "MaterialXFile": 0,
+    "MaterialXString": 1
+   }
+  },
+  "prismrt.MaterialOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MaterialOptions.compile_mode": {
+   "default": "CompileMode.Auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.CompileMode"
+  },
+  "prismrt.MaterialOptions.generation_cache": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialOptions.materialx_libraries": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOptions.materialx_mdl_path": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOptions.materialx_repairs": {
+   "default": "all",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOptions.mdl_resource_mode": {
+   "default": "auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOptions.media_units": {
+   "default": "scene",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOptions.parallel_texture_preparation": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialOptions.prewarm": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialOptions.sss_fallback": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MaterialOptions.untagged_colors": {
+   "default": "lin_rec709",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialOutputDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MaterialOutputDesc.name": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputDesc.source": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialOutputInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.MaterialOutputInfo.channels": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MaterialOutputInfo.constant": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[float] | None"
+  },
+  "prismrt.MaterialOutputInfo.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputInfo.source": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputInfo.type": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.MaterialOutputInfo.valid": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.MaterialPlanStatus": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MaterialPlanStatus.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.MaterialPlanStatus.layout": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.MaterialPlanStatus.materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MaterialPlanStatus.planned": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.MaterialPlanStatus.programs": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MaterialPlanStatus.sets": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MaterialPlanStatus.speculation_misses": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MeshDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MeshDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MeshDesc.accelerations": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.double_sided": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MeshDesc.face_material_slots": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.face_vertex_counts": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.face_vertex_indices": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.instanced": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MeshDesc.left_handed": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.MeshDesc.normals": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.normals_interpolation": {
+   "default": "Interpolation.Vertex",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Interpolation"
+  },
+  "prismrt.MeshDesc.points": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.MeshDesc.primvars": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.Primvar]"
+  },
+  "prismrt.MeshDesc.single_sided_faces": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.subdivision": {
+   "default": {
+    "__type__": "SubdivisionDesc",
+    "corner_indices": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "corner_sharpness": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "crease_indices": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "crease_lengths": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "crease_sharpness": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "face_varying_linear_interpolation": "",
+    "hole_indices": {
+     "__type__": "BufferView",
+     "address": 0,
+     "components": 1,
+     "count": 0,
+     "nbytes": 0,
+     "owned": false,
+     "stride_bytes": 0,
+     "type": "DataType.Float32"
+    },
+    "interpolate_boundary": "",
+    "level": -1,
+    "scheme": "SubdivisionScheme.None_",
+    "triangle_subdivision_rule": ""
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.SubdivisionDesc"
+  },
+  "prismrt.MeshDesc.tangents": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.uvs": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshDesc.uvs_interpolation": {
+   "default": "Interpolation.FaceVarying",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Interpolation"
+  },
+  "prismrt.MeshDesc.velocities": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.MeshId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MeshId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.MeshId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.MtlMaterial": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.MtlMaterial.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.MtlMaterial.desc": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MaterialDesc"
+  },
+  "prismrt.MtlMaterial.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.MtlMaterial.names": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[str]"
+  },
+  "prismrt.NeeSettings": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.NeeSettings.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.NeeSettings.all_lights": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NeeSettings.caustic_pass": {
+   "default": "CausticPassMode.Off",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.CausticPassMode"
+  },
+  "prismrt.NeeSettings.dome_folding": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NeeSettings.emissive_sphere_nee": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NeeSettings.from_depth": {
+   "default": 2,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.NeeSettings.medium_guiding": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NeeSettings.mnee": {
+   "default": "MneeMode.Auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.MneeMode"
+  },
+  "prismrt.NeeSettings.probability_min": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.NeeSettings.roulette_mode": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.NeeSettings.separate_dome": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NeeSettings.sobol_groups": {
+   "default": 4,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.NeeSettings.spatial_lights": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.NotFoundError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "LookupError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.NotFoundError.code": {
+   "kind": "attribute",
+   "value": "NotFound"
+  },
+  "prismrt.ObjLoadResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.ObjLoadResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.ObjLoadResult.failed_materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.ObjLoadResult.instance": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.InstanceId"
+  },
+  "prismrt.ObjLoadResult.materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.ObjLoadResult.mesh": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MeshId"
+  },
+  "prismrt.ObjLoadResult.triangles": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.OutOfMemoryError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "MemoryError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.OutOfMemoryError.code": {
+   "kind": "attribute",
+   "value": "OutOfMemory"
+  },
+  "prismrt.Pick": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Pick.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Pick.depth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.Pick.element_id": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Pick.hit": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.Pick.instance": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.InstanceId"
+  },
+  "prismrt.Pick.instance_id": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Pick.normal": {
+   "kind": "property",
+   "readonly": true,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.Pick.position": {
+   "kind": "property",
+   "readonly": true,
+   "type": "tuple[float, float, float]"
+  },
+  "prismrt.Pick.prim_id": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Pick.user_data": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.PixelSampling": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Center": 1,
+    "Random": 0
+   }
+  },
+  "prismrt.Primvar": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Primvar.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Primvar.data": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.Primvar.interpolation": {
+   "default": "Interpolation.Vertex",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Interpolation"
+  },
+  "prismrt.Primvar.name": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.ProgressInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.ProgressInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.ProgressInfo.active_fraction": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.detail": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ProgressInfo.done": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.ProgressInfo.elapsed_seconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.estimated_seconds_remaining": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.fraction": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.phase": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.ProgressInfo.samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.samples_per_second": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.ProgressInfo.target_samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.ProgressInfo.total": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.ProgressiveOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.ProgressiveOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.ProgressiveOptions.adaptive_preview": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.ProgressiveOptions.denoise_interval": {
+   "default": 16,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.ProgressiveOptions.gpu_preparation_preview": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.ProgressiveOptions.gpu_preparation_preview_max_mib": {
+   "default": 8192,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.ProgressiveOptions.preview_max_dimension": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.ProgressiveOptions.preview_target_ms": {
+   "default": 33,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.ProgressiveOptions.refinement_delay_ms": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Projection": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Orthographic": 1,
+    "Perspective": 0
+   }
+  },
+  "prismrt.RenderResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.RenderResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.RenderResult.aov": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "aov"
+      }
+     ],
+     "returns": "object"
+    }
+   ]
+  },
+  "prismrt.RenderResult.aovs": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict"
+  },
+  "prismrt.RenderResult.covered_texels": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RenderResult.data_window": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.Window"
+  },
+  "prismrt.RenderResult.denoise_milliseconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.RenderResult.denoiser": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.RenderResult.fraction_at_max_samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.RenderResult.has": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "aov"
+      }
+     ],
+     "returns": "bool"
+    }
+   ]
+  },
+  "prismrt.RenderResult.height": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RenderResult.material_aov_types": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict[str, str]"
+  },
+  "prismrt.RenderResult.material_aovs": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict"
+  },
+  "prismrt.RenderResult.mean_samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.RenderResult.overlapped_texels": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RenderResult.render_seconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.RenderResult.time_limit_reached": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.RenderResult.to_display": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      }
+     ],
+     "returns": "prismrt._prism.Image"
+    }
+   ]
+  },
+  "prismrt.RenderResult.traced": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.RenderResult.width": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RenderResult.write": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "object",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "layers"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "keyword_only",
+       "name": "multi_part"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "oiio_attributes"
+      }
+     ],
+     "returns": "list[str]"
+    }
+   ]
+  },
+  "prismrt.RenderSettings": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.RenderSettings.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.RenderSettings.adaptive_min_samples": {
+   "default": 64,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.adaptive_threshold": {
+   "default": 0.009999999776482582,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.RenderSettings.built_in": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.RenderSettings"
+    }
+   ]
+  },
+  "prismrt.RenderSettings.debug_contributions": {
+   "default": 7,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.direct_clamp": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.RenderSettings.dome_camera_visibility": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.RenderSettings.environment_mis": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.RenderSettings.exposure": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.RenderSettings.from_environment": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.RenderSettings"
+    }
+   ]
+  },
+  "prismrt.RenderSettings.gpu_texture_budget_mib": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.gpu_texture_filter": {
+   "default": "GpuTextureFilter.Hardware",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.GpuTextureFilter"
+  },
+  "prismrt.RenderSettings.gpu_texture_precision": {
+   "default": 8,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.honor_double_sided": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.RenderSettings.indirect_clamp": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.RenderSettings.max_depth": {
+   "default": 32,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.nee": {
+   "default": {
+    "__type__": "NeeSettings",
+    "all_lights": true,
+    "caustic_pass": "CausticPassMode.Off",
+    "dome_folding": false,
+    "emissive_sphere_nee": true,
+    "from_depth": 2,
+    "medium_guiding": true,
+    "mnee": "MneeMode.Auto",
+    "probability_min": 0.0,
+    "roulette_mode": 0,
+    "separate_dome": true,
+    "sobol_groups": 4,
+    "spatial_lights": true
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.NeeSettings"
+  },
+  "prismrt.RenderSettings.pixel_sampling": {
+   "default": "PixelSampling.Random",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.PixelSampling"
+  },
+  "prismrt.RenderSettings.roulette_depth": {
+   "default": 4,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.sample_clamp": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.RenderSettings.samples": {
+   "default": 2048,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.seed": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.RenderSettings.shutter": {
+   "default": {
+    "__type__": "Shutter",
+    "close": 0.0,
+    "open": 0.0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Shutter"
+  },
+  "prismrt.RenderSettings.texture_filtering": {
+   "default": "TextureFiltering.Filtered",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.TextureFiltering"
+  },
+  "prismrt.RenderSettings.texture_streaming": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.RenderSettings.time_limit_seconds": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Renderer": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Renderer.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.RendererOptions | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "options"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "env"
+      },
+      {
+       "annotation": "bool | Callable",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "log"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "working_space"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "color_config"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "display"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "view"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "output_space"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_directory"
+      },
+      {
+       "annotation": "bool | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "disable_vulkan"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "log_level"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "materialx_libraries"
+      },
+      {
+       "annotation": "bool | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "sss_fallback"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "untagged_colors"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "media_units"
+      },
+      {
+       "annotation": "bool | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "threads"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "compile_mode"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_budget_gb"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "shader_cache_budget_gb"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "session_cache_gb"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_max_age_days"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "shader_cache_max_age_days"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_recent_use_hours"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_min_free_gb"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Renderer.capabilities": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "_prism.Capabilities"
+    }
+   ]
+  },
+  "prismrt.Renderer.color": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "_prism.ColorInfo"
+    }
+   ]
+  },
+  "prismrt.Renderer.create_scene": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.SceneOptions | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "options"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "'Scene'"
+    }
+   ]
+  },
+  "prismrt.Renderer.create_session": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "'Scene'",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "_prism.SessionOptions | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "options"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "device"
+      },
+      {
+       "annotation": "bool | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "allow_fallback"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "width"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "height"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "camera"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "aovs"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "settings"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "denoise"
+      },
+      {
+       "annotation": "bool | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "denoised_color"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "data_window"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "pixel_aspect_ratio"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "conform_policy"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "progressive"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "material_aovs"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "uv_layout"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "render_settings"
+      }
+     ],
+     "returns": "'Session'"
+    }
+   ]
+  },
+  "prismrt.Renderer.devices": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "list[_prism.DeviceInfo]"
+    }
+   ]
+  },
+  "prismrt.Renderer.options": {
+   "kind": "property",
+   "readonly": true,
+   "type": "_prism.RendererOptions"
+  },
+  "prismrt.Renderer.stats": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "_prism.RendererStats"
+    }
+   ]
+  },
+  "prismrt.RendererOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.RendererOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.RendererOptions.cache_directory": {
+   "default": ".",
+   "kind": "property",
+   "readonly": false,
+   "type": "pathlib.Path"
+  },
+  "prismrt.RendererOptions.cache_enabled": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.RendererOptions.color": {
+   "default": {
+    "__type__": "ColorOptions",
+    "config": "",
+    "display": "",
+    "output_space": "",
+    "rendering_color_space": "",
+    "view": "",
+    "working_space": ""
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.ColorOptions"
+  },
+  "prismrt.RendererOptions.debug_categories": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[str]"
+  },
+  "prismrt.RendererOptions.devices": {
+   "default": {
+    "__type__": "DeviceOptions",
+    "disable_metal": false,
+    "disable_vulkan": false,
+    "initial_texture_budget_mib": 0,
+    "initial_texture_precision": 8
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.DeviceOptions"
+  },
+  "prismrt.RendererOptions.from_environment": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.RendererOptions"
+    }
+   ]
+  },
+  "prismrt.RendererOptions.limits": {
+   "default": {
+    "__type__": "Limits",
+    "cache_budget_gb": 0.0,
+    "cache_max_age_days": -1,
+    "cache_min_free_gb": 0.0,
+    "cache_recent_use_hours": -1,
+    "material_cache_mib": 0,
+    "material_threads": 0,
+    "preparation_mib": 0,
+    "session_cache_gb": 0.0,
+    "shader_cache_budget_gb": 0.0,
+    "shader_cache_max_age_days": -1,
+    "texture_cache_mib": 0,
+    "texture_open_files": 0,
+    "texture_prepare_mib": 0,
+    "texture_threads": 0,
+    "texture_writer_threads": 0,
+    "threads": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Limits"
+  },
+  "prismrt.RendererOptions.log_level": {
+   "default": "LogLevel.Warning",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.LogLevel"
+  },
+  "prismrt.RendererOptions.materials": {
+   "default": {
+    "__type__": "MaterialOptions",
+    "compile_mode": "CompileMode.Auto",
+    "generation_cache": true,
+    "materialx_libraries": "",
+    "materialx_mdl_path": "",
+    "materialx_repairs": "all",
+    "mdl_resource_mode": "auto",
+    "media_units": "scene",
+    "parallel_texture_preparation": true,
+    "prewarm": true,
+    "sss_fallback": false,
+    "untagged_colors": "lin_rec709"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.MaterialOptions"
+  },
+  "prismrt.RendererOptions.textures": {
+   "default": {
+    "__type__": "TextureOptions",
+    "background_writes": true,
+    "compression": "",
+    "native_sampler": true
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.TextureOptions"
+  },
+  "prismrt.RendererStats": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.RendererStats.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.RendererStats.texture_disk_cache_hits": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_memory_cache_hits": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_native_tile_bytes_read": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_preparation_nanoseconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_prepare_calls": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_source_bytes_hashed": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.RendererStats.texture_tile_bytes_read": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Scene": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Scene.__contains__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": "bool"
+    }
+   ]
+  },
+  "prismrt.Scene.__getitem__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Scene.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Renderer",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "_prism.Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "native"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Scene.add_camera": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.CameraDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "desc"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.CameraId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_environment": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "kind"
+      },
+      {
+       "annotation": "_prism.EnvironmentDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "desc"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "transform"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.EnvironmentId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_instance": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "prototype"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "transform"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "materials"
+      },
+      {
+       "annotation": "_prism.InstanceDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "desc"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.InstanceId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_light": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": "sphere"
+       },
+       "kind": "positional_or_keyword",
+       "name": "shape"
+      },
+      {
+       "annotation": "_prism.LightDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "desc"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "transform"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.LightId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_material": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.MaterialDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "desc"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "mtlx_file"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "mtlx_string"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "mtlx_document"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "diffuse"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "emissive"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "outputs"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.MaterialId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_mesh": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "points"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "indices"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "counts"
+      },
+      {
+       "annotation": "_prism.MeshDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "desc"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "uvs_interpolation"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.MeshId"
+    }
+   ]
+  },
+  "prismrt.Scene.add_spheres": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "centers"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "radii"
+      },
+      {
+       "annotation": "_prism.SpheresDesc | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "desc"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "_prism.SpheresId"
+    }
+   ]
+  },
+  "prismrt.Scene.camera": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.Scene.commit": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Callable | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "progress"
+      }
+     ],
+     "returns": "_prism.CommitResult"
+    }
+   ]
+  },
+  "prismrt.Scene.diagnostics": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "list[_prism.Diagnostic]"
+    }
+   ]
+  },
+  "prismrt.Scene.from_dict": {
+   "kind": "classmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Renderer",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "Mapping",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "description"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "scene_options"
+      }
+     ],
+     "returns": "'Scene'"
+    }
+   ]
+  },
+  "prismrt.Scene.material_outputs": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "material"
+      }
+     ],
+     "returns": "list[_prism.MaterialOutputInfo]"
+    }
+   ]
+  },
+  "prismrt.Scene.name_of": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "handle"
+      }
+     ],
+     "returns": "str | None"
+    }
+   ]
+  },
+  "prismrt.Scene.names": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict[str, Any]"
+  },
+  "prismrt.Scene.options": {
+   "kind": "property",
+   "readonly": true,
+   "type": "_prism.SceneOptions"
+  },
+  "prismrt.Scene.params": {
+   "kind": "property",
+   "readonly": true,
+   "type": "SceneParameters"
+  },
+  "prismrt.Scene.pending_edits": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Scene.remove": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "target"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.remove_image": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.renderer": {
+   "kind": "property",
+   "readonly": true,
+   "type": "Renderer"
+  },
+  "prismrt.Scene.revision": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.Scene.set_image": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "pixels"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": ""
+       },
+       "kind": "keyword_only",
+       "name": "color_space"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "keyword_only",
+       "name": "associated_alpha"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.set_materials": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "instance"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "materials"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.set_transform": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "instance"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "transform"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.set_visible": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "instance"
+      },
+      {
+       "annotation": "bool",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "visible"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.to_dict": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "dict"
+    }
+   ]
+  },
+  "prismrt.Scene.update_camera": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_environment": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "environment"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_instance": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "instance"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_light": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "light"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_material": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "material"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_mesh": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "mesh"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_mesh_points": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "mesh"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "points"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Scene.update_spheres": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "spheres"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SceneOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SceneOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SceneOptions.built_in": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.SceneOptions"
+    }
+   ]
+  },
+  "prismrt.SceneOptions.bvh_quality": {
+   "default": "BvhQuality.Auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BvhQuality"
+  },
+  "prismrt.SceneOptions.default_dome": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.SceneOptions.default_dome_texture": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.SceneOptions.displacement_level": {
+   "default": 4,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SceneOptions.displacement_max_faces": {
+   "default": 262144,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SceneOptions.from_environment": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.SceneOptions"
+    }
+   ]
+  },
+  "prismrt.SceneOptions.material_outputs": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.MaterialOutputDesc]"
+  },
+  "prismrt.SceneOptions.meters_per_unit": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.SceneOptions.shared_tangents": {
+   "default": "SharedTangents.Auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.SharedTangents"
+  },
+  "prismrt.SceneOptions.strict": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.SceneOptions.subdivision_budget_faces": {
+   "default": 25165824,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SceneOptions.subdivision_level": {
+   "default": 2,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SceneOptions.subdivision_max_faces": {
+   "default": 65536,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SceneOptions.time_codes_per_second": {
+   "default": 24.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.SceneParameters": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SceneParameters.__contains__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "key"
+      }
+     ],
+     "returns": "bool"
+    }
+   ]
+  },
+  "prismrt.SceneParameters.__getitem__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "key"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.SceneParameters.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "'Scene'",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.SceneParameters.__iter__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.SceneParameters.__len__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "int"
+    }
+   ]
+  },
+  "prismrt.SceneParameters.__setitem__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "key"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SceneParameters.items": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.SceneParameters.keys": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "list[str]"
+    }
+   ]
+  },
+  "prismrt.SceneParameters.update": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "_prism.CommitResult"
+    }
+   ]
+  },
+  "prismrt.Session": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Session.__enter__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "'Session'"
+    }
+   ]
+  },
+  "prismrt.Session.__exit__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "exc"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Renderer",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "_prism.Session",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "native"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.Session.aov": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": "color"
+       },
+       "kind": "positional_or_keyword",
+       "name": "aov"
+      }
+     ],
+     "returns": "_prism.Image"
+    }
+   ]
+  },
+  "prismrt.Session.cancel": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.device": {
+   "kind": "property",
+   "readonly": true,
+   "type": "_prism.DeviceInfo"
+  },
+  "prismrt.Session.device_note": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.Session.material_aov": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": "_prism.Image"
+    }
+   ]
+  },
+  "prismrt.Session.options": {
+   "kind": "property",
+   "readonly": true,
+   "type": "_prism.SessionOptions"
+  },
+  "prismrt.Session.pause": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.pick": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "x"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "y"
+      }
+     ],
+     "returns": "_prism.Pick"
+    }
+   ]
+  },
+  "prismrt.Session.prepare": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.render": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Callable | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "progress"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "samples"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "seed"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "keyword_only",
+       "name": "allow_uncommitted"
+      }
+     ],
+     "returns": "_prism.RenderResult"
+    }
+   ]
+  },
+  "prismrt.Session.resize": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "width"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "height"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "data_window"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.0
+       },
+       "kind": "keyword_only",
+       "name": "pixel_aspect_ratio"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": "expand_aperture"
+       },
+       "kind": "keyword_only",
+       "name": "conform_policy"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.restart": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.resume": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.scene": {
+   "kind": "property",
+   "readonly": true,
+   "type": "Scene"
+  },
+  "prismrt.Session.set_aovs": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "aovs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.set_camera": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.set_denoise": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": true
+       },
+       "kind": "positional_or_keyword",
+       "name": "denoise"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "positional_or_keyword",
+       "name": "denoised_color"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.set_material_aovs": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "names"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.set_settings": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.RenderSettings | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "settings"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.set_uv_layout": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "layout"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.settings": {
+   "kind": "property",
+   "readonly": true,
+   "type": "_prism.RenderSettings"
+  },
+  "prismrt.Session.start": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Callable | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "progress"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Session.status": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "_prism.SessionStatus"
+    }
+   ]
+  },
+  "prismrt.Session.wait": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "timeout"
+      }
+     ],
+     "returns": "_prism.SessionStatus"
+    }
+   ]
+  },
+  "prismrt.SessionOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SessionOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SessionOptions.allow_fallback": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.SessionOptions.aovs": {
+   "default": [
+    "Aov.Color"
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[prismrt._prism.Aov]"
+  },
+  "prismrt.SessionOptions.built_in": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.SessionOptions"
+    }
+   ]
+  },
+  "prismrt.SessionOptions.camera": {
+   "default": {
+    "__type__": "CameraId",
+    "value": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.CameraId"
+  },
+  "prismrt.SessionOptions.camera_desc": {
+   "default": null,
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.CameraDesc | None"
+  },
+  "prismrt.SessionOptions.conform_policy": {
+   "default": "ConformPolicy.ExpandAperture",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.ConformPolicy"
+  },
+  "prismrt.SessionOptions.data_window": {
+   "default": null,
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.Window | None"
+  },
+  "prismrt.SessionOptions.denoise": {
+   "default": null,
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.DenoiseSettings | None"
+  },
+  "prismrt.SessionOptions.denoised_color": {
+   "default": false,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.SessionOptions.device": {
+   "default": "DevicePreference.Auto",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.DevicePreference"
+  },
+  "prismrt.SessionOptions.from_environment": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "prismrt._prism.SessionOptions"
+    }
+   ]
+  },
+  "prismrt.SessionOptions.height": {
+   "default": 720,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SessionOptions.material_aovs": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list[str]"
+  },
+  "prismrt.SessionOptions.pixel_aspect_ratio": {
+   "default": 1.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.SessionOptions.progressive": {
+   "default": {
+    "__type__": "ProgressiveOptions",
+    "adaptive_preview": true,
+    "denoise_interval": 16,
+    "gpu_preparation_preview": true,
+    "gpu_preparation_preview_max_mib": 8192,
+    "preview_max_dimension": 0,
+    "preview_target_ms": 33,
+    "refinement_delay_ms": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.ProgressiveOptions"
+  },
+  "prismrt.SessionOptions.settings": {
+   "default": {
+    "__type__": "RenderSettings",
+    "adaptive_min_samples": 64,
+    "adaptive_threshold": 0.009999999776482582,
+    "debug_contributions": 7,
+    "direct_clamp": 0.0,
+    "dome_camera_visibility": true,
+    "environment_mis": true,
+    "exposure": 0.0,
+    "gpu_texture_budget_mib": 0,
+    "gpu_texture_filter": "GpuTextureFilter.Hardware",
+    "gpu_texture_precision": 8,
+    "honor_double_sided": false,
+    "indirect_clamp": 0.0,
+    "max_depth": 32,
+    "nee": {
+     "__type__": "NeeSettings",
+     "all_lights": true,
+     "caustic_pass": "CausticPassMode.Off",
+     "dome_folding": false,
+     "emissive_sphere_nee": true,
+     "from_depth": 2,
+     "medium_guiding": true,
+     "mnee": "MneeMode.Auto",
+     "probability_min": 0.0,
+     "roulette_mode": 0,
+     "separate_dome": true,
+     "sobol_groups": 4,
+     "spatial_lights": true
+    },
+    "pixel_sampling": "PixelSampling.Random",
+    "roulette_depth": 4,
+    "sample_clamp": 0.0,
+    "samples": 2048,
+    "seed": 0,
+    "shutter": {
+     "__type__": "Shutter",
+     "close": 0.0,
+     "open": 0.0
+    },
+    "texture_filtering": "TextureFiltering.Filtered",
+    "texture_streaming": true,
+    "time_limit_seconds": 0.0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.RenderSettings"
+  },
+  "prismrt.SessionOptions.uv_layout": {
+   "default": null,
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.UvLayout | None"
+  },
+  "prismrt.SessionOptions.width": {
+   "default": 1280,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SessionState": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Cancelled": 4,
+    "Converged": 3,
+    "Failed": 5,
+    "Idle": 0,
+    "Paused": 2,
+    "Running": 1
+   }
+  },
+  "prismrt.SessionStatus": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SessionStatus.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.SessionStatus.accumulations": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.SessionStatus.active_fraction": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.SessionStatus.elapsed_seconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.SessionStatus.error": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.SessionStatus.estimated_seconds_remaining": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.SessionStatus.fraction": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.SessionStatus.material_plan": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MaterialPlanStatus"
+  },
+  "prismrt.SessionStatus.revision": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.SessionStatus.samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.SessionStatus.samples_per_second": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.SessionStatus.state": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.SessionState"
+  },
+  "prismrt.SessionStatus.target_samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.SessionStatus.time_limit_reached": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.Shutter": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Shutter.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Shutter.close": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.Shutter.open": {
+   "default": 0.0,
+   "kind": "property",
+   "readonly": false,
+   "type": "float"
+  },
+  "prismrt.SpheresDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SpheresDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SpheresDesc.centers": {
+   "default": [],
+   "kind": "property",
+   "readonly": false,
+   "type": "list"
+  },
+  "prismrt.SpheresDesc.radii": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SpheresId": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SpheresId.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SpheresId.value": {
+   "default": 0,
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.SubdivisionDesc": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.SubdivisionDesc.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.SubdivisionDesc.corner_indices": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.corner_sharpness": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.crease_indices": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.crease_lengths": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.crease_sharpness": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.face_varying_linear_interpolation": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.SubdivisionDesc.hole_indices": {
+   "default": {
+    "__type__": "BufferView",
+    "address": 0,
+    "components": 1,
+    "count": 0,
+    "nbytes": 0,
+    "owned": false,
+    "stride_bytes": 0,
+    "type": "DataType.Float32"
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.BufferView"
+  },
+  "prismrt.SubdivisionDesc.interpolate_boundary": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.SubdivisionDesc.level": {
+   "default": -1,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.SubdivisionDesc.scheme": {
+   "default": "SubdivisionScheme.None_",
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.SubdivisionScheme"
+  },
+  "prismrt.SubdivisionDesc.triangle_subdivision_rule": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.SubdivisionScheme": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Bilinear": 3,
+    "CatmullClark": 1,
+    "Loop": 2,
+    "None_": 0
+   }
+  },
+  "prismrt.TextureFiltering": {
+   "bases": [
+    "Enum"
+   ],
+   "kind": "enum",
+   "members": {
+    "Bilinear": 1,
+    "Filtered": 0
+   }
+  },
+  "prismrt.TextureOptions": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.TextureOptions.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.TextureOptions.background_writes": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.TextureOptions.compression": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.TextureOptions.native_sampler": {
+   "default": true,
+   "kind": "property",
+   "readonly": false,
+   "type": "bool"
+  },
+  "prismrt.UnsupportedError": {
+   "bases": [
+    "Error",
+    "NotImplementedError",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.UnsupportedError.code": {
+   "kind": "attribute",
+   "value": "Unsupported"
+  },
+  "prismrt.UvLayout": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.UvLayout.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.UvLayout.instance": {
+   "default": {
+    "__type__": "InstanceId",
+    "value": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.InstanceId"
+  },
+  "prismrt.UvLayout.material": {
+   "default": {
+    "__type__": "MaterialId",
+    "value": 0
+   },
+   "kind": "property",
+   "readonly": false,
+   "type": "prismrt._prism.MaterialId"
+  },
+  "prismrt.UvLayout.uv_max": {
+   "default": [
+    1.0,
+    1.0
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float]"
+  },
+  "prismrt.UvLayout.uv_min": {
+   "default": [
+    0.0,
+    0.0
+   ],
+   "kind": "property",
+   "readonly": false,
+   "type": "tuple[float, float]"
+  },
+  "prismrt.UvLayout.uv_set": {
+   "default": "",
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.Window": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.Window.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.Window.height": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Window.width": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Window.x": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.Window.y": {
+   "default": 0,
+   "kind": "property",
+   "readonly": false,
+   "type": "int"
+  },
+  "prismrt.__version__": {
+   "kind": "attribute",
+   "type": "str"
+  },
+  "prismrt.add_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "light"
+       },
+       "kind": "positional_or_keyword",
+       "name": "style"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "y"
+       },
+       "kind": "keyword_only",
+       "name": "up_axis"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "bounds"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.5
+       },
+       "kind": "keyword_only",
+       "name": "aspect_ratio"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "dome"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 0.0
+       },
+       "kind": "keyword_only",
+       "name": "azimuth"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "facing"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "cyclorama"
+       },
+       "kind": "keyword_only",
+       "name": "shape"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "backdrop"
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "_prism.Backdrop"
+    }
+   ]
+  },
+  "prismrt.aov_from_name": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      }
+     ],
+     "returns": "prismrt._prism.Aov | None"
+    }
+   ]
+  },
+  "prismrt.aov_name": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "object",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "aov"
+      }
+     ],
+     "returns": "str"
+    }
+   ]
+  },
+  "prismrt.backdrop": {
+   "kind": "module"
+  },
+  "prismrt.backdrop.add_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "light"
+       },
+       "kind": "positional_or_keyword",
+       "name": "style"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "y"
+       },
+       "kind": "keyword_only",
+       "name": "up_axis"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "bounds"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.5
+       },
+       "kind": "keyword_only",
+       "name": "aspect_ratio"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "dome"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 0.0
+       },
+       "kind": "keyword_only",
+       "name": "azimuth"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "facing"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "cyclorama"
+       },
+       "kind": "keyword_only",
+       "name": "shape"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "backdrop"
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "_prism.Backdrop"
+    }
+   ]
+  },
+  "prismrt.backdrop.remove_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "_prism.Backdrop",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "backdrop"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "backdrop"
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.backdrop.render_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "light"
+       },
+       "kind": "positional_or_keyword",
+       "name": "style"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 768
+       },
+       "kind": "keyword_only",
+       "name": "width"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 512
+       },
+       "kind": "keyword_only",
+       "name": "height"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "samples"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "device"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "renderer"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "up_axis"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "bounds"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 0.0
+       },
+       "kind": "keyword_only",
+       "name": "azimuth"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "cyclorama"
+       },
+       "kind": "keyword_only",
+       "name": "shape"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         "color"
+        ]
+       },
+       "kind": "keyword_only",
+       "name": "aovs"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "progress"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.backdrop.scene_bounds": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.buffer": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": "<callable float32>"
+       },
+       "kind": "positional_or_keyword",
+       "name": "dtype"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 0
+       },
+       "kind": "keyword_only",
+       "name": "components"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "array"
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": "Iterable",
+       "default": {
+        "value": []
+       },
+       "kind": "keyword_only",
+       "name": "accept"
+      }
+     ],
+     "returns": "_prism.BufferView"
+    }
+   ]
+  },
+  "prismrt.build_info": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "dict"
+    }
+   ]
+  },
+  "prismrt.cache_info": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_directory"
+      }
+     ],
+     "returns": "_prism.CacheInfo"
+    }
+   ]
+  },
+  "prismrt.clear_cache": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "kind"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_directory"
+      }
+     ],
+     "returns": "_prism.CacheClearResult"
+    }
+   ]
+  },
+  "prismrt.constant_environment": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "tuple[float, float, float]",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "color"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 0.0
+       },
+       "kind": "positional_or_keyword",
+       "name": "exposure"
+      }
+     ],
+     "returns": "prismrt._prism.EnvironmentDesc"
+    }
+   ]
+  },
+  "prismrt.default_cache_directory": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "pathlib.Path"
+    }
+   ]
+  },
+  "prismrt.defaults": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "dict"
+    }
+   ]
+  },
+  "prismrt.devices": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "list[_prism.DeviceInfo]"
+    }
+   ]
+  },
+  "prismrt.environment_defaults": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "dict"
+    }
+   ]
+  },
+  "prismrt.environment_from_file": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str | os.PathLike",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 0.0
+       },
+       "kind": "positional_or_keyword",
+       "name": "exposure"
+      }
+     ],
+     "returns": "prismrt._prism.EnvironmentDesc"
+    }
+   ]
+  },
+  "prismrt.errors": {
+   "kind": "module"
+  },
+  "prismrt.errors.CancelledError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.CancelledError.code": {
+   "kind": "attribute",
+   "value": "Cancelled"
+  },
+  "prismrt.errors.DeviceLostError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.DeviceLostError.code": {
+   "kind": "attribute",
+   "value": "DeviceLost"
+  },
+  "prismrt.errors.Error": {
+   "bases": [
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.Error.code": {
+   "kind": "attribute",
+   "value": "Internal"
+  },
+  "prismrt.errors.InternalError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.InternalError.code": {
+   "kind": "attribute",
+   "value": "Internal"
+  },
+  "prismrt.errors.InvalidArgumentError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "ValueError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.InvalidArgumentError.code": {
+   "kind": "attribute",
+   "value": "InvalidArgument"
+  },
+  "prismrt.errors.InvalidHandleError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "ValueError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.InvalidHandleError.code": {
+   "kind": "attribute",
+   "value": "InvalidHandle"
+  },
+  "prismrt.errors.NotFoundError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "LookupError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.NotFoundError.code": {
+   "kind": "attribute",
+   "value": "NotFound"
+  },
+  "prismrt.errors.OutOfMemoryError": {
+   "bases": [
+    "Error",
+    "RuntimeError",
+    "MemoryError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.OutOfMemoryError.code": {
+   "kind": "attribute",
+   "value": "OutOfMemory"
+  },
+  "prismrt.errors.UnsupportedError": {
+   "bases": [
+    "Error",
+    "NotImplementedError",
+    "RuntimeError",
+    "Exception",
+    "BaseException"
+   ],
+   "kind": "class"
+  },
+  "prismrt.errors.UnsupportedError.code": {
+   "kind": "attribute",
+   "value": "Unsupported"
+  },
+  "prismrt.gltf": {
+   "kind": "module"
+  },
+  "prismrt.gltf.GltfCameraInfo": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.gltf.GltfCameraInfo.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.gltf.GltfCameraInfo.desc": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CameraDesc"
+  },
+  "prismrt.gltf.GltfCameraInfo.index": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.gltf.GltfCameraInfo.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.gltf.camera": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "result"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "name"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "width"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "height"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.gltf.load": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.0
+       },
+       "kind": "keyword_only",
+       "name": "light_scale"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": ""
+       },
+       "kind": "keyword_only",
+       "name": "variant"
+      }
+     ],
+     "returns": "_prism.GltfLoadResult"
+    }
+   ]
+  },
+  "prismrt.identity": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.io": {
+   "kind": "module"
+  },
+  "prismrt.io.is_multi_channel_format": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      }
+     ],
+     "returns": "bool"
+    }
+   ]
+  },
+  "prismrt.io.to_display": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.io.write": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "layers"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "keyword_only",
+       "name": "multi_part"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "aov"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "oiio_attributes"
+      }
+     ],
+     "returns": "list[str]"
+    }
+   ]
+  },
+  "prismrt.look_at": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "eye"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "target"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         0.0,
+         1.0,
+         0.0
+        ]
+       },
+       "kind": "positional_or_keyword",
+       "name": "up"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.matrix_at": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "time"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.obj": {
+   "kind": "module"
+  },
+  "prismrt.obj.load": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "_prism.ObjLoadResult"
+    }
+   ]
+  },
+  "prismrt.obj.load_material": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "search_path"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "export_mtlx"
+      }
+     ],
+     "returns": "_prism.MtlMaterial"
+    }
+   ]
+  },
+  "prismrt.preview_material": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "material"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "RenderResult"
+    }
+   ]
+  },
+  "prismrt.release_cache": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.remove_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": "_prism.Backdrop",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "backdrop"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "backdrop"
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.render": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "camera"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "width"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "height"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "device"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         "color"
+        ]
+       },
+       "kind": "keyword_only",
+       "name": "aovs"
+      },
+      {
+       "annotation": "Callable | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "progress"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "_prism.RenderResult"
+    }
+   ]
+  },
+  "prismrt.render_backdrop": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      },
+      {
+       "annotation": "str",
+       "default": {
+        "value": "light"
+       },
+       "kind": "positional_or_keyword",
+       "name": "style"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "RenderResult"
+    }
+   ]
+  },
+  "prismrt.rotate": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "axis"
+      },
+      {
+       "annotation": "float",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "degrees"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.scale": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "x"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "y"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "z"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.scene_bounds": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.scene_dict": {
+   "kind": "module"
+  },
+  "prismrt.scene_dict.from_dict": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Renderer",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "Mapping",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "description"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "scene_options"
+      }
+     ],
+     "returns": "Scene"
+    }
+   ]
+  },
+  "prismrt.scene_dict.to_dict": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      }
+     ],
+     "returns": "dict"
+    }
+   ]
+  },
+  "prismrt.transforms": {
+   "kind": "module"
+  },
+  "prismrt.transforms.Camera": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.transforms.Camera.from_matrix": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera_to_world"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.transforms.Camera.look_at": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "eye"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "target"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         0.0,
+         1.0,
+         0.0
+        ]
+       },
+       "kind": "positional_or_keyword",
+       "name": "up"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "vertical_fov"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 50.0
+       },
+       "kind": "keyword_only",
+       "name": "focal_length"
+      },
+      {
+       "annotation": "float",
+       "default": {
+        "value": 1.0
+       },
+       "kind": "keyword_only",
+       "name": "aspect"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "fields"
+      }
+     ],
+     "returns": "_prism.CameraDesc"
+    }
+   ]
+  },
+  "prismrt.transforms.Camera.transform": {
+   "kind": "staticmethod",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "_prism.CameraDesc",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "desc"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "time"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.identity": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.look_at": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "eye"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "target"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         0.0,
+         1.0,
+         0.0
+        ]
+       },
+       "kind": "positional_or_keyword",
+       "name": "up"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.matrix_at": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "value"
+      },
+      {
+       "annotation": "float | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "time"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.rotate": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "axis"
+      },
+      {
+       "annotation": "float",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "degrees"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.scale": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "x"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "y"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "z"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.transforms.translate": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "x"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "y"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "z"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.translate": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "x"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "y"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "z"
+      }
+     ],
+     "returns": "np.ndarray"
+    }
+   ]
+  },
+  "prismrt.trim_cache": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "cache_directory"
+      }
+     ],
+     "returns": "_prism.CacheTrimResult"
+    }
+   ]
+  },
+  "prismrt.usd": {
+   "kind": "module"
+  },
+  "prismrt.usd.LoadResult": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.usd.LoadResult.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.LoadResult.cameras": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict[str, prismrt._prism.CameraId]"
+  },
+  "prismrt.usd.LoadResult.domes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.LoadResult.lights": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.LoadResult.materials": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.LoadResult.mesh_placements": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.LoadResult.renderable_placements": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.LoadResult.spheres": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.MaterialPreview": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.usd.MaterialPreview.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.MaterialPreview.camera": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CameraId"
+  },
+  "prismrt.usd.MaterialPreview.camera_desc": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CameraDesc"
+  },
+  "prismrt.usd.MaterialPreview.document_materials": {
+   "kind": "property",
+   "readonly": false,
+   "type": "list[str]"
+  },
+  "prismrt.usd.MaterialPreview.lights": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.MaterialPreview.material": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MaterialId"
+  },
+  "prismrt.usd.MaterialPreview.material_name": {
+   "kind": "property",
+   "readonly": false,
+   "type": "str"
+  },
+  "prismrt.usd.MaterialPreview.renderable_placements": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.RenderProductSpec": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.usd.RenderProductSpec.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.RenderProductSpec.camera": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.RenderProductSpec.conform_policy": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.ConformPolicy"
+  },
+  "prismrt.usd.RenderProductSpec.data_window": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.Window | None"
+  },
+  "prismrt.usd.RenderProductSpec.data_window_ndc": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[float]"
+  },
+  "prismrt.usd.RenderProductSpec.disable_motion_blur": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.usd.RenderProductSpec.height": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.RenderProductSpec.multi_part": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool"
+  },
+  "prismrt.usd.RenderProductSpec.oiio_attributes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "dict[str, int | float | str]"
+  },
+  "prismrt.usd.RenderProductSpec.output": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.RenderProductSpec.path": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.RenderProductSpec.pixel_aspect_ratio": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float"
+  },
+  "prismrt.usd.RenderProductSpec.vars": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism_usd.RenderVarSpec]"
+  },
+  "prismrt.usd.RenderProductSpec.width": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.RenderVarSpec": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.usd.RenderVarSpec.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.RenderVarSpec.aov": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.Aov | None"
+  },
+  "prismrt.usd.RenderVarSpec.components": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int"
+  },
+  "prismrt.usd.RenderVarSpec.name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.RenderVarSpec.path": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.RenderVarSpec.source_name": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.ResolvedRenderSettings": {
+   "bases": [],
+   "kind": "class"
+  },
+  "prismrt.usd.ResolvedRenderSettings.__init__": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_positional",
+       "name": "args"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.ResolvedRenderSettings.adaptive_min_samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.adaptive_threshold": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.apply_to": {
+   "kind": "method",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "prismrt._prism.RendererOptions",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "options"
+      }
+     ],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "prismrt._prism.SceneOptions",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "options"
+      }
+     ],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "prismrt._prism.RenderSettings",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "settings"
+      }
+     ],
+     "returns": "None"
+    },
+    {
+     "params": [
+      {
+       "annotation": "prismrt._prism.SessionOptions",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "options"
+      }
+     ],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.usd.ResolvedRenderSettings.backdrop": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.backdrop_azimuth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.backdrop_shape": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.backdrop_up_axis": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.bvh_quality": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.BvhQuality | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.cache_enabled": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.caustic_pass": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CausticPassMode | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.color_config": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.color_display": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.color_output_space": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.color_view": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.color_working_space": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.compile_mode": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.CompileMode | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.denoise": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.denoise_prefilter": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.denoise_quality": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DenoiseQuality | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.device": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.DevicePreference | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.direct_clamp": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.displacement_level": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.displacement_max_faces": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.dome_camera_visibility": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.dome_folding": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.emissive_sphere_nee": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.environment_mis": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.exposure": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.gpu_texture_budget_mib": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.gpu_texture_filter": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.GpuTextureFilter | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.gpu_texture_precision": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.honor_double_sided": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.ignored_settings": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[str]"
+  },
+  "prismrt.usd.ResolvedRenderSettings.included_purposes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[str]"
+  },
+  "prismrt.usd.ResolvedRenderSettings.indirect_clamp": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.light_selection": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.material_binding_purposes": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[str]"
+  },
+  "prismrt.usd.ResolvedRenderSettings.materialx_repairs": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.max_depth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.media_units": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.medium_guiding": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.meters_per_unit": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.mnee": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.MneeMode | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.nee_from_depth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.nee_min_probability": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.pixel_centers": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.products": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[prismrt._prism_usd.RenderProductSpec]"
+  },
+  "prismrt.usd.ResolvedRenderSettings.rendering_color_space": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.ResolvedRenderSettings.roulette_depth": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.roulette_mode": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.sample_clamp": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.samples": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.seed": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.separate_dome": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.settings_prim": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str"
+  },
+  "prismrt.usd.ResolvedRenderSettings.shared_tangents": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.SharedTangents | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.sobol_groups": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.sss_fallback": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.subdivision_budget_faces": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.subdivision_level": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.subdivision_max_faces": {
+   "kind": "property",
+   "readonly": true,
+   "type": "int | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.texture_filtering": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism.TextureFiltering | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.texture_streaming": {
+   "kind": "property",
+   "readonly": true,
+   "type": "bool | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.time_limit_seconds": {
+   "kind": "property",
+   "readonly": true,
+   "type": "float | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.untagged_colors": {
+   "kind": "property",
+   "readonly": true,
+   "type": "str | None"
+  },
+  "prismrt.usd.ResolvedRenderSettings.view": {
+   "kind": "property",
+   "readonly": true,
+   "type": "prismrt._prism_usd.RenderProductSpec"
+  },
+  "prismrt.usd.ResolvedRenderSettings.warnings": {
+   "kind": "property",
+   "readonly": true,
+   "type": "list[str]"
+  },
+  "prismrt.usd.check_pxr": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "None"
+    }
+   ]
+  },
+  "prismrt.usd.data_window_pixels": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "collections.abc.Sequence[float]",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "data_window_ndc"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "width"
+      },
+      {
+       "annotation": "int",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "height"
+      }
+     ],
+     "returns": "prismrt._prism.Window | None"
+    }
+   ]
+  },
+  "prismrt.usd.default_dome_texture": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "str"
+    }
+   ]
+  },
+  "prismrt.usd.load": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "source"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "time"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": []
+       },
+       "kind": "keyword_only",
+       "name": "binding_purposes"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": []
+       },
+       "kind": "keyword_only",
+       "name": "included_purposes"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "domes"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "cameras"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "shutter"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": true
+       },
+       "kind": "keyword_only",
+       "name": "camera_shutters"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "material_overrides"
+      }
+     ],
+     "returns": "'LoadResult'"
+    }
+   ]
+  },
+  "prismrt.usd.load_cached": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "stage_id"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": "'LoadResult'"
+    }
+   ]
+  },
+  "prismrt.usd.load_camera": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "source"
+      },
+      {
+       "annotation": "str",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "camera"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "time"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "shutter"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.load_material_preview": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "Scene",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "scene"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "material"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "material_name"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "search_path"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "scene_file"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "time"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "name"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "export_mtlx"
+      }
+     ],
+     "returns": "'MaterialPreview'"
+    }
+   ]
+  },
+  "prismrt.usd.material_preview_scene": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [],
+     "returns": "str"
+    }
+   ]
+  },
+  "prismrt.usd.preview_material": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "material"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "material_name"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 512
+       },
+       "kind": "keyword_only",
+       "name": "width"
+      },
+      {
+       "annotation": "int",
+       "default": {
+        "value": 512
+       },
+       "kind": "keyword_only",
+       "name": "height"
+      },
+      {
+       "annotation": "int | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "samples"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "device"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "renderer"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "search_path"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": [
+         "color"
+        ]
+       },
+       "kind": "keyword_only",
+       "name": "aovs"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "progress"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "export_mtlx"
+      },
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "var_keyword",
+       "name": "kwargs"
+      }
+     ],
+     "returns": null
+    }
+   ]
+  },
+  "prismrt.usd.resolve_render_settings": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "source"
+      },
+      {
+       "annotation": "str | None",
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "settings_prim"
+      },
+      {
+       "annotation": null,
+       "default": {
+        "value": null
+       },
+       "kind": "keyword_only",
+       "name": "output_directory"
+      },
+      {
+       "annotation": "bool",
+       "default": {
+        "value": false
+       },
+       "kind": "keyword_only",
+       "name": "strict"
+      }
+     ],
+     "returns": "'ResolvedRenderSettings'"
+    }
+   ]
+  },
+  "prismrt.usd.stage_up_axis": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": null,
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "path"
+      }
+     ],
+     "returns": "str"
+    }
+   ]
+  },
+  "prismrt.usd.write_product": {
+   "kind": "function",
+   "overloads": [
+    {
+     "params": [
+      {
+       "annotation": "prismrt._prism_usd.RenderProductSpec",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "product"
+      },
+      {
+       "annotation": "object",
+       "default": null,
+       "kind": "positional_or_keyword",
+       "name": "result"
+      },
+      {
+       "annotation": "object | None",
+       "default": {
+        "value": null
+       },
+       "kind": "positional_or_keyword",
+       "name": "renderer"
+      },
+      {
+       "annotation": "collections.abc.Sequence[str]",
+       "default": {
+        "value": []
+       },
+       "kind": "keyword_only",
+       "name": "material_aovs"
+      }
+     ],
+     "returns": "list[str]"
+    }
+   ]
+  }
+ }
+}

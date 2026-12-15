@@ -1,0 +1,63 @@
+name: Bug report
+description: Something renders wrong, crashes or fails to load
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. See [CONTRIBUTING.md](https://github.com/joaovbs96/prism-rt/blob/main/CONTRIBUTING.md#reporting-bugs) for what helps most.
+  - type: textarea
+    id: what-ran
+    attributes:
+      label: What you ran
+      description: The command line, or the Hydra host and its render settings. What you expected and what happened.
+      placeholder: "PrismRT.exe --scene scene.usda --camera /World/Camera --spp 64 --output out.png"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - cpu
+        - vulkan
+        - metal
+        - not sure / auto
+    validations:
+      required: true
+  - type: dropdown
+    id: front-end
+    attributes:
+      label: How you use PrismRT
+      options:
+        - Command line (PrismRT)
+        - usdview or another Hydra host (hdPrism)
+        - C++ (prism library)
+        - Python (prismrt)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PrismRT commit or release
+      placeholder: "The output of PrismRT --version, or a commit hash"
+    validations:
+      required: true
+  - type: textarea
+    id: platform
+    attributes:
+      label: Platform, GPU and driver
+      placeholder: "Windows 11, NVIDIA RTX ..., driver ..."
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log output
+      description: For a material that renders wrong, run with `PRISM_MDL_VERBOSE=1` to see every MaterialX and MDL message.
+      render: text
+  - type: textarea
+    id: scene
+    attributes:
+      label: A scene that reproduces it
+      description: A small scene if you can share one. For a material, the `.mtlx` document or the USD material network is usually the most useful attachment.

@@ -1,0 +1,67 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+# Dome camera visibility from the render settings (prism:domeLightCameraVisibility,
+# Hydra's domeLightCameraVisibility): a grey sphere lit only by a white dome that
+# the camera does not see. The sphere is lit; the background is transparent black.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (64, 64)
+        int prism:sampling:samples = 16
+        bool prism:domeLightCameraVisibility = 0
+        rel products = </Render/Products/Image>
+    }
+
+    def Scope "Products"
+    {
+        # RGBA, so that the CLI's image carries the alpha too.
+        def RenderProduct "Image"
+        {
+            rel camera = </World/Camera>
+            uniform token productName = "dome_camera_visibility.exr"
+            rel orderedVars = </Render/Vars/Color>
+        }
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "Color"
+        {
+            uniform token dataType = "color4f"
+            uniform string sourceName = "color"
+        }
+    }
+}
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 20
+        float verticalAperture = 20
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "Ball"
+    {
+        double radius = 0.6
+        color3f[] primvars:displayColor = [(0.7, 0.7, 0.7)]
+    }
+
+    def DomeLight "Sky"
+    {
+        float inputs:intensity = 1
+        color3f inputs:color = (1, 1, 1)
+    }
+}

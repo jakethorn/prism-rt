@@ -1,0 +1,27 @@
+# Versioning and compatibility
+
+PrismRT uses [semantic versioning](https://semver.org/). A patch release fixes bugs, a minor release adds features, and only a major release can break the items below. `PrismRT --version`, `prismrt.__version__` and `prism::Version()` return the version.
+
+## Stable within 1.x
+
+- Command-line options and the [exit status](cli.md#exit-status), including the failed-material status and the [strict-mode defaults](../hydra_settings.md#strict-mode) of every front end.
+- The names and defaults of the `prism:*` [render settings](../hydra_settings.md).
+- The public names, arguments and return types of the [Python package](../python.md).
+- The C++ headers in `include/prism/`, at source level: compile your program again for each release. Names in `prism::detail`, the `Impl` types, and the `RendererContext` constructor and `Renderer::context()` are for PrismRT's own front ends and are not covered by this promise.
+
+Scene interpretation and image results may change in minor versions to fix parity between the front ends or conformance with OpenUSD and UsdImaging. The API, the command-line options, the setting keys and their defaults do not change.
+
+A deprecated feature stays until the next major release, and for at least one minor release before it is removed. The documentation and the [changelog](changelog.md) name it.
+
+The environment variables are classified in [Environment variables](../environment.md). Class A (setting defaults) and B (renderer options) are covered by the settings promise; class C (unsupported overrides) and D (diagnostics) are not.
+
+## Not stable
+
+- Exact pixels. Images can change within noise. See [reproducible renders](faq.md#how-do-i-get-reproducible-renders).
+- The binary interface of the C++ libraries.
+- Cache files. A new version ignores old entries and writes them again.
+- Log messages, the text of `--help`, and everything in `src/`.
+
+## OpenUSD
+
+The packages and wheels contain OpenUSD 26.08, which is also the oldest supported version. [Supported versions](supported-versions.md) lists the other dependencies. The Hydra delegate and `prismrt.usd` work only with the OpenUSD build they were compiled with. For a host with another build, [build PrismRT](../building.md) with it.

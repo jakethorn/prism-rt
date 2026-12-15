@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <geompropvalue name="st" type="vector2">
+    <input name="geomprop" type="string" value="st" />
+  </geompropvalue>
+
+  <!-- v >= center is the top: the specification's axis, not u. -->
+  <splittb name="TopBottomColor" type="color3">
+    <input name="valuet" type="color3" value="1, 0.1, 0.05" />
+    <input name="valueb" type="color3" value="0.05, 0.1, 1" />
+    <input name="center" type="float" value="0.5" />
+    <input name="texcoord" type="vector2" nodename="st" />
+  </splittb>
+  <splittb name="TopBottomLuminance" type="float">
+    <input name="valuet" type="float" value="1" />
+    <input name="valueb" type="float" value="0.25" />
+    <input name="center" type="float" value="0.5" />
+    <input name="texcoord" type="vector2" nodename="st" />
+  </splittb>
+
+  <open_pbr_surface name="Surface" type="surfaceshader">
+    <input name="base_weight" type="float" value="0" />
+    <input name="specular_weight" type="float" value="0" />
+    <input name="emission_luminance" type="float" nodename="TopBottomLuminance" />
+    <input name="emission_color" type="color3" nodename="TopBottomColor" />
+  </open_pbr_surface>
+
+  <surfacematerial name="splittb" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="Surface" />
+  </surfacematerial>
+</materialx>

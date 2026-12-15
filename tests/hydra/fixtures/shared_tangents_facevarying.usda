@@ -1,0 +1,116 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# prism:geometry:sharedTangents with face-varying UVs (docs/hydra.md): the polygon conversion
+# of the CLI and the SDK has one vertex per face corner here. Plain and Mapped are
+# the same geometry, bound to a material free of the tangent frame and to one with a
+# normal map; Other is distinct geometry with the free material. Their smooth vertex
+# normals are authored: a polygon mesh without normals is faceted.
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Plain" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token subdivisionScheme = "none"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 4, 5, 9, 8, 5, 6, 10, 9, 6, 7, 11, 10, 8, 9, 13, 12, 9, 10, 14, 13, 10, 11, 15, 14]
+        point3f[] points = [(-0.75, -0.75, 0), (-0.25, -0.75, 0.1), (0.25, -0.75, 0.2), (0.75, -0.75, 0), (-0.75, -0.25, 0.2), (-0.25, -0.25, 0), (0.25, -0.25, 0.1), (0.75, -0.25, 0.2), (-0.75, 0.25, 0.1), (-0.25, 0.25, 0.2), (0.25, 0.25, 0), (0.75, 0.25, 0.1), (-0.75, 0.75, 0), (-0.25, 0.75, 0.1), (0.25, 0.75, 0.2), (0.75, 0.75, 0)]
+        normal3f[] normals = [(-0.19245, 0.19245, 0.96225), (-0.19245, 0.19245, 0.96225), (0.0990148, -0.0990148, 0.990148), (0.348155, -0.348155, 0.870388), (0.0990148, -0.0990148, 0.990148), (-0.0498755, 0.0498755, 0.997509), (-0.0498755, 0.0498755, 0.997509), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (-0.0498755, 0.0498755, 0.997509), (-0.19245, 0.19245, 0.96225), (-0.19245, 0.19245, 0.96225), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (-0.19245, 0.19245, 0.96225)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (0.33, 0), (0.33, 0.33), (0, 0.33), (0.33, 0), (0.67, 0), (0.67, 0.33), (0.33, 0.33), (0.67, 0), (1, 0), (1, 0.33), (0.67, 0.33), (0, 0.33), (0.33, 0.33), (0.33, 0.67), (0, 0.67), (0.33, 0.33), (0.67, 0.33), (0.67, 0.67), (0.33, 0.67), (0.67, 0.33), (1, 0.33), (1, 0.67), (0.67, 0.67), (0, 0.67), (0.33, 0.67), (0.33, 1), (0, 1), (0.33, 0.67), (0.67, 0.67), (0.67, 1), (0.33, 1), (0.67, 0.67), (1, 0.67), (1, 1), (0.67, 1)] (interpolation = "faceVarying")
+        double3 xformOp:translate = (-2, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Free>
+    }
+
+    def Mesh "Mapped" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token subdivisionScheme = "none"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 4, 5, 9, 8, 5, 6, 10, 9, 6, 7, 11, 10, 8, 9, 13, 12, 9, 10, 14, 13, 10, 11, 15, 14]
+        point3f[] points = [(-0.75, -0.75, 0), (-0.25, -0.75, 0.1), (0.25, -0.75, 0.2), (0.75, -0.75, 0), (-0.75, -0.25, 0.2), (-0.25, -0.25, 0), (0.25, -0.25, 0.1), (0.75, -0.25, 0.2), (-0.75, 0.25, 0.1), (-0.25, 0.25, 0.2), (0.25, 0.25, 0), (0.75, 0.25, 0.1), (-0.75, 0.75, 0), (-0.25, 0.75, 0.1), (0.25, 0.75, 0.2), (0.75, 0.75, 0)]
+        normal3f[] normals = [(-0.19245, 0.19245, 0.96225), (-0.19245, 0.19245, 0.96225), (0.0990148, -0.0990148, 0.990148), (0.348155, -0.348155, 0.870388), (0.0990148, -0.0990148, 0.990148), (-0.0498755, 0.0498755, 0.997509), (-0.0498755, 0.0498755, 0.997509), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (-0.0498755, 0.0498755, 0.997509), (-0.19245, 0.19245, 0.96225), (-0.19245, 0.19245, 0.96225), (0.0990148, -0.0990148, 0.990148), (0.0990148, -0.0990148, 0.990148), (-0.19245, 0.19245, 0.96225)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (0.33, 0), (0.33, 0.33), (0, 0.33), (0.33, 0), (0.67, 0), (0.67, 0.33), (0.33, 0.33), (0.67, 0), (1, 0), (1, 0.33), (0.67, 0.33), (0, 0.33), (0.33, 0.33), (0.33, 0.67), (0, 0.67), (0.33, 0.33), (0.67, 0.33), (0.67, 0.67), (0.33, 0.67), (0.67, 0.33), (1, 0.33), (1, 0.67), (0.67, 0.67), (0, 0.67), (0.33, 0.67), (0.33, 1), (0, 1), (0.33, 0.67), (0.67, 0.67), (0.67, 1), (0.33, 1), (0.67, 0.67), (1, 0.67), (1, 1), (0.67, 1)] (interpolation = "faceVarying")
+        rel material:binding = </World/Looks/Mapped>
+    }
+
+    def Mesh "Other" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token subdivisionScheme = "none"
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 4, 5, 9, 8, 5, 6, 10, 9, 6, 7, 11, 10, 8, 9, 13, 12, 9, 10, 14, 13, 10, 11, 15, 14]
+        point3f[] points = [(-0.75, -0.75, 0.2), (-0.25, -0.75, 0), (0.25, -0.75, 0.1), (0.75, -0.75, 0.2), (-0.75, -0.25, 0), (-0.25, -0.25, 0.1), (0.25, -0.25, 0.2), (0.75, -0.25, 0), (-0.75, 0.25, 0.2), (-0.25, 0.25, 0.1), (0.25, 0.25, 0), (0.75, 0.25, 0.2), (-0.75, 0.75, 0.1), (-0.25, 0.75, 0.2), (0.25, 0.75, 0), (0.75, 0.75, 0.1)]
+        normal3f[] normals = [(0.365148, -0.182574, 0.912871), (0.09759, -0.19518, 0.9759), (-0.19518, 0.09759, 0.9759), (-0.182574, 0.365148, 0.912871), (0.0990148, -0.0990148, 0.990148), (-0.0499376, 0, 0.998752), (-0.0498755, 0.0498755, 0.997509), (0.0995037, 0, 0.995037), (0, -0.0995037, 0.995037), (0, 0.0499376, 0.998752), (0, 0.0499376, 0.998752), (0, -0.0995037, 0.995037), (0.19245, -0.19245, 0.96225), (0.19518, -0.09759, 0.9759), (-0.0990148, 0.0990148, 0.990148), (-0.365148, 0.182574, 0.912871)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (0.33, 0), (0.33, 0.33), (0, 0.33), (0.33, 0), (0.67, 0), (0.67, 0.33), (0.33, 0.33), (0.67, 0), (1, 0), (1, 0.33), (0.67, 0.33), (0, 0.33), (0.33, 0.33), (0.33, 0.67), (0, 0.67), (0.33, 0.33), (0.67, 0.33), (0.67, 0.67), (0.33, 0.67), (0.67, 0.33), (1, 0.33), (1, 0.67), (0.67, 0.67), (0, 0.67), (0.33, 0.67), (0.33, 1), (0, 1), (0.33, 0.67), (0.67, 0.67), (0.67, 1), (0.33, 1), (0.67, 0.67), (1, 0.67), (1, 1), (0.67, 1)] (interpolation = "faceVarying")
+        double3 xformOp:translate = (2, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Free>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Free"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Free/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color = (0.75, 0.6, 0.4)
+                token outputs:out
+            }
+        }
+
+        def Material "Mapped"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Mapped/Surface.outputs:out>
+
+            def Shader "NormalMap"
+            {
+                uniform token info:id = "ND_normalmap_float"
+                float3 inputs:in = (0.55, 0.5, 0.9)
+                float3 outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color = (0.4, 0.6, 0.75)
+                vector3f inputs:normal.connect = </World/Looks/Mapped/NormalMap.outputs:out>
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        asset inputs:texture:file = @environment.ppm@
+        float inputs:intensity = 1
+    }
+}

@@ -1,0 +1,149 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Material outputs as AOVs through USD materials
+# (SceneOptions::materialOutputs; prism_material_aovs_usd_test). An
+# orthographic camera sees 20 x 8 pixels of 0.25 units: quad A in columns
+# 1-5, B in 8-11, C in 14-18; columns 0, 6, 7, 12, 13 and 19 miss. B and C
+# have the same network with other values, so they share one render
+# program (a template); their outputs must still give their own values.
+def Xform "World"
+{
+    def Mesh "QuadA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.25, -1, 0), (-1, -1, 0), (-1, 1, 0), (-2.25, 1, 0)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/A>
+    }
+
+    def Mesh "QuadB" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -1, 0), (0.5, -1, 0), (0.5, 1, 0), (-0.5, 1, 0)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/B>
+    }
+
+    def Mesh "QuadC" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1, -1, 0), (2.25, -1, 0), (2.25, 1, 0), (1, 1, 0)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/C>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "A"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/A/Surface.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./pixel_centers_texels.ppm@ (
+                    colorSpace = "lin_rec709"
+                )
+                color3f outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/A/Image.outputs:out>
+                float inputs:specular_roughness = 0.3
+                token outputs:out
+            }
+        }
+
+        def Material "B"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/B/Surface.outputs:out>
+
+            def NodeGraph "NG"
+            {
+                float outputs:rough.connect = </World/Looks/B/NG/Mul.outputs:out>
+
+                def Shader "Mul"
+                {
+                    uniform token info:id = "ND_multiply_float"
+                    float inputs:in1 = 0.4
+                    float inputs:in2 = 0.5
+                    float outputs:out
+                }
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.1, 0.2, 0.4)
+                float inputs:specular_roughness.connect = </World/Looks/B/NG.outputs:rough>
+                token outputs:out
+            }
+        }
+
+        def Material "C"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/C/Surface.outputs:out>
+
+            def NodeGraph "NG"
+            {
+                float outputs:rough.connect = </World/Looks/C/NG/Mul.outputs:out>
+
+                def Shader "Mul"
+                {
+                    uniform token info:id = "ND_multiply_float"
+                    float inputs:in1 = 1.2
+                    float inputs:in2 = 0.5
+                    float outputs:out
+                }
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.3, 0.2, 0.1)
+                float inputs:specular_roughness.connect = </World/Looks/C/NG.outputs:rough>
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 50
+        float verticalAperture = 20
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

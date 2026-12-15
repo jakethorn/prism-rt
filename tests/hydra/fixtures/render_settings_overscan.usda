@@ -1,0 +1,54 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+    subLayers = [@parity.usda@]
+)
+
+# dataWindowNDC reaching outside the image (overscan) on the left, bottom and
+# top of the 96x64 frame, and one entirely inside it: both front ends render
+# only the part inside the frame (columns 0-71 of the first, all rows) and
+# warn about the rest.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (96, 64)
+        rel products = [</Render/Products/Overscan>, </Render/Products/Inside>]
+    }
+
+    def Scope "Products"
+    {
+        def RenderProduct "Overscan"
+        {
+            uniform float4 dataWindowNDC = (-0.25, -0.1, 0.75, 1.2)
+            uniform token productName = "overscan_window.exr"
+            rel orderedVars = [</Render/Vars/Color>, </Render/Vars/Normal>]
+        }
+
+        def RenderProduct "Inside"
+        {
+            uniform float4 dataWindowNDC = (0.1, 0.1, 0.9, 0.9)
+            uniform token productName = "overscan_inside.exr"
+            rel orderedVars = [</Render/Vars/Color>]
+        }
+    }
+
+    def Scope "Vars"
+    {
+        def RenderVar "Color"
+        {
+            uniform token dataType = "color4f"
+            uniform string sourceName = "color"
+        }
+
+        def RenderVar "Normal"
+        {
+            uniform token dataType = "normal3f"
+            uniform string sourceName = "normal"
+        }
+    }
+}

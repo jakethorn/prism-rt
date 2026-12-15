@@ -1,0 +1,113 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Two MaterialX materials that differ only in the name of the primvar they
+# read through geompropvalue: the left plane reads tint_a (red), the right
+# plane tint_b (green). Each material must read its own primvar.
+def Xform "World"
+{
+    def Mesh "PlaneA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, -0.5, 0), (-0.1, -0.5, 0), (-0.1, 0.5, 0), (-1, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        color3f[] primvars:tint_a = [(0.8, 0.1, 0.1)] (
+            interpolation = "constant"
+        )
+        color3f[] primvars:tint_b = [(0.1, 0.1, 0.8)] (
+            interpolation = "constant"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/A>
+    }
+
+    def Mesh "PlaneB" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.1, -0.5, 0), (1, -0.5, 0), (1, 0.5, 0), (0.1, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        color3f[] primvars:tint_a = [(0.8, 0.1, 0.1)] (
+            interpolation = "constant"
+        )
+        color3f[] primvars:tint_b = [(0.1, 0.8, 0.1)] (
+            interpolation = "constant"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/B>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "A"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/A/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/A/Tint.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Tint"
+            {
+                uniform token info:id = "ND_geompropvalue_color3"
+                string inputs:geomprop = "tint_a"
+                color3f outputs:out
+            }
+        }
+
+        def Material "B"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/B/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/B/Tint.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Tint"
+            {
+                uniform token info:id = "ND_geompropvalue_color3"
+                string inputs:geomprop = "tint_b"
+                color3f outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 50
+        float horizontalAperture = 10
+        float verticalAperture = 5
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

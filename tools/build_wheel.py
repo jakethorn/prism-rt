@@ -1,0 +1,1103 @@
+#!/usr/bin/env python3
+"""Builds the prismrt wheel from a configured and built PrismRT build tree.
+
+    python tools/build_wheel.py --build-dir <build dir> [--config RelWithDebInfo]
+                                [--out <dir>] [--no-usd] [--split]
+
+The build tree already holds the package (``<build>/python/prismrt``: the
+nanobind extensions, the .py files, the stubs) and knows where every
+dependency lives (``prism-runtime.json``, ``python_config/<config>/
+_build_config.py``, ``CMakeCache.txt``). This script assembles the wheel
+from them with the standard library only (docs/python_build.md, "Wheel"):
+
+- ``prismrt/``: the package; ``_build_config.py`` is replaced by a packaged
+  one (paths relative to the package, docs in prismrt/_dll.py);
+- ``prismrt/bin/``: prism.dll, prism_usd.dll and every DLL they need
+  (found by walking the PE import tables, delay-loaded imports included,
+  from the extension modules and the dynamically loaded libraries: the MDL
+  SDK and its nv_openimageio plugin, OIDN's device modules, DXC), the MSVC
+  C++ runtime; system DLLs stay out; no PDBs;
+- ``prismrt/bin/vk_oidn/``: vk_oidn's prefilter weights (the Vulkan denoiser);
+- ``prismrt/usd/``: the USD build prism_usd links (its DLLs, lib/usd plug-in
+  resources and plugin/usd, without Storm, GL, usdview and the execution
+  system: USD_UNUSED), found only by ``prismrt.usd``; plugin/usd also holds
+  the pbrt-v4 and Mitsuba 3 scene plugins (SCENE_PLUGINS), which USD finds
+  there by itself;
+- ``prismrt/materialx/libraries``: the MaterialX data libraries;
+- ``prismrt/licenses/``: the licences of everything bundled.
+
+--split writes four wheels instead, each under PyPI's default 100 MiB file
+limit, with the same files: ``prismrt`` (the package, prism.dll,
+prism_usd.dll, resources), ``prismrt-core`` (every other DLL, USD, the
+MaterialX libraries), ``prismrt-mdl`` (the MDL SDK) and ``prismrt-denoiser``
+(OIDN, the vk_oidn weights). ``prismrt`` requires the other three, all
+pinned to one version (write_split_wheels), so ``pip install prismrt``
+brings all four. A wheel over the size limit fails the build
+(check_split_sizes).
+
+On macOS (arm64) tools/wheel_macos.py does the walk (Mach-O load commands),
+rewrites the bundled libraries' install names and rpaths, and writes the
+same wheels; on Linux (x86_64) tools/wheel_linux.py does the same with the
+ELF dynamic sections and $ORIGIN run paths.
+
+The wheel is reproducible: entries sorted, timestamps from SOURCE_DATE_EPOCH
+or the last commit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import textwrap
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TAG_PLATFORM = "win_amd64"
+
+# Loaded at run time by name (not imported), so the walk starts from them too.
+MDL_LIBRARIES = ("libmdl_sdk.dll", "nv_openimageio.dll")
+# The MSVC C++ runtime ships with the wheel (Visual Studio's redistributable
+# files): msvcp140 is not part of Windows or Python.
+MSVC_RUNTIME = re.compile(r"^(msvcp140(_\w+)?|vcruntime140(_\w+)?|concrt140|vcomp140)\.dll$", re.I)
+# prism.dll imports the Vulkan loader, which machines without a GPU driver
+# lack: it ships (PRISM_VULKAN_LOADER, else System32's copy), as in
+# tools/package_windows.ps1.
+VULKAN_LOADER = "vulkan-1.dll"
+# USD plug-ins (plugin/usd) the wheel carries: the shader definitions, and
+# Hio's OpenEXR reader, through which the pbrt-v4 scene plugin reads the .exr
+# maps of environment lights.
+USD_PLUGINS = ("usdShaders", "sdrGlslfx", "hioOpenEXR")
+# Libraries of the USD build that nothing in the wheel imports or loads:
+# Storm, GL, usdview, the execution system, imaging adapters and baking
+# (prism_usd uses only usdImaging's material helpers). Their plug-in
+# resource directories under lib/usd stay out too (USD's top-level
+# plugInfo.json includes the directories by wildcard).
+USD_UNUSED = {
+    "usd_boost", "usd_ef", "usd_esf", "usd_esfUsd", "usd_exec", "usd_execGeom", "usd_execIr", "usd_execUsd",
+    "usd_garch", "usd_glf", "usd_hdGp", "usd_hdSt", "usd_hdx", "usd_hgi", "usd_hgiGL", "usd_hgiInterop",
+    "usd_pegtl", "usd_usdAppUtils", "usd_usdBakeMtlx", "usd_usdExecImaging", "usd_usdHydra", "usd_usdImagingGL",
+    "usd_usdIrImaging", "usd_usdProcImaging", "usd_usdSkelImaging", "usd_usdviewq", "usd_usdVolImaging", "usd_vdf",
+}
+USD_UNUSED_RESOURCES = {
+    "esf", "esfUsd", "exec", "execGeom", "execIr", "execUsd", "glf", "hdGp", "hdSt", "hdx", "hgiGL", "usdHydra",
+    "usdExecImaging", "usdImagingGL", "usdIrImaging", "usdProcImaging", "usdSkelImaging", "usdVolImaging",
+}
+# vk_oidn's prefilter networks, read at run time from vk_oidn/ beside prism.dll
+# (or PRISM_VK_OIDN_WEIGHTS; src/device/vulkan/vulkan_denoiser.cpp).
+VK_OIDN_WEIGHTS = ("rt_alb", "rt_alb_large", "rt_nrm", "rt_nrm_large")
+OIDN_LIBRARY = re.compile(r"^OpenImageDenoise.*\.dll$", re.I)
+# The stable ABI (nanobind's STABLE_ABI, Python 3.12 and later): one prismrt
+# wheel for every later CPython. The companion packages hold no extension
+# module, so they are tagged for any Python 3.
+MINIMUM_PYTHON = (3, 12)
+ABI_TAG = "cp312-abi3"
+COMPANION_TAG = "py3-none"
+
+
+def wheel_tag(name: str, platform: str) -> str:
+    """The wheel tag of the distribution `name` (import-name style) for `platform`."""
+    return f"{ABI_TAG if name == 'prismrt' else COMPANION_TAG}-{platform}"
+
+
+def check_stable_abi(extensions: list[Path]) -> None:
+    """Fails unless the extension modules use the stable ABI (`_prism.abi3.so`,
+    or `_prism.pyd` on Windows, which has no ABI suffix) and this script runs on
+    Python 3.12 or later."""
+    if sys.version_info[:2] < MINIMUM_PYTHON:
+        raise SystemExit(f"Python {MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]} or later is needed (the stable ABI)")
+    for extension in extensions:
+        if not (".abi3." in extension.name or re.fullmatch(r"_prism\w*\.pyd", extension.name)):
+            raise SystemExit(f"{extension.name} does not use the stable ABI: configure with Python "
+                             f"{MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]} or later (docs/python.md)")
+
+
+# --split: the companion packages, (import name, distribution name, summary).
+SPLIT_CORE = ("prismrt_core", "prismrt-core",
+              "PrismRT path tracer: native libraries (OpenUSD, MaterialX, Embree, oneTBB, OpenImageIO, "
+              "OpenColorIO, DXC)")
+SPLIT_MDL = ("prismrt_mdl", "prismrt-mdl", "PrismRT path tracer: the NVIDIA MDL SDK that compiles its MaterialX materials")
+SPLIT_DENOISER = ("prismrt_denoiser", "prismrt-denoiser",
+                  "PrismRT path tracer: the denoisers (Open Image Denoise, and vk_oidn's prefilter weights "
+                  "where the Vulkan device is built)")
+# Licence files (by name prefix) that go with each split package besides the
+# core's; the PrismRT licence and the third-party notices go into every one.
+SPLIT_LICENSES = {
+    "prismrt": ("vk_oidn", "oidn-weights", "nanobind", "tinygltf", "nlohmann", "tinyobjloader", "OpenSubdiv",
+                 "MaterialX"),
+    "prismrt_mdl": ("MDL-SDK",),
+    "prismrt_denoiser": ("OpenImageDenoise", "vk_oidn", "oidn-weights"),
+}
+SPLIT_LICENSES_NOT_CORE = ("MDL-SDK", "OpenImageDenoise", "vk_oidn", "oidn-weights", "nanobind", "tinygltf",
+                           "nlohmann", "tinyobjloader", "OpenSubdiv")
+# Licences of code compiled into the prism library (src/core/rng.h, the OBJ
+# face loop): in whichever wheel holds that library on the platform
+# (add_prism_library_licenses; tools/ci/check_dists.py checks the wheels).
+PRISM_LIBRARY = re.compile(r"^(lib)?prism\.(so|dll|dylib)$")
+PRISM_LIBRARY_LICENSES = ("NVIDIA-OptiX-samples-LICENSE.txt", "embree-tinyobj-example-LICENSE.txt")
+# Provided by the interpreter.
+PYTHON_DLL = re.compile(r"^python3\d*\.dll$", re.I)
+
+
+# The pbrt-v4 and Mitsuba 3 scene plugins (OpenUSD file format plugins,
+# docs/scene_plugins.md) that ship beside USD: (CMake cache or environment
+# variable naming the prefix, plug-in name). tools/build_scene_plugins.py
+# installs each prefix with plugin/usd/<name>.<ext>, plugin/usd/<name>/resources
+# and share/licenses/<name>.
+SCENE_PLUGINS = (("PRISM_USD_PBRT_ROOT", "usdPbrt"), ("PRISM_USD_MITSUBA_ROOT", "usdMitsuba"))
+
+
+def scene_plugins(cache: dict[str, str], extension: str) -> list[tuple[str, Path]]:
+    """(plug-in name, prefix) of each scene plugin, from the build's CMake
+    cache or the environment. Every one is required: a wheel or package with
+    USD carries them all."""
+    found, problems = [], []
+    for variable, name in SCENE_PLUGINS:
+        value = cache.get(variable) or os.environ.get(variable, "")
+        prefix = Path(value) if value else None
+        library = prefix / "plugin/usd" / f"{name}{extension}" if prefix else None
+        if not prefix:
+            problems.append(f"{name}: set {variable} (tools/build_scene_plugins.py)")
+        elif not (library.is_file() and (prefix / "plugin/usd" / name / "resources/plugInfo.json").is_file()):
+            problems.append(f"{name}: {prefix} has no plugin/usd/{name}{extension} and {name}/resources")
+        else:
+            found.append((name, prefix.resolve()))
+    if problems:
+        raise SystemExit("scene plugins missing:\n  " + "\n  ".join(problems))
+    return found
+
+
+def copy_scene_plugin_resources(plugins: list[tuple[str, Path]], destination: Path) -> None:
+    """Each scene plugin's plugInfo.json folder into `destination` (USD's
+    plugin/usd, whose plugInfo.json includes */resources/)."""
+    for name, prefix in plugins:
+        copy_tree(prefix / "plugin/usd" / name, destination / name)
+
+
+def scene_plugin_licenses(plugins: list[tuple[str, Path]], out: Path) -> list[str]:
+    """Copies each scene plugin's licence files (share/licenses/<name>) to
+    `out` as <name>-<file>; returns the plugins without a LICENSE."""
+    absent = []
+    for name, prefix in plugins:
+        folder = prefix / "share/licenses" / name
+        if not (folder / "LICENSE").is_file():
+            absent.append(name)
+            continue
+        for found in sorted(folder.iterdir()):
+            if found.is_file():
+                copy(found, out / f"{name}-{found.name}")
+    return absent
+
+
+# The scene plugin fixtures: (file, camera).
+SCENE_PLUGIN_FIXTURES = (("small.pbrt", "/Scene/Cameras/Camera"), ("small_mitsuba.xml", "/Scene/Cameras/Main"))
+SCENE_PLUGIN_CHECK = """
+import sys
+from pxr import Usd, UsdGeom
+import numpy
+import prismrt
+import prismrt.usd
+renderer = prismrt.Renderer(disable_vulkan=True, cache_directory=sys.argv[1])
+for path, camera in zip(sys.argv[2::2], sys.argv[3::2]):
+    stage = Usd.Stage.Open(path)
+    assert stage, path
+    gprims = [p for p in stage.Traverse() if p.IsA(UsdGeom.Gprim)]
+    assert gprims and stage.GetPrimAtPath(camera), (path, len(gprims))
+    scene = renderer.create_scene()
+    loaded = prismrt.usd.load(scene, path)
+    assert loaded.renderable_placements > 0 and camera in loaded.cameras, path
+    scene.commit()
+    session = renderer.create_session(scene, device="cpu", allow_fallback=False, width=16, height=16,
+                                      camera=camera, samples=4, adaptive_threshold=0.0, seed=1)
+    pixels = numpy.asarray(session.render().aovs["color"])
+    assert numpy.isfinite(pixels).all() and pixels.max() > 0, path
+    print(path, len(gprims), "gprims", loaded.renderable_placements, "placements")
+"""
+
+
+def check_scene_plugins(python: Path, render: Path) -> None:
+    """Opens the pbrt-v4 and Mitsuba 3 fixtures with a release package alone
+    (tools/package_*): USD finds the scene plugins in its plugin/usd without
+    PXR_PLUGINPATH_NAME (the launchers do not name them). Through pxr's
+    Usd.Stage.Open, prismrt.usd (geometry and camera, a CPU render that is not
+    black) and the command line. `python` and `render` are the package's
+    Python and command-line launchers."""
+    fixtures = ROOT / "tests/hydra/fixtures/scene_plugins"
+    with tempfile.TemporaryDirectory() as directory:
+        # A script file: a Windows launcher (.bat) passes no multi-line -c argument.
+        script = Path(directory) / "scene_plugin_check.py"
+        script.write_text(SCENE_PLUGIN_CHECK, encoding="utf-8")
+        arguments = [str(python), str(script), str(Path(directory) / "cache")]
+        for file, camera in SCENE_PLUGIN_FIXTURES:
+            arguments += [str(fixtures / file), camera]
+        result = subprocess.run(arguments, capture_output=True, text=True, errors="replace", timeout=600)
+        if result.returncode != 0:
+            raise SystemExit(f"the package does not open the scene plugin fixtures:\n{result.stdout}{result.stderr}")
+        print(result.stdout.strip())
+        for file, camera in SCENE_PLUGIN_FIXTURES:
+            image = Path(directory) / f"{file}.exr"
+            run = subprocess.run(
+                [str(render), "--scene", str(fixtures / file), "--camera", camera,
+                 "--device", "cpu", "--width", "16", "--height", "16", "--spp", "1", "--denoise", "none",
+                 "--output", str(image)],
+                env={**os.environ, "PRISM_CACHE_DIR": str(Path(directory) / "cache")},
+                capture_output=True, text=True, errors="replace", timeout=300)
+            if run.returncode != 0 or not image.is_file():
+                raise SystemExit(f"the packaged command line failed on {file} ({run.returncode}):\n"
+                                 f"{run.stdout}{run.stderr}")
+
+
+# --- PE import tables -------------------------------------------------------
+
+def pe_imports(path: Path) -> list[str]:
+    """The DLL names a PE file imports, delay-loaded ones included."""
+    data = path.read_bytes()
+    if data[:2] != b"MZ":
+        raise ValueError(f"{path}: not a PE file")
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError(f"{path}: not a PE file")
+    sections_count = struct.unpack_from("<H", data, pe + 6)[0]
+    optional_size = struct.unpack_from("<H", data, pe + 20)[0]
+    optional = pe + 24
+    magic = struct.unpack_from("<H", data, optional)[0]
+    directories = optional + (112 if magic == 0x20B else 96)
+    sections = []
+    for i in range(sections_count):
+        base = optional + optional_size + 40 * i
+        virtual_size, virtual_address, raw_size, raw_pointer = struct.unpack_from("<IIII", data, base + 8)
+        sections.append((virtual_address, max(virtual_size, raw_size), raw_pointer))
+
+    def offset(rva: int) -> int:
+        for address, size, pointer in sections:
+            if address <= rva < address + size:
+                return rva - address + pointer
+        raise ValueError(f"{path}: RVA {rva:#x} outside the sections")
+
+    def name_at(rva: int) -> str:
+        start = offset(rva)
+        return data[start:data.index(b"\0", start)].decode("ascii")
+
+    names = []
+    import_rva = struct.unpack_from("<I", data, directories + 8 * 1)[0]
+    if import_rva:
+        entry = offset(import_rva)
+        while True:
+            fields = struct.unpack_from("<IIIII", data, entry)
+            if not any(fields):
+                break
+            names.append(name_at(fields[3]))
+            entry += 20
+    delay_rva = struct.unpack_from("<I", data, directories + 8 * 13)[0]
+    if delay_rva:
+        entry = offset(delay_rva)
+        while True:
+            fields = struct.unpack_from("<IIIIIIII", data, entry)
+            if not any(fields):
+                break
+            names.append(name_at(fields[1]))
+            entry += 32
+    return names
+
+
+# --- the build tree ---------------------------------------------------------
+
+def cmake_cache(build: Path) -> dict[str, str]:
+    values = {}
+    for line in (build / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace").splitlines():
+        match = re.match(r"^([A-Za-z0-9_.\-]+):[A-Z]+=(.*)$", line)
+        if match:
+            values[match.group(1)] = match.group(2)
+    return values
+
+
+def load_build_config(path: Path) -> dict:
+    """The CMake-generated _build_config.py (our own file) as a dict."""
+    namespace: dict = {}
+    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), namespace)
+    return namespace
+
+
+def system_directory() -> Path:
+    return Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+
+
+def msvc_redist_directory() -> Path | None:
+    """Visual Studio's newest x64 CRT redistributable folder."""
+    vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
+        "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not vswhere.exists():
+        return None
+    install = subprocess.run([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"],
+                             capture_output=True, text=True).stdout.strip()
+    if not install:
+        return None
+    candidates = sorted(Path(install, "VC/Redist/MSVC").glob("*/x64/Microsoft.VC14*.CRT"))
+    return candidates[-1] if candidates else None
+
+
+class Resolver:
+    """Finds each imported DLL in the build's DLL directories (in their
+    order, as prismrt/_dll.py preloads the first copy) and walks the imports."""
+
+    def __init__(self, directories: list[Path], crt: Path | None):
+        self.directories = [d for d in directories if d.is_dir()]
+        self.crt = crt
+        self.system = system_directory()
+        self.found: dict[str, Path] = {}       # lower-case name -> source file
+        self.parents: dict[str, str] = {}      # lower-case name -> first importer
+        self.missing: dict[str, str] = {}
+
+    def locate(self, name: str) -> Path | None:
+        key = name.lower()
+        if MSVC_RUNTIME.match(name):
+            for directory in ([self.crt] if self.crt else []) + [self.system]:
+                if (directory / name).exists():
+                    return directory / name
+            return None
+        if key == VULKAN_LOADER:
+            for candidate in (os.environ.get("PRISM_VULKAN_LOADER"), self.system / name):
+                if candidate and Path(candidate).is_file():
+                    return Path(candidate)
+            return None
+        for directory in self.directories:
+            candidate = directory / name
+            if candidate.exists():
+                return candidate
+        return None
+
+    def is_system(self, name: str) -> bool:
+        lower = name.lower()
+        if lower.startswith(("api-ms-win-", "ext-ms-")) or PYTHON_DLL.match(name):
+            return True
+        if MSVC_RUNTIME.match(name) or lower == VULKAN_LOADER:
+            return False
+        return (self.system / name).exists()
+
+    def walk(self, root: Path) -> None:
+        pending = [root]
+        while pending:
+            current = pending.pop()
+            for name in pe_imports(current):
+                key = name.lower()
+                if key in self.found or key in self.missing or self.is_system(name):
+                    continue
+                source = self.locate(name)
+                if source is None:
+                    self.missing[key] = current.name
+                    continue
+                self.found[key] = source
+                self.parents[key] = current.name
+                pending.append(source)
+
+
+# --- assembling -------------------------------------------------------------
+
+def copy(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+
+
+def copy_tree(source: Path, destination: Path, skip=(".pdb", ".lib", ".exp", ".ilk"), skip_dirs=()) -> None:
+    """Copies the files of a tree, except those with a `skip` suffix and
+    those under a top-level directory named in `skip_dirs`."""
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+        if relative.parts[0] in skip_dirs:
+            continue
+        if path.is_file() and path.suffix.lower() not in skip and "__pycache__" not in path.parts:
+            copy(path, destination / relative)
+
+
+def copy_resources(package: Path, with_usd: bool) -> None:
+    """The data files the libraries find one directory above their own
+    (bin/..), the same on every platform: the default dome texture, used
+    when USD's is not available, and with USD the material preview's stage."""
+    copy_tree(ROOT / "resources/default_dome", package / "resources/default_dome")
+    if with_usd:
+        copy_tree(ROOT / "resources/shaderball", package / "resources/shaderball", skip=(".gitattributes",))
+        copy(ROOT / "resources/material_preview.usda", package / "resources/material_preview.usda")
+
+
+def read_version() -> str:
+    """The version CMakeLists.txt states: project(PrismRT VERSION x.y.z) plus PRISM_VERSION_SUFFIX."""
+    text = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    base = re.search(r"^project\(PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M)
+    suffix = re.search(r'^set\(PRISM_VERSION_SUFFIX\s+"([^"]*)"\)', text, re.M)
+    if not base or suffix is None:
+        raise SystemExit("CMakeLists.txt: cannot read project(PrismRT VERSION ...) and PRISM_VERSION_SUFFIX")
+    return base.group(1) + suffix.group(1)
+
+
+def source_date_epoch() -> int:
+    if os.environ.get("SOURCE_DATE_EPOCH"):
+        return int(os.environ["SOURCE_DATE_EPOCH"])
+    completed = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct"], capture_output=True, text=True)
+    return int(completed.stdout.strip()) if completed.returncode == 0 and completed.stdout.strip() else 315532800
+
+
+def license_name(component: str, source: Path) -> str:
+    """The name a licence file of `component` gets: the component, then the
+    source's name, without repeating either: OpenUSD-NOTICE and NOTICE.txt
+    give OpenUSD-NOTICE.txt, DXC and DXC-LICENSE.txt give DXC-LICENSE.txt."""
+    if source.name.startswith(component + "-"):
+        return source.name
+    if component.endswith(source.stem):
+        return component + source.suffix
+    return f"{component}-{source.name}"
+
+
+# The ICU major version tools/licenses/ICU-LICENSE.txt is the licence of
+# (ICU 73.2's LICENSE; ICU 74 and later use the Unicode License V3).
+ICU_LICENSE_MAJOR = "73"
+
+
+def usdview_licenses(out: Path, pyside_version: str, site_packages: str, qt_files: str, packaging: str,
+                     icu_major: str | None) -> None:
+    """Writes the licences of the Qt for Python and Qt files a package with
+    usdview ships (from tools/licenses: the LGPL-3.0 and GPL-3.0 texts, Qt's
+    third-party notices, the notice saying where the files and their source
+    are), ICU's when the package ships ICU (`icu_major`, the Linux wheel's)
+    and PyOpenGL's. `site_packages` is the site-packages folder relative to the
+    package, `qt_files` where the Qt libraries and plug-ins are in PySide6, and
+    `packaging` what the packaging script did to the wheels' files."""
+    tracked = ROOT / "tools/licenses"
+    notices = (tracked / "Qt-third-party-notices.txt").read_text(encoding="utf-8")
+    if not notices.startswith(f"Third-party code in Qt {pyside_version} "):
+        raise SystemExit(f"tools/licenses/Qt-third-party-notices.txt is not for Qt {pyside_version}: "
+                         "run tools/qt_third_party_notices.py")
+    out.mkdir(parents=True, exist_ok=True)
+    for name in ("Qt-LGPL-3.0.txt", "Qt-GPL-3.0.txt", "Qt-third-party-notices.txt", "PyOpenGL-LICENSE.txt"):
+        shutil.copy2(tracked / name, out / name)
+    icu = ""
+    if icu_major:
+        if icu_major != ICU_LICENSE_MAJOR:
+            raise SystemExit(f"PySide6 ships ICU {icu_major}; tools/licenses/ICU-LICENSE.txt is ICU "
+                             f"{ICU_LICENSE_MAJOR}'s: replace it with the bundled version's LICENSE")
+        shutil.copy2(tracked / "ICU-LICENSE.txt", out / "ICU-LICENSE.txt")
+        icu = "\n\n" + textwrap.fill(f"Qt loads the ICU {icu_major} libraries shipped with it (libicu* beside the "
+                                     "Qt libraries), whose licence is ICU-LICENSE.txt.", 76)
+    major_minor = ".".join(pyside_version.split(".")[:2])
+    notice = (tracked / "PySide6-Qt-NOTICE.txt").read_text(encoding="utf-8")
+    notice = (notice.replace("@PYSIDE6_VERSION@", pyside_version).replace("@QT_VERSION@", pyside_version)
+              .replace("@QT_MAJOR_MINOR@", major_minor).replace("@SITE_PACKAGES@", site_packages)
+              .replace("@QT_FILES@", qt_files).replace("@PACKAGING@", textwrap.fill(packaging, 76))
+              .replace("@ICU@", icu))
+    (out / "PySide6-Qt-NOTICE.txt").write_text(notice, encoding="utf-8")
+
+
+def licenses(stage: Path, runtime: dict, cache: dict, image_bin: Path, with_usd: bool) -> list[str]:
+    """Copies the licence files of what the wheel bundles; returns the
+    components without one."""
+    out = stage / "prismrt/licenses"
+    absent = []
+
+    def take(component: str, *candidates) -> None:
+        for candidate in candidates:
+            if candidate and Path(candidate).is_file():
+                copy(Path(candidate), out / license_name(component, Path(candidate)))
+                return
+        absent.append(component)
+
+    take("PrismRT", ROOT / "LICENSE")
+    if (ROOT / "NOTICE").is_file():
+        take("PrismRT-NOTICE", ROOT / "NOTICE")
+    take("THIRD_PARTY_NOTICES", ROOT / "THIRD_PARTY_NOTICES.md")
+    tbb_root = Path(runtime["tbbRuntime"]).parents[2] if runtime.get("tbbRuntime") else None
+    take("oneTBB", tbb_root and tbb_root / "LICENSE.txt")
+    if tbb_root and (tbb_root / "third-party-programs.txt").is_file():
+        copy(tbb_root / "third-party-programs.txt", out / "oneTBB-third-party-programs.txt")
+    embree_root = Path(runtime.get("embreeRuntime") or runtime.get("embreeBuildRuntime")).parent
+    take("Embree", embree_root / "doc/LICENSE.txt", embree_root / "LICENSE.txt")
+    if (embree_root / "doc/third-party-programs.txt").is_file():
+        copy(embree_root / "doc/third-party-programs.txt", out / "Embree-third-party-programs.txt")
+    if runtime.get("oidnRuntime"):
+        doc = Path(runtime["oidnRuntime"]).parent / "share/doc/OpenImageDenoise"
+        take("OpenImageDenoise", doc / "LICENSE.txt")
+        for name in ("third-party-programs.txt", "third-party-programs-oneTBB.txt"):
+            if (doc / name).is_file():
+                copy(doc / name, out / f"OpenImageDenoise-{name}")
+    if runtime.get("vkOidnRoot"):
+        vk = Path(runtime["vkOidnRoot"])
+        take("vk_oidn", vk / "LICENSE")
+        take("vk_oidn-NOTICE", vk / "NOTICE")
+        take("oidn-weights", vk / "prefilter/LICENSE-oidn-weights.txt")
+    mdl = Path(runtime["mdlSdkRoot"])
+    for name in ("LICENSE.md", "LICENSE_THIRDPARTY.md", "LICENSE_IMAGES.md"):
+        take(f"MDL-SDK-{Path(name).stem}", mdl / name)
+    materialx = Path(runtime["materialXRoot"])
+    take("MaterialX", materialx / "LICENSE")
+    if (materialx / "THIRD-PARTY.md").is_file():
+        copy(materialx / "THIRD-PARTY.md", out / "MaterialX-THIRD-PARTY.md")
+    subdiv = Path(runtime.get("openSubdivRoot") or "")
+    take("OpenSubdiv", subdiv / "LICENSE.txt", ROOT / "tools/licenses/OpenSubdiv-LICENSE.txt")
+    if with_usd:
+        usd = Path(runtime["usdRoot"])
+        take("OpenUSD", usd / "LICENSE.txt")
+        take("OpenUSD-NOTICE", usd / "NOTICE.txt")
+        extension = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+        absent += scene_plugin_licenses(scene_plugins(cache, extension), out)
+    # DXC (NCSA) from the Vulkan SDK, whose licence file covers its components.
+    dxc = Path(cache.get("PRISM_DXC_EXECUTABLE", ""))
+    if dxc.is_file():
+        take("DXC", ROOT / "tools/licenses/DXC-LICENSE.txt")
+        sdk_license = dxc.parent.parent / "Licenses/LICENSE.txt"
+        if sdk_license.is_file():
+            copy(sdk_license, out / "VulkanSDK-LICENSE.txt")
+    if (stage / "prismrt/bin" / VULKAN_LOADER).is_file():
+        take("Vulkan-Loader", ROOT / "tools/licenses/Vulkan-Loader-LICENSE.txt")
+    # SPIRV-Cross (Apache-2.0), linked into libprism with the Metal device's SPIRV-Cross path.
+    if cache.get("PRISM_METAL_SPIRV_CROSS", "OFF").upper() in ("ON", "1", "TRUE", "YES"):
+        take("SPIRV-Cross", ROOT / "tools/licenses/SPIRV-Cross-LICENSE.txt")
+    nanobind = Path(cache.get("nanobind_DIR", "")).parent.parent
+    take("nanobind", *sorted(nanobind.glob("nanobind-*.dist-info/licenses/LICENSE")),
+         nanobind / "LICENSE")
+    take("tinygltf", ROOT / "external/tinygltf/LICENSE")
+    # nlohmann/json, bundled by tinygltf and compiled into prism: its MIT notice is
+    # the comment at the top of the single header.
+    header = ROOT / "external/tinygltf/json.hpp"
+    notice = re.search(r"Licensed under the MIT License.*?SOFTWARE\.\n",
+                       header.read_text(encoding="utf-8", errors="replace") if header.is_file() else "", re.S)
+    if notice:
+        (out / "nlohmann-json-LICENSE.txt").write_text(notice.group(0), encoding="utf-8", newline="\n")
+    else:
+        absent.append("nlohmann/json")
+    take("tinyobjloader", ROOT / "external/tinyobj/LICENSE")
+    take("NVIDIA-OptiX-samples", ROOT / "tools/licenses/NVIDIA-OptiX-samples-LICENSE.txt")
+    take("embree-tinyobj-example", ROOT / "tools/licenses/embree-tinyobj-example-LICENSE.txt")
+    # OpenImageIO, OpenColorIO and their dependencies (the image libraries' build
+    # script installs each package's licences to share/licenses/<name>).
+    image_licenses = image_bin.parent / "share/licenses"
+    for found in sorted(image_licenses.rglob("*")) if image_licenses.is_dir() else []:
+        if found.is_file():
+            copy(found, out / "image-libraries" / found.relative_to(image_licenses))
+    for package in ("openimageio", "opencolorio", "openexr", "imath"):
+        if not (image_licenses / package).is_dir():
+            absent.append(f"image library {package}")
+    return absent
+
+
+def packaged_config(usd: bool, msvc_minimum, usd_version, split: bool = False, version: str = "") -> str:
+    """The wheel's _build_config.py. Split, the native libraries are in the
+    companion packages, named as ``@<package>/<path>`` (prismrt/_dll.py)."""
+    core, mdl, denoiser = (f"@{SPLIT_CORE[0]}/", f"@{SPLIT_MDL[0]}/", f"@{SPLIT_DENOISER[0]}/") if split \
+        else ("", "", "")
+    directories = ["bin"] + ([core + "bin", mdl + "bin", denoiser + "bin"] if split else [])
+    environment = {
+        "PRISM_MATERIALX_LIBRARY_PATH": core + "materialx/libraries",
+        # OpenUSD's MaterialX plugin (usdMtlx) otherwise looks in the build machine's MaterialX.
+        "PXR_MTLX_STDLIB_SEARCH_PATHS": core + "materialx/libraries",
+        "PRISM_MATERIALX_MDL": core + "materialx/libraries/mdl",
+        "PRISM_DXC": core + "bin/dxc.exe",
+    }
+    if split:
+        # Beside prism.dll in the single wheel; elsewhere it needs the variable.
+        environment["PRISM_VK_OIDN_WEIGHTS"] = denoiser + "bin/vk_oidn"
+    companions = {}
+    if split:
+        # import name: (pip requirement, required). prismrt requires all three;
+        # the check at import is the safety net for a package removed afterwards.
+        companions = {SPLIT_CORE[0]: (SPLIT_CORE[1], True), SPLIT_MDL[0]: (SPLIT_MDL[1], True),
+                      SPLIT_DENOISER[0]: (SPLIT_DENOISER[1], True)}
+    lines = "".join(f"    {name!r}: {value!r},\n" for name, value in environment.items())
+    return f'''"""Written by tools/build_wheel.py for the wheel: paths relative to the
+package (prismrt/_dll.py)."""
+PACKAGED = True
+VERSION = {version!r}
+COMPANIONS = {companions!r}
+DLL_DIRECTORIES = {directories!r}
+ENVIRONMENT = {{
+{lines}}}
+PRELOAD = {[mdl + "bin/" + name for name in MDL_LIBRARIES]!r}
+USD_DLL_DIRECTORIES = {[core + "usd/lib"] if usd else []!r}
+USD_VERSION = {tuple(usd_version) if usd else ()!r}
+USD_LIBRARY = {core + "usd/lib/usd_usd.dll" if usd else ""!r}
+MSVC_RUNTIME_MINIMUM = {msvc_minimum!r}
+'''
+
+
+def write_path_marker(stages: list[Path], marker: Path) -> None:
+    """prism_paths.txt beside prism.dll: the longest path of the wheels' files
+    relative to site-packages (each stage), with its leading separator. The
+    install root is two levels above bin (site-packages)."""
+    longest_required = longest_all = 0
+    for stage in stages:
+        for path in stage.rglob("*"):
+            if not path.is_file():
+                continue
+            relative = "\\" + path.relative_to(stage).as_posix().replace("/", "\\")
+            longest_all = max(longest_all, len(relative))
+            if not re.match(r"^\\prismrt(_\w+)?\\licenses\\", relative):
+                longest_required = max(longest_required, len(relative))
+    marker.write_text(f"root=..\\..\nrequired={longest_required}\nall={longest_all}\n", encoding="ascii")
+
+
+PRISMRT_SUMMARY = ("Physically based path tracer for USD, glTF and OBJ scenes, with MaterialX materials compiled "
+                   "through NVIDIA MDL; renders on the CPU and the GPU (Vulkan, Metal)")
+
+
+SITE = "https://joaovbs96.github.io/prism-rt/"
+REPOSITORY = "https://github.com/joaovbs96/prism-rt"
+# The README's header image, as a path in the repository; the wheel's
+# description links to it at the tag of the wheel's version (PyPI shows only
+# absolute URLs). Change it here when the file moves.
+HEADER_IMAGE_PATH = "docs/readme/readme_header.jpg"
+HEADER_IMAGE_ALT = ("A mosaic of PrismRT renders: the PrismRT logo, the MaterialEggs countertop, a glass of water, "
+                    "a sports car, the OpenPBR Shader Playground, the Open Chess Set, a glass mug of beads and "
+                    "an iridescent dish with olives")
+PRISMRT_README = ROOT / "python/README.pypi.md"
+MARKDOWN = "text/markdown; charset=UTF-8; variant=GFM"
+
+
+def header_image_url(version: str) -> str:
+    return f"https://raw.githubusercontent.com/joaovbs96/prism-rt/v{version}/{HEADER_IMAGE_PATH}"
+
+
+def long_description(version: str, name: str, summary: str) -> str:
+    """The Markdown description PyPI shows: python/README.pypi.md for prismrt,
+    a short note for each companion package."""
+    if name == "prismrt":
+        return (PRISMRT_README.read_text(encoding="utf-8")
+                .replace("@HEADER_IMAGE@", header_image_url(version))
+                .replace("@HEADER_ALT@", HEADER_IMAGE_ALT))
+    contents = summary.split(": ", 1)[-1]
+    return (f"# {name}\n\n"
+            f"Part of [prismrt](https://pypi.org/project/prismrt/), the Python package of the PrismRT path tracer. "
+            f"It holds {contents}.\n\n"
+            f"`prismrt` depends on it, at the same version, and `pip install prismrt` installs it. "
+            f"It is not meant to be installed alone.\n\n"
+            f"- [prismrt on PyPI](https://pypi.org/project/prismrt/)\n"
+            f"- [Documentation]({SITE})\n"
+            f"- [Source code]({REPOSITORY})\n")
+
+
+def metadata(version: str, name: str = "prismrt", summary: str = PRISMRT_SUMMARY,
+             requires: tuple[str, ...] = ("numpy>=1.24",), extras: dict[str, tuple[str, ...]] | None = None) -> str:
+    readme = long_description(version, name, summary)
+    urls = "".join(f"Project-URL: {label}, {url}\n" for label, url in (
+        ("Homepage", SITE),
+        ("Documentation", SITE),
+        ("Source", REPOSITORY),
+        ("Issues", REPOSITORY + "/issues"),
+        ("Changelog", REPOSITORY + "/blob/main/CHANGELOG.md"),
+        *((("Main package", "https://pypi.org/project/prismrt/"),) if name != "prismrt" else ())))
+    dependencies = "".join(f"Requires-Dist: {r}\n" for r in requires)
+    for extra, extra_requires in (extras or {}).items():
+        dependencies += f"Provides-Extra: {extra}\n"
+        dependencies += "".join(f'Requires-Dist: {r}; extra == "{extra}"\n' for r in extra_requires)
+    return (
+        "Metadata-Version: 2.1\n"
+        f"Name: {name}\n"
+        f"Version: {version}\n"
+        f"Summary: {summary}\n"
+        + urls +
+        "License: Apache-2.0\n"
+        "Keywords: path tracing,rendering,ray tracing,OpenUSD,Hydra,MaterialX,MDL,glTF,Vulkan,Metal\n"
+        "Classifier: Development Status :: 5 - Production/Stable\n"
+        "Classifier: Intended Audience :: Developers\n"
+        "Classifier: License :: OSI Approved :: Apache Software License\n"
+        "Classifier: Operating System :: Microsoft :: Windows\n"
+        "Classifier: Programming Language :: Python :: 3\n"
+        "Classifier: Programming Language :: Python :: 3 :: Only\n"
+        "Classifier: Programming Language :: Python :: 3.12\n"
+        "Classifier: Topic :: Multimedia :: Graphics :: 3D Rendering\n"
+        f"Requires-Python: >={MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]}\n"
+        + dependencies +
+        f"Description-Content-Type: {MARKDOWN}\n"
+        "\n" + readme)
+
+
+def write_wheel(stage: Path, out: Path, version: str, tag: str, epoch: int, name: str = "prismrt",
+                metadata_text: str | None = None) -> Path:
+    """Writes the wheel of the distribution `name` (an import-name style
+    identifier, prismrt or prismrt_core...) from the files under `stage`."""
+    wheel_name = f"{name}-{version}-{tag}.whl"
+    dist_info = f"{name}-{version}.dist-info"
+    files: list[tuple[str, bytes | Path]] = []
+    for path in sorted(stage.rglob("*")):
+        if path.is_file():
+            files.append((path.relative_to(stage).as_posix(), path))
+    # The licence files of the distribution itself (PEP 639): PrismRT's licence
+    # and notices, with the third-party notices of what the wheel bundles. The
+    # licences of each bundled library are under <package>/licenses/.
+    dist_licenses = [ROOT / name for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")]
+    dist_licenses = [path for path in dist_licenses if path.is_file()]
+    text = (metadata_text or metadata(version)).replace("Metadata-Version: 2.1\n", "Metadata-Version: 2.4\n", 1)
+    text = text.replace("License: Apache-2.0\n", "License: Apache-2.0\n" + "".join(
+        f"License-File: {path.name}\n" for path in dist_licenses), 1)
+    for path in dist_licenses:
+        files.append((f"{dist_info}/licenses/{path.name}", path))
+    files.append((f"{dist_info}/METADATA", text.encode()))
+    files.append((f"{dist_info}/WHEEL", (
+        "Wheel-Version: 1.0\nGenerator: prismrt tools/build_wheel.py\nRoot-Is-Purelib: false\n"
+        f"Tag: {tag}\n").encode()))
+    files.append((f"{dist_info}/top_level.txt", f"{name}\n".encode()))
+    timestamp = time.gmtime(max(epoch, 315532800))[:6]
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / wheel_name
+    record = io.StringIO()
+    writer = csv.writer(record, lineterminator="\n")
+    temporary = target.with_suffix(".tmp")
+    with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for arcname, content in files:
+            data = content.read_bytes() if isinstance(content, Path) else content
+            info = zipfile.ZipInfo(arcname, date_time=timestamp)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            # Executables (DXC on macOS and Linux) keep their execute bit: pip
+            # sets it for regular files (S_IFREG) whose recorded mode has one.
+            executable = sys.platform != "win32" and isinstance(content, Path) and os.access(content, os.X_OK)
+            info.external_attr = (0o100755 if executable else 0o644) << 16
+            archive.writestr(info, data, compresslevel=6)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            writer.writerow([arcname, f"sha256={digest}", len(data)])
+        writer.writerow([f"{dist_info}/RECORD", "", ""])
+        info = zipfile.ZipInfo(f"{dist_info}/RECORD", date_time=timestamp)
+        info.external_attr = 0o644 << 16
+        archive.writestr(info, record.getvalue().encode(), compress_type=zipfile.ZIP_DEFLATED)
+    os.replace(temporary, target)
+    return target
+
+
+def split_destination(relative: Path) -> list[str]:
+    """The split packages a file of the single wheel's prismrt/ goes to."""
+    parts = relative.parts
+    if parts[0] == "bin":
+        name = parts[1]
+        if name.lower() in ("prism.dll", "prism_usd.dll", "prism_paths.txt"):
+            return ["prismrt"]
+        if name.lower() in (n.lower() for n in MDL_LIBRARIES):
+            return [SPLIT_MDL[0]]
+        if name == "vk_oidn" or OIDN_LIBRARY.match(name):
+            return [SPLIT_DENOISER[0]]
+        return [SPLIT_CORE[0]]
+    if parts[0] in ("usd", "materialx"):
+        return [SPLIT_CORE[0]]
+    if parts[0] == "licenses":
+        name = parts[1]
+        if name.startswith(("PrismRT", "THIRD_PARTY_NOTICES")):
+            return ["prismrt", SPLIT_CORE[0], SPLIT_MDL[0], SPLIT_DENOISER[0]]
+        packages = [package for package, prefixes in SPLIT_LICENSES.items() if name.startswith(prefixes)]
+        if parts[1:3] == ("image-libraries", "robin-map"):
+            packages.append("prismrt")   # compiled into the extension module (nanobind)
+        if not name.startswith(SPLIT_LICENSES_NOT_CORE):
+            packages.append(SPLIT_CORE[0])
+        return packages
+    return ["prismrt"]   # the Python package, the extensions, resources/
+
+
+def add_prism_library_licenses(packages: list[Path], licenses: Path) -> None:
+    """Copies PRISM_LIBRARY_LICENSES from `licenses` into the licenses/ of each
+    split package folder (the one holding bin/ and licenses/) whose bin/ holds
+    the prism library."""
+    for package in packages:
+        if not any(PRISM_LIBRARY.match(path.name) for path in (package / "bin").glob("*")):
+            continue
+        for name in PRISM_LIBRARY_LICENSES:
+            if not (licenses / name).is_file():
+                raise SystemExit(f"{licenses / name}: missing (a licence of the prism library)")
+            copy(licenses / name, package / "licenses" / name)
+
+
+def write_split_wheels(stage: Path, split: Path, out: Path, version: str, platform: str) -> list[tuple[Path, Path]]:
+    """--split: distributes the single wheel's files (`stage`) over prismrt
+    and its companion packages, one stage each under `split`, and writes
+    their wheels. Returns (wheel, stage) pairs."""
+    if split.exists():
+        shutil.rmtree(split)
+    package = stage / "prismrt"
+    for path in sorted(package.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(package)
+        for target in split_destination(relative):
+            copy(path, split / target / target / relative)
+    for name, distribution, summary in (SPLIT_CORE, SPLIT_MDL, SPLIT_DENOISER):
+        (split / name / name / "__init__.py").write_text(
+            f'"""{summary}.\n\nPart of the prismrt package, which finds these files (prismrt/_dll.py);\n'
+            'not meant to be imported directly."""\n\n'
+            f'__version__ = "{version}"\n', encoding="utf-8")
+    if not (split / SPLIT_DENOISER[0] / SPLIT_DENOISER[0] / "bin").is_dir():
+        raise SystemExit("--split: the build has no OIDN for prismrt-denoiser")
+    stages = [split / name for name in ("prismrt", SPLIT_CORE[0], SPLIT_MDL[0], SPLIT_DENOISER[0])]
+    add_prism_library_licenses([folder / folder.name for folder in stages], package / "licenses")
+    write_path_marker(stages, split / "prismrt/prismrt/bin/prism_paths.txt")
+    epoch = source_date_epoch()
+    pin = f"=={version}"
+    wheels = [(write_wheel(split / "prismrt", out, version, wheel_tag("prismrt", platform), epoch, "prismrt", metadata(
+        version, requires=("numpy>=1.24", SPLIT_CORE[1] + pin, SPLIT_MDL[1] + pin,
+                           SPLIT_DENOISER[1] + pin))), split / "prismrt")]
+    for name, distribution, summary in (SPLIT_CORE, SPLIT_MDL, SPLIT_DENOISER):
+        wheels.append((write_wheel(split / name, out, version, wheel_tag(name, platform), epoch, name,
+                                   metadata(version, distribution, summary, requires=())), split / name))
+    check_split_sizes([wheel for wheel, _ in wheels])
+    return wheels
+
+
+SPLIT_SIZE_LIMIT = 100 * 2**20
+
+
+def check_split_sizes(wheels: list[Path]) -> None:
+    """Fails the build when a split wheel is over PyPI's default file limit
+    (100 MiB): the point of the split is that every wheel can be uploaded."""
+    over = [f"{wheel.name} ({wheel.stat().st_size / 2**20:.1f} MiB)" for wheel in wheels
+            if wheel.stat().st_size > SPLIT_SIZE_LIMIT]
+    if over:
+        raise SystemExit("--split: over PyPI's 100 MiB file limit: " + ", ".join(over))
+
+
+def check_no_embedded_build_paths(build: Path, what: str) -> None:
+    """Refuse a build that compiles the configured DXC path, a folder of the build machine, into
+    libprism: a wheel or a package from it would carry that path (CMakeLists.txt,
+    PRISM_EMBED_BUILD_PATHS)."""
+    if cmake_cache(build).get("PRISM_EMBED_BUILD_PATHS", "ON").upper() not in ("OFF", "FALSE", "NO", "0"):
+        raise SystemExit(f"The build embeds its configured DXC path: configure with "
+                         f"-DPRISM_EMBED_BUILD_PATHS=OFF for a {what}")
+
+
+def remove_bytecode(root: Path) -> None:
+    """Deletes the __pycache__ folders and .pyc files under a staged package. The checks that run
+    the package's own Python write them (its launchers clear PYTHONDONTWRITEBYTECODE with the
+    other PYTHON* settings), and each records the absolute path it was compiled from: the
+    staging folder on the build machine."""
+    for folder in sorted(root.rglob("__pycache__"), reverse=True):
+        if folder.is_dir() and not folder.is_symlink():
+            shutil.rmtree(folder)
+    for path in root.rglob("*.py[co]"):
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+
+
+def check_no_local_paths(root: Path, folders, what: str) -> None:
+    """Refuses a staged package whose files name one of the given folders of the build machine
+    (the staging folder, the build folder): the archive would ship that path. A folder matches only
+    as a whole path component: a short build folder such as /build must not match the relative
+    tools/build_wheel.py or a toolchain's /builddir/build/BUILD."""
+    needles = set()
+    for folder in folders:
+        for form in (Path(folder), Path(folder).resolve()):
+            if len(form.parts) > 1:
+                # Windows binaries record paths with either separator.
+                needles.add(os.fsencode(str(form)))
+                needles.add(os.fsencode(form.as_posix()))
+    patterns = {needle: re.compile(rb"(?<![\w.-])" + re.escape(needle) + rb"(?![\w.-])") for needle in needles}
+    found = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        data = path.read_bytes()
+        hits = sorted(needle.decode(errors="replace") for needle, pattern in patterns.items()
+                      if needle in data and pattern.search(data))
+        if hits:
+            found.append(f"{path.relative_to(root)}: {', '.join(hits)}")
+    if found:
+        raise SystemExit(f"The {what} names folders of the build machine ({len(found)} files):\n  "
+                         + "\n  ".join(found[:20]) + ("\n  ..." if len(found) > 20 else ""))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--build-dir", required=True, type=Path)
+    parser.add_argument("--config", default="RelWithDebInfo")
+    parser.add_argument("--out", type=Path, help="output directory (default <build>/python_wheel/dist)")
+    parser.add_argument("--no-usd", action="store_true", help="leave prismrt.usd and USD out")
+    parser.add_argument("--split", action="store_true",
+                        help="four wheels, each under PyPI's default size limit: prismrt, prismrt-core, "
+                             "prismrt-mdl and prismrt-denoiser; prismrt requires the other three")
+    parser.add_argument("--allow-build-paths", action="store_true",
+                        help="build from a tree configured with PRISM_EMBED_BUILD_PATHS on (a development build); "
+                             "the wheel then names the build machine's DXC path and is for local tests only")
+    args = parser.parse_args()
+    if not args.allow_build_paths:
+        check_no_embedded_build_paths(args.build_dir.resolve(), "wheel")
+    if sys.platform == "darwin":
+        # The Mach-O walk, rpaths and layout of the macOS wheel.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import wheel_macos
+        return wheel_macos.main(args, sys.modules[__name__])
+    if sys.platform.startswith("linux"):
+        # The ELF walk, run paths and layout of the Linux wheel.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import wheel_linux
+        return wheel_linux.main(args, sys.modules[__name__])
+    if sys.platform != "win32":
+        print(f"build_wheel.py: no wheel for {sys.platform}", file=sys.stderr)
+        return 2
+
+    build = args.build_dir.resolve()
+    out = (args.out or build / "python_wheel/dist").resolve()
+    stage = build / "python_wheel/stage"
+    package_build = build / "python/prismrt"
+    runtime = json.loads((build / "prism-runtime.json").read_text(encoding="utf-8"))
+    cache = cmake_cache(build)
+    config = load_build_config(build / "python_config" / args.config / "_build_config.py")
+    version = read_version()
+    with_usd = not args.no_usd
+    extensions = sorted(package_build.glob("_prism*.pyd"))
+    if not extensions:
+        raise SystemExit(f"no extension modules in {package_build}: build the prismrt_python target")
+    check_stable_abi(extensions)
+    if not with_usd:
+        extensions = [e for e in extensions if not e.name.startswith("_prism_usd")]
+
+    if stage.exists():
+        shutil.rmtree(stage)
+    package = stage / "prismrt"
+
+    # 1. The package.
+    for path in sorted(package_build.iterdir()):
+        # DLLs there are copies of dependencies; the import walk places them in bin.
+        if path.name in ("_build_config.py", "__pycache__") or \
+                path.suffix.lower() in (".pdb", ".lib", ".exp", ".dll"):
+            continue
+        if not with_usd and path.name.startswith(("_prism_usd", "usd.py")):
+            continue
+        if path.is_file():
+            copy(path, package / path.name)
+    usd_version = config.get("USD_VERSION", ())
+
+    # 2. Native libraries: walk the imports from the extensions and the
+    #    libraries loaded by name at run time.
+    usd_root = Path(runtime["usdRoot"])
+    usd_lib = usd_root / "lib"
+    directories = [Path(d) for d in config["DLL_DIRECTORIES"]]
+    mdl_bin = next(d for d in (Path(runtime["mdlSdkRoot"]) / "bin", Path(runtime["mdlSdkRoot"]) / "nt-x86-64/lib")
+                   if (d / "libmdl_sdk.dll").exists())
+    oidn = Path(runtime["oidnRuntime"]) if runtime.get("oidnRuntime") else None
+    dxc = Path(cache.get("PRISM_DXC_EXECUTABLE", ""))
+    directories += [mdl_bin] + ([oidn] if oidn else []) + ([dxc.parent] if dxc.is_file() else [])
+    resolver = Resolver(directories, msvc_redist_directory())
+    # The core first: everything it reaches goes to bin, and none of it may
+    # come from the USD build (bin is all `import prismrt` adds).
+    roots = [e for e in extensions if not e.name.startswith("_prism_usd")] + [mdl_bin / n for n in MDL_LIBRARIES]
+    if oidn:
+        if list(oidn.glob("tbb*.dll")):
+            raise SystemExit(f"{oidn} holds a tbb DLL: use OIDN built against PrismRT's oneTBB (tools/ci/build_oidn.ps1)")
+        roots += sorted(oidn.glob("OpenImageDenoise*.dll"))
+    if dxc.is_file():
+        roots += [dxc, dxc.parent / "dxcompiler.dll"]
+    usd_roots = [e for e in extensions if e.name.startswith("_prism_usd")]
+    plugins = usd_root / "plugin/usd"
+    unused_usd = {name.lower() for name in USD_UNUSED}
+    if with_usd:
+        # The libraries of the USD build but USD_UNUSED: USD loads plug-in
+        # libraries (file formats such as usdMtlx, schemas) by name on
+        # demand, beyond what prism_usd imports. Of plugin/usd only
+        # USD_PLUGINS (Storm and the other Hio image readers are usdview's,
+        # not ours).
+        usd_roots += sorted(p for p in usd_lib.glob("*.dll") if p.stem.lower() not in unused_usd)
+        usd_roots += [plugins / f"{name}.dll" for name in USD_PLUGINS if (plugins / f"{name}.dll").is_file()]
+        # The pbrt-v4 and Mitsuba 3 scene plugins, placed beside USD's own (3.).
+        scene = scene_plugins(cache, ".dll")
+        usd_roots += [prefix / "plugin/usd" / f"{name}.dll" for name, prefix in scene]
+    scene_dirs = {(prefix / "plugin/usd").resolve() for name, prefix in (scene if with_usd else [])}
+
+    placed: dict[str, Path] = {}
+
+    def place(core: bool) -> None:
+        for key, source in sorted(resolver.found.items()):
+            if key in placed:
+                continue
+            from_usd = source.parent.resolve() == usd_lib.resolve()
+            if core and from_usd:
+                raise SystemExit(f"{source.name} (imported by {resolver.parents.get(key)}) comes from the USD build: "
+                                 "the core must not need USD")
+            destination = package / ("usd/lib" if from_usd else "bin") / source.name
+            copy(source, destination)
+            placed[key] = destination
+
+    for core, files in ((True, roots), (False, usd_roots)):
+        for root_file in files:
+            if not root_file.is_file():
+                raise SystemExit(f"missing {root_file}")
+            resolver.walk(root_file)
+            if root_file.suffix.lower() != ".pyd" and root_file.parent.resolve() != plugins.resolve() and \
+                    root_file.parent.resolve() not in scene_dirs:
+                resolver.found.setdefault(root_file.name.lower(), root_file)
+        if resolver.missing:
+            details = ", ".join(f"{name} (imported by {parent})" for name, parent in sorted(resolver.missing.items()))
+            raise SystemExit(f"unresolved imports: {details}")
+        place(core)
+    tbb = [k for k in placed if k.startswith("tbb12")]
+    if len(tbb) != 1:
+        raise SystemExit(f"expected one tbb12.dll, found {tbb}")
+    unused = sorted(f"{key} (imported by {resolver.parents.get(key)})" for key in placed
+                    if Path(key).stem in unused_usd)
+    if unused:
+        raise SystemExit("libraries left out as unused are imported: " + ", ".join(unused))
+
+    # vk_oidn's prefilter weights, which the build puts beside prism.dll.
+    prism_dll = resolver.found.get("prism.dll")
+    weights = prism_dll.parent / "vk_oidn" if prism_dll else None
+    if weights and weights.is_dir():
+        for model in VK_OIDN_WEIGHTS:
+            if not (weights / f"{model}.vkoidnw").is_file():
+                raise SystemExit(f"missing {weights / model}.vkoidnw: rebuild the prism target")
+            copy(weights / f"{model}.vkoidnw", package / "bin/vk_oidn" / f"{model}.vkoidnw")
+    elif runtime.get("vkOidnRoot"):
+        raise SystemExit(f"no vk_oidn weights beside {prism_dll}: rebuild the prism target")
+
+
+    # 3. USD's plug-in resources and plug-ins, beside its DLLs (USD finds
+    #    lib/usd and plugin/usd relative to usd_plug.dll).
+    if with_usd:
+        copy_tree(usd_lib / "usd", package / "usd/lib/usd", skip_dirs=USD_UNUSED_RESOURCES)
+        if plugins.is_dir():
+            if (plugins / "plugInfo.json").is_file():
+                copy(plugins / "plugInfo.json", package / "usd/plugin/usd/plugInfo.json")
+            for name in USD_PLUGINS:
+                if (plugins / name).is_dir():
+                    copy_tree(plugins / name, package / "usd/plugin/usd" / name)
+                if (plugins / f"{name}.dll").is_file():
+                    copy(plugins / f"{name}.dll", package / "usd/plugin/usd" / f"{name}.dll")
+        for name, prefix in scene:
+            copy(prefix / "plugin/usd" / f"{name}.dll", package / "usd/plugin/usd" / f"{name}.dll")
+        copy_scene_plugin_resources(scene, package / "usd/plugin/usd")
+
+    # 4. Data.
+    copy_tree(Path(runtime["materialXLibraries"]), package / "materialx/libraries")
+    copy_resources(package, with_usd)
+
+    # 5. The packaged configuration.
+    (package / "_build_config.py").write_text(
+        packaged_config(with_usd, config.get("MSVC_RUNTIME_MINIMUM"), usd_version, args.split, version), encoding="utf-8")
+
+    # 6. Licences.
+    image_bin = Path(cache.get("PRISM_IMAGE_DEPS_BIN") or runtime["imageDepsRuntime"])
+    absent = licenses(stage, runtime, cache, image_bin, with_usd)
+
+    tag = wheel_tag("prismrt", TAG_PLATFORM)
+    if args.split:
+        wheels = write_split_wheels(stage, build / "python_wheel/stage_split", out, version, TAG_PLATFORM)
+    else:
+        # 7. The longest installed paths, read by prismrt at import against
+        #    Windows' 260-character limit (src/renderer/install_paths.h,
+        #    docs/python.md).
+        write_path_marker([stage], package / "bin" / "prism_paths.txt")
+        wheels = [(write_wheel(stage, out, version, tag, source_date_epoch()), stage)]
+    for wheel, root in wheels:
+        size = wheel.stat().st_size
+        unpacked = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+        print(f"wheel: {wheel}")
+        print(f"size: {size / 2**20:.1f} MiB (unpacked {unpacked / 2**20:.1f} MiB)")
+    print("DLLs: " + ", ".join(sorted(p.relative_to(package).as_posix() for p in placed.values())))
+    if absent:
+        print("licences not found: " + ", ".join(absent), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

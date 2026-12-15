@@ -1,0 +1,5 @@
+*.exr
+*.npy
+*.ply
+output.txt
+__pycache__/

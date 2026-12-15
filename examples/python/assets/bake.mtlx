@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<materialx version="1.39">
+  <nodegraph name="NG_bake">
+    <texcoord name="uv" type="vector2" />
+    <checkerboard name="checker1" type="color3">
+      <input name="color1" type="color3" value="0.75, 0.18, 0.08" />
+      <input name="color2" type="color3" value="0.85, 0.8, 0.65" />
+      <input name="uvtiling" type="vector2" value="6, 6" />
+      <input name="texcoord" type="vector2" nodename="uv" />
+    </checkerboard>
+    <multiply name="uv_scaled" type="vector2">
+      <input name="in1" type="vector2" nodename="uv" />
+      <input name="in2" type="float" value="10" />
+    </multiply>
+    <noise2d name="noise1" type="float">
+      <input name="amplitude" type="float" value="0.5" />
+      <input name="pivot" type="float" value="0.5" />
+      <input name="texcoord" type="vector2" nodename="uv_scaled" />
+    </noise2d>
+    <range name="roughness1" type="float">
+      <input name="in" type="float" nodename="noise1" />
+      <input name="outlow" type="float" value="0.1" />
+      <input name="outhigh" type="float" value="0.8" />
+    </range>
+    <normalmap name="normalmap1" type="vector3">
+      <input name="in" type="vector3" value="0.5, 0.5, 1.0" />
+    </normalmap>
+    <output name="base_color_out" type="color3" nodename="checker1" />
+    <output name="roughness_out" type="float" nodename="roughness1" />
+    <output name="normal_out" type="vector3" nodename="normalmap1" />
+  </nodegraph>
+  <standard_surface name="SR_bake" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="NG_bake" output="base_color_out" />
+    <input name="specular_roughness" type="float" nodegraph="NG_bake" output="roughness_out" />
+    <input name="normal" type="vector3" nodegraph="NG_bake" output="normal_out" />
+  </standard_surface>
+  <surfacematerial name="bake" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_bake" />
+  </surfacematerial>
+</materialx>

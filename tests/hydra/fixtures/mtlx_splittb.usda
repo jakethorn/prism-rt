@@ -1,0 +1,46 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# A quad facing the camera, its st running left to right (u) and bottom to top
+# (v), with an emissive MaterialX material whose colour and luminance are
+# splittb nodes: the top half (v >= 0.5) is red and bright, the bottom half
+# blue and dim, with no split along u.
+def Xform "World"
+{
+    def Mesh "Quad" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/SplitTopBottom>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "SplitTopBottom" (
+            prepend references = @./mtlx_splittb/materials/splittb.mtlx@</MaterialX/Materials/splittb>
+        )
+        {
+        }
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

@@ -1,0 +1,78 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    renderSettingsPrimPath = "/Render/Settings"
+    upAxis = "Y"
+)
+
+# No Russian roulette (its 1 / q weights are noise) and depth for the paths
+# that bounce many times between the plane's lobes.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        int2 resolution = (64, 64)
+        int prism:paths:maxDepth = 64
+        int prism:paths:rouletteDepth = 64
+    }
+}
+
+# OpenPBR, specular_roughness_anisotropy 0.9 with the tangent along the
+# diagonal of the view direction and its perpendicular.
+# A white plane under a uniform white dome (a furnace), seen at a grazing
+# angle (10 degrees above the plane) through a long lens, so the image is the
+# material's directional albedo at that angle. Anisotropic roughness stretches
+# the specular lobe along the tangent, which the GPU devices evaluate in their
+# own compiled code; the CPU and GPU images must agree.
+def Xform "World"
+{
+    def Mesh "Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-5000, 0, 5000), (5000, 0, 5000), (5000, 0, -5000), (-5000, 0, -5000)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/M>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "M"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/M/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (1, 1, 1)
+                float inputs:base_weight = 1.0
+                float inputs:specular_roughness = 0.3
+                float inputs:specular_roughness_anisotropy = 0.9
+                vector3f inputs:geometry_tangent = (0.70710678, 0, 0.70710678)
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 1000
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 1.7364817766693033, 9.84807753012208)
+        float3 xformOp:rotateXYZ = (-10.0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

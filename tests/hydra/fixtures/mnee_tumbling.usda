@@ -1,0 +1,51 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    startTimeCode = 0
+    endTimeCode = 1
+    timeCodesPerSecond = 24
+    subLayers = [
+        @./mnee_caustic.usda@
+    ]
+)
+
+# mnee_caustic.usda with the glass ball tumbling a quarter turn about a
+# horizontal axis through its centre while the shutter is open (rendered at
+# time 0, shutter [0, 1]). The turning ball covers the same sphere at every
+# instant, so its image matches the still ball's: manifold NEE must solve on
+# the ball where each path's time places it.
+over "World"
+{
+    over "Camera"
+    {
+        double shutter:open = 0
+        double shutter:close = 1
+    }
+
+    over "Outer"
+    {
+        double3 xformOp:translate = (0, 0.6, 0)
+        float xformOp:rotateX.timeSamples = {
+            0: 0,
+            0.125: 11.25,
+            0.25: 22.5,
+            0.375: 33.75,
+            0.5: 45,
+            0.625: 56.25,
+            0.75: 67.5,
+            0.875: 78.75,
+            1: 90,
+        }
+        double3 xformOp:translate:back = (0, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:translate:back"]
+    }
+
+    # A near-point bulb of the same power: the path tracer almost never hits
+    # it through the glass, so the caustic is manifold NEE's alone.
+    over "Bulb"
+    {
+        float inputs:radius = 0.005
+        float inputs:intensity = 300000
+    }
+}

@@ -1,0 +1,38 @@
+name: Feature request
+description: Ask for a feature or a change
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Known gaps are listed in the [known limitations](https://joaovbs96.github.io/prism-rt/roadmap/). Check them first.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task or scene you cannot do today, and what you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like PrismRT to do
+      description: The behaviour you expect, as a command line, a render setting, an API call or a USD attribute.
+  - type: dropdown
+    id: front-end
+    attributes:
+      label: Where it matters
+      multiple: true
+      options:
+        - Command line (PrismRT)
+        - usdview or another Hydra host (hdPrism)
+        - C++ (prism library)
+        - Python (prismrt)
+        - cpu device
+        - vulkan device
+        - metal device
+  - type: textarea
+    id: example
+    attributes:
+      label: An example scene or reference
+      description: A small scene, or a link to a reference image or specification.

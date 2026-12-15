@@ -1,0 +1,1725 @@
+// hdPrism inside a third-party Hydra host (docs/hydra_internals.md, "Third-party hosts"). The host here is a plain Hydra 1 application: it creates the
+// delegate by plugin id, builds its own HdRenderIndex fed by the UsdImaging
+// scene indices, drives an HdxTaskController through HdEngine, and talks to
+// the delegate only through HdRenderDelegate (SetRenderSetting, Stop) and
+// HdRenderPass::IsConverged. Each mode checks one part of that contract:
+//
+//   alpha SCENE                   (0,0,0,0) clear, dome camera visibility off:
+//                                 background alpha 0, premultiplied colour
+//   settings-before-index SCENE   SetRenderSetting before the render index
+//   converge-without-execute SCENE
+//   repeated-execute SCENE        Execute cost; accumulation never restarts
+//   two-delegates SCENE           two live delegates render as one alone
+//   create-destroy SCENE CYCLES [DEVICE]  create/render/stop/destroy; memory per cycle
+//   working-spaces SCENE          two delegates, different working spaces
+//   textures DIR                  no open handle on textures; same-path edits
+//   texture-reload DIR TARGET SPELLING [DEVICE]  HdResourceRegistry::ReloadResource of one
+//                                 texture (TARGET material|dome; SPELLING forward|resolved|
+//                                 backslash|lowercase|none)
+//   stop-latency SCENE CAMERA DEVICE WIDTH HEIGHT [REPEATS] [MAX_MS]
+//   teardown-compiling SCENE CAMERA MAX_MS [WAIT_MS]  teardown with a GPU compile in flight; exit beside it
+//   exit-creating SCENE CAMERA             exit while an abandoned Vulkan device creation runs
+//   teardown-creating SCENE CAMERA MAX_MS  teardown while the Vulkan device is being created
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <psapi.h>
+#undef interface
+#endif
+
+#include <prism/renderer.h>
+
+#include "hydra/implicit_mesh_scene_index.h"
+
+#include <pxr/pxr.h>
+#include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec4f.h>
+#include <pxr/base/tf/diagnosticMgr.h>
+#include <pxr/imaging/hd/engine.h>
+#include <pxr/imaging/hd/filteringSceneIndex.h>
+#include <pxr/imaging/hd/materialSchema.h>
+#include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
+#include <pxr/imaging/hd/renderBuffer.h>
+#include <pxr/imaging/hd/renderDelegate.h>
+#include <pxr/imaging/hd/renderIndex.h>
+#include <pxr/imaging/hd/rendererPluginRegistry.h>
+#include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdx/renderTask.h>
+#include <pxr/imaging/hdx/taskController.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
+#include <pxr/imaging/hdsi/implicitSurfaceSceneIndex.h>
+#include <pxr/imaging/hdsi/lightLinkingSceneIndex.h>
+#include <pxr/imaging/hdsi/extComputationPrimvarPruningSceneIndex.h>
+#include <pxr/imaging/hdsi/renderSettingsFilteringSceneIndex.h>
+#include <pxr/imaging/hd/resourceRegistry.h>
+#include <pxr/usd/ar/resolver.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usdImaging/usdImaging/sceneIndices.h>
+#include <pxr/usdImaging/usdImaging/stageSceneIndex.h>
+#include <OpenImageIO/imagebuf.h>
+#include <OpenImageIO/imagebufalgo.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <sstream>
+#include <thread>
+#include <tuple>
+#include <vector>
+
+PXR_NAMESPACE_USING_DIRECTIVE
+
+namespace {
+using Clock = std::chrono::steady_clock;
+double Milliseconds(Clock::duration d)
+{ return std::chrono::duration<double, std::milli>(d).count(); }
+
+void Require(bool condition, std::string const &reason)
+{ if (!condition) throw std::runtime_error(reason); }
+
+void SetEnvironment(char const *name, std::string const &value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1);
+#endif
+}
+
+// PRISM_TEST_RANDOM_SHADER_SALT: shaders from now on are ones no cache (nor
+// the driver's) has seen, so they compile for real.
+void NewShaders()
+{
+    if (!std::getenv("PRISM_TEST_RANDOM_SHADER_SALT")) return;
+    static uint64_t serial = 0;
+    // A number (PRISM_SHADER_SALT is an unsigned define).
+    SetEnvironment("PRISM_VULKAN_SHADER_SALT",
+                   std::to_string((uint64_t(Clock::now().time_since_epoch().count()) + ++serial) % 1000000007u));
+}
+
+// Warnings the delegate issues (TF_WARN), counted per test.
+class WarningCapture final : public TfDiagnosticMgr::Delegate {
+public:
+    WarningCapture() { TfDiagnosticMgr::GetInstance().AddDelegate(this); }
+    ~WarningCapture() override { TfDiagnosticMgr::GetInstance().RemoveDelegate(this); }
+    void IssueError(TfError const &error) override {
+        std::lock_guard lock(_mutex);
+        _errors.push_back(error.GetCommentary());
+    }
+    void IssueFatalError(TfCallContext const &, std::string const &) override {}
+    void IssueStatus(TfStatus const &) override {}
+    void IssueWarning(TfWarning const &warning) override {
+        std::lock_guard lock(_mutex);
+        _warnings.push_back(warning.GetCommentary());
+    }
+    std::vector<std::string> Warnings() const {
+        std::lock_guard lock(_mutex);
+        return _warnings;
+    }
+    // Errors, coding errors among them.
+    std::vector<std::string> Errors() const {
+        std::lock_guard lock(_mutex);
+        return _errors;
+    }
+private:
+    mutable std::mutex _mutex;
+    std::vector<std::string> _warnings, _errors;
+};
+
+// A pass-through scene index the host uses to re-sync a prim (what a host's
+// own scene index does when it decides a prim changed).
+class Resync final : public HdSingleInputFilteringSceneIndexBase {
+public:
+    static TfRefPtr<Resync> New(HdSceneIndexBaseRefPtr const &input)
+    { return TfCreateRefPtr(new Resync(input)); }
+    HdSceneIndexPrim GetPrim(SdfPath const &path) const override
+    { return _GetInputSceneIndex()->GetPrim(path); }
+    SdfPathVector GetChildPrimPaths(SdfPath const &path) const override
+    { return _GetInputSceneIndex()->GetChildPrimPaths(path); }
+    void Dirty(SdfPath const &path, HdDataSourceLocatorSet const &locators)
+    { _SendPrimsDirtied({{path, locators}}); }
+protected:
+    void _PrimsAdded(HdSceneIndexBase const &, HdSceneIndexObserver::AddedPrimEntries const &e) override
+    { _SendPrimsAdded(e); }
+    void _PrimsRemoved(HdSceneIndexBase const &, HdSceneIndexObserver::RemovedPrimEntries const &e) override
+    { _SendPrimsRemoved(e); }
+    void _PrimsDirtied(HdSceneIndexBase const &, HdSceneIndexObserver::DirtiedPrimEntries const &e) override
+    { _SendPrimsDirtied(e); }
+    void _PrimsRenamed(HdSceneIndexBase const &, HdSceneIndexObserver::RenamedPrimEntries const &e) override
+    { _SendPrimsRenamed(e); }
+private:
+    explicit Resync(HdSceneIndexBaseRefPtr const &input)
+        : HdSingleInputFilteringSceneIndexBase(input) {}
+};
+
+struct Options {
+    std::string device = "cpu";
+    int width = 64, height = 64, spp = 16;
+    SdfPath camera;              // empty: a free camera at (0,0,cameraZ)
+    double cameraZ = 4.0;
+    std::string workingSpace;    // empty: the default
+    bool settingsBeforeIndex = false;
+    std::string backgroundPreparation;   // empty: the default
+    // The host applies the plugin's scene filters itself (filters mode).
+    bool hostFilters = false;
+};
+
+int64_t StatInt(VtDictionary const &stats, char const *name)
+{
+    auto it = stats.find(name);
+    if (it == stats.end()) return -1;
+    if (it->second.IsHolding<int64_t>()) return it->second.UncheckedGet<int64_t>();
+    if (it->second.IsHolding<int>()) return it->second.UncheckedGet<int>();
+    return -1;
+}
+bool StatBool(VtDictionary const &stats, char const *name)
+{
+    auto it = stats.find(name);
+    return it != stats.end() && it->second.IsHolding<bool>() && it->second.UncheckedGet<bool>();
+}
+std::string StatString(VtDictionary const &stats, char const *name)
+{
+    auto it = stats.find(name);
+    return it != stats.end() && it->second.IsHolding<std::string>() ? it->second.UncheckedGet<std::string>() : "";
+}
+double StatDouble(VtDictionary const &stats, char const *name)
+{
+    auto it = stats.find(name);
+    if (it == stats.end()) return -1;
+    if (it->second.IsHolding<double>()) return it->second.UncheckedGet<double>();
+    if (it->second.IsHolding<float>()) return it->second.UncheckedGet<float>();
+    return -1;
+}
+
+// What the plugin's _CreateRenderer applies before its renderer sees the
+// scene (PrismAppendSceneFilters in src/hydra/transport_filter.cpp).
+HdSceneIndexBaseRefPtr HostFilters(HdSceneIndexBaseRefPtr const &input)
+{
+    const auto toMesh = HdRetainedTypedSampledDataSource<TfToken>::New(
+        HdsiImplicitSurfaceSceneIndexTokens->toMesh);
+    auto meshes = HdsiImplicitSurfaceSceneIndex::New(input, HdRetainedContainerDataSource::New(
+        HdPrimTypeTokens->cube, toMesh, HdPrimTypeTokens->cone, toMesh,
+        HdPrimTypeTokens->cylinder, toMesh, HdPrimTypeTokens->capsule, toMesh,
+        HdPrimTypeTokens->plane, toMesh));
+    auto converted = PrismImplicitMeshSceneIndex::New(meshes, input);
+    auto computed = HdSiExtComputationPrimvarPruningSceneIndex::New(converted);
+    auto linked = HdsiLightLinkingSceneIndex::New(computed, nullptr);
+    VtArray<TfToken> prefixes{TfToken("prism:")};
+    return HdsiRenderSettingsFilteringSceneIndex::New(linked, HdRetainedContainerDataSource::New(
+        HdsiRenderSettingsFilteringSceneIndexTokens->namespacePrefixes,
+        HdRetainedTypedSampledDataSource<VtArray<TfToken>>::New(prefixes)));
+}
+
+class Host {
+public:
+    Host(UsdStageRefPtr const &stage, Options const &options) : _options(options) {
+        _delegate = HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(
+            TfToken("HdPrismRendererPlugin"));
+        Require(bool(_delegate), "HdPrismRendererPlugin did not load (PXR_PLUGINPATH_NAME?)");
+        Require(_delegate->IsStopSupported() && _delegate->IsPauseSupported(),
+                "Delegate does not support Stop/Pause");
+        if (options.settingsBeforeIndex) ApplySettings();
+        _index.reset(HdRenderIndex::New(_delegate.Get(), {}));
+        Require(bool(_index), "HdRenderIndex::New failed");
+        UsdImagingCreateSceneIndicesInfo info;
+        auto scenes = UsdImagingCreateSceneIndices(info);
+        _stageScene = scenes.stageSceneIndex;
+        _resync = Resync::New(options.hostFilters ? HostFilters(scenes.finalSceneIndex)
+                                                  : scenes.finalSceneIndex);
+        _index->InsertSceneIndex(_resync, SdfPath::AbsoluteRootPath());
+        _stageScene->SetStage(stage);
+        _stageScene->SetTime(UsdTimeCode::Default());
+        if (!options.settingsBeforeIndex) ApplySettings();
+        _controller = std::make_unique<HdxTaskController>(
+            _index.get(), SdfPath("/HostTasks"), /*gpuEnabled=*/false);
+        _controller->SetRenderOutputs({HdAovTokens->color});
+        HdAovDescriptor color = _delegate->GetDefaultAovDescriptor(HdAovTokens->color);
+        color.clearValue = VtValue(GfVec4f(0.0f));
+        _controller->SetRenderOutputSettings(HdAovTokens->color, color);
+        _controller->SetRenderTags({HdRenderTagTokens->geometry, HdRenderTagTokens->render});
+        _controller->SetRenderBufferSize(GfVec2i(options.width, options.height));
+        _controller->SetRenderViewport(GfVec4d(0, 0, options.width, options.height));
+        if (!options.camera.IsEmpty()) {
+            _controller->SetCameraPath(options.camera);
+        } else {
+            GfMatrix4d view(1.0);
+            view.SetTranslate(GfVec3d(0, 0, -options.cameraZ));
+            GfFrustum frustum;
+            frustum.SetPerspective(45.0, double(options.width) / options.height, 0.1, 100.0);
+            _controller->SetFreeCameraMatrices(view, frustum.ComputeProjectionMatrix());
+        }
+        _controller->SetEnablePresentation(false);
+    }
+    ~Host() { Teardown(); }
+    void Teardown() {
+        if (!_delegate) return;
+        _delegate->Stop();
+        _controller.reset();
+        _index.reset();
+        _resync.Reset();
+        _stageScene.Reset();
+        _delegate = HdPluginRenderDelegateUniqueHandle();
+    }
+    void ApplySettings() {
+        Set("prism:device:type", VtValue(_options.device));
+        Set("prism:sampling:samples", VtValue(_options.spp));
+        Set("prism:sampling:seed", VtValue(0));
+        Set("prism:sampling:adaptiveThreshold", VtValue(0.0f));
+        Set("domeLightCameraVisibility", VtValue(false));
+        // Raw colour: the viewport's denoising (on by default) presents a
+        // denoised colour that these image comparisons do not test.
+        Set("prism:denoise:enabled", VtValue(false));
+        if (!_options.workingSpace.empty())
+            Set("prism:color:workingSpace", VtValue(_options.workingSpace));
+        if (!_options.backgroundPreparation.empty())
+            Set("prism:device:backgroundPreparation", VtValue(_options.backgroundPreparation));
+    }
+    void Set(char const *key, VtValue const &value)
+    { _delegate->SetRenderSetting(TfToken(key), value); }
+    VtValue Get(char const *key) const
+    { return _delegate->GetRenderSetting(TfToken(key)); }
+    void Execute() {
+        _stageScene->ApplyPendingUpdates();
+        auto tasks = _controller->GetRenderingTasks();
+        _engine.Execute(_index.get(), &tasks);
+    }
+    // What a host polls: HdRenderPass::IsConverged, through the render task
+    // that owns the pass.
+    bool PassConverged() const {
+        bool any = false, converged = true;
+        for (auto const &task : _controller->GetRenderingTasks())
+            if (auto render = std::dynamic_pointer_cast<HdxRenderTask>(task)) {
+                any = true;
+                converged = converged && render->IsConverged();
+            }
+        return any && converged;
+    }
+    void RenderToConvergence(std::chrono::seconds limit = std::chrono::seconds(300)) {
+        const auto deadline = Clock::now() + limit;
+        do {
+            Execute();
+            Require(Clock::now() < deadline, "Render did not converge in time");
+            if (!PassConverged()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        } while (!PassConverged());
+        // A host stops polling here: the image must be complete.
+        Require(StatInt(Stats(), "numCompletedSamples") == _options.spp,
+                "IsConverged was true before the render finished:" + DescribeStats());
+    }
+    std::string DescribeStats() const;
+    std::vector<float> Color() const {
+        HdRenderBuffer *buffer = _controller->GetRenderOutput(HdAovTokens->color);
+        Require(buffer, "No colour AOV");
+        Require(buffer->GetFormat() == HdFormatFloat32Vec4,
+                "Colour AOV format " + std::to_string(int(buffer->GetFormat())));
+        Require(int(buffer->GetWidth()) == _options.width &&
+                int(buffer->GetHeight()) == _options.height, "Colour AOV has the wrong size");
+        auto const *pixels = static_cast<float const *>(buffer->Map());
+        std::vector<float> result;
+        if (pixels) result.assign(pixels, pixels + size_t(_options.width) * _options.height * 4);
+        buffer->Unmap();
+        Require(!result.empty(), "Colour AOV has no pixels");
+        return result;
+    }
+    VtDictionary Stats() const { return _delegate->GetRenderStats(); }
+    HdRenderDelegate *Delegate() const { return _delegate.Get(); }
+    void Dirty(SdfPath const &path, HdDataSourceLocatorSet const &locators)
+    { _resync->Dirty(path, locators); }
+    // What a host that saw a file change calls: the render index's registry.
+    void ReloadResource(TfToken const &type, std::string const &path)
+    { _index->GetResourceRegistry()->ReloadResource(type, path); }
+    void ReloadTexture(std::string const &path) { ReloadResource(HdResourceTypeTokens->texture, path); }
+    Options const &GetOptions() const { return _options; }
+
+private:
+    Options _options;
+    HdPluginRenderDelegateUniqueHandle _delegate;
+    std::unique_ptr<HdRenderIndex> _index;
+    UsdImagingStageSceneIndexRefPtr _stageScene;
+    TfRefPtr<Resync> _resync;
+    std::unique_ptr<HdxTaskController> _controller;
+    HdEngine _engine;
+};
+
+UsdStageRefPtr Open(std::string const &path)
+{
+    auto stage = UsdStage::Open(path);
+    Require(bool(stage), "Cannot open " + path);
+    return stage;
+}
+
+struct Difference { double maxAbs = 0; size_t differing = 0; };
+Difference Compare(std::vector<float> const &a, std::vector<float> const &b)
+{
+    Require(a.size() == b.size(), "Images differ in size");
+    Difference d;
+    for (size_t i = 0; i < a.size(); ++i) {
+        const double diff = std::abs(double(a[i]) - double(b[i]));
+        if (diff > 0) ++d.differing;
+        d.maxAbs = std::max(d.maxAbs, diff);
+    }
+    return d;
+}
+
+// Committed private memory (0 where not measured: no memory bound there).
+size_t PrivateBytes()
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    GetProcessMemoryInfo(GetCurrentProcess(),
+        reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters), sizeof(counters));
+    return counters.PrivateUsage;
+#else
+    return 0;
+#endif
+}
+
+std::string Describe(VtDictionary const &stats)
+{
+    std::string text;
+    for (char const *name : {"completedSamples", "preparationGeneration", "displayedGeneration",
+                             "captureQueueRemaining", "capturedPrims", "snapshotBuilds"})
+        text += std::string(" ") + name + "=" + std::to_string(StatInt(stats, name));
+    auto pending = stats.find("preparationPending");
+    if (pending != stats.end() && pending->second.IsHolding<bool>())
+        text += std::string(" preparationPending=") +
+            (pending->second.UncheckedGet<bool>() ? "true" : "false");
+    return text;
+}
+
+std::string Host::DescribeStats() const { return Describe(Stats()); }
+
+double Median(std::vector<double> values)
+{
+    if (values.empty()) return 0;
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+double Percentile(std::vector<double> values, double p)
+{
+    if (values.empty()) return 0;
+    std::sort(values.begin(), values.end());
+    return values[std::min(values.size() - 1, size_t(p * (values.size() - 1) + 0.5))];
+}
+
+// 1. Background alpha 0 and premultiplied colour.
+void Alpha(std::string const &scene)
+{
+    Options options; options.width = options.height = 64; options.spp = 32;
+    Host host(Open(scene), options);
+    host.RenderToConvergence();
+    auto const color = host.Color();
+    size_t background = 0, covered = 0, partial = 0;
+    float coveredMax = 0;
+    for (size_t i = 0; i < color.size(); i += 4)
+        if (color[i + 3] == 1.0f)
+            coveredMax = std::max({coveredMax, color[i], color[i + 1], color[i + 2]});
+    Require(coveredMax > 0, "Covered pixels are black");
+    for (size_t i = 0; i < color.size(); i += 4) {
+        const float a = color[i + 3];
+        if (a == 0.0f) {
+            ++background;
+            Require(color[i] == 0 && color[i + 1] == 0 && color[i + 2] == 0,
+                    "A background pixel (alpha 0) carries colour");
+        } else if (a == 1.0f) {
+            ++covered;
+        } else {
+            ++partial;
+            Require(a > 0 && a < 1, "Alpha out of [0,1]");
+            // Premultiplied: colour scales with coverage. Straight alpha would
+            // give an edge pixel the covered colour whatever its coverage.
+            for (int c = 0; c < 3; ++c)
+                Require(color[i + c] <= a * coveredMax * 1.5f + 1e-4f,
+                        "Edge colour is not premultiplied by its alpha");
+        }
+    }
+    // The corners are background (the scene keeps its geometry centred).
+    for (size_t corner : {size_t(0), size_t(options.width - 1),
+                          size_t(options.width) * (options.height - 1),
+                          size_t(options.width) * options.height - 1})
+        Require(color[corner * 4 + 3] == 0.0f, "A corner pixel has alpha above 0");
+    std::cout << "alpha: background " << background << ", covered " << covered
+              << ", partial " << partial << " pixels\n";
+    Require(background > 0 && covered > 0 && partial > 0,
+            "Expected background, covered and edge pixels");
+}
+
+// SetRenderSetting before the host has built its render index.
+void SettingsBeforeIndex(std::string const &scene)
+{
+    Options before; before.width = before.height = 32; before.spp = 5;
+    before.settingsBeforeIndex = true;
+    Host host(Open(scene), before);
+    const VtValue spp = host.Get("prism:sampling:samples");
+    Require(spp.IsHolding<int>() && spp.UncheckedGet<int>() == 5,
+            "prism:sampling:samples set before the render index was lost");
+    const VtValue dome = host.Get("domeLightCameraVisibility");
+    Require(dome.IsHolding<bool>() && !dome.UncheckedGet<bool>(),
+            "domeLightCameraVisibility set before the render index was lost");
+    host.RenderToConvergence();
+    Require(StatInt(host.Stats(), "numCompletedSamples") == 5,
+            "The render did not use the samples set before the render index");
+    auto const early = host.Color();
+    Options after = before; after.settingsBeforeIndex = false;
+    Host reference(Open(scene), after);
+    reference.RenderToConvergence();
+    const auto d = Compare(early, reference.Color());
+    Require(d.differing == 0, "Settings applied before the render index give another image");
+    std::cout << "settings-before-index: honoured\n";
+}
+
+// 2. IsConverged turns true while nothing calls Execute. Hydra syncs the
+// scene in Execute; the delegate continues capturing and publishing the
+// converted scene on its own worker when Execute calls stop (docs/hydra_internals.md,
+// "Third-party hosts"), so one Execute starts the render.
+void PollToConvergence(Host &host, char const *what)
+{
+    const auto start = Clock::now();
+    while (!host.PassConverged()) {
+        Require(Clock::now() - start < std::chrono::seconds(120),
+                std::string(what) + ": not converged after 120 s of polling:" + Describe(host.Stats()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+// Executes, then waits; executes again only when the delegate reports that
+// nothing but an Execute can advance its preparation. The number of Execute
+// calls until the render started.
+bool WaitsForExecute(VtDictionary const &stats)
+{
+    auto it = stats.find("preparationWaitsForExecute");
+    return it != stats.end() && it->second.IsHolding<bool>() && it->second.UncheckedGet<bool>();
+}
+
+int ExecutesToStart(Host &host)
+{
+    const auto deadline = Clock::now() + std::chrono::seconds(300);
+    for (int executes = 1;; ++executes) {
+        host.Execute();
+        // Longer than the worker's quiet interval (100 ms).
+        auto waitingSince = Clock::time_point{};
+        for (;;) {
+            if (StatInt(host.Stats(), "completedSamples") > 0 || host.PassConverged()) return executes;
+            Require(Clock::now() < deadline, "The render did not start:" + Describe(host.Stats()));
+            if (!WaitsForExecute(host.Stats())) waitingSince = {};
+            else if (waitingSince == Clock::time_point{}) waitingSince = Clock::now();
+            else if (Clock::now() - waitingSince > std::chrono::milliseconds(150)) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+}
+void ConvergeWithoutExecute(std::string const &scene)
+{
+    Options options; options.width = options.height = 64; options.spp = 64;
+    std::vector<float> reference;
+    {
+        Host host(Open(scene), options);
+        host.RenderToConvergence();
+        reference = host.Color();
+    }
+    // Defaults (prism:device:backgroundPreparation publish): Execute captures the
+    // scene, the delegate's worker converts, publishes and starts the render
+    // without reading the host's scene. A host that executes once, then
+    // waits, starts after ExecutesToStart calls.
+    {
+        Host host(Open(scene), options);
+        const int executes = ExecutesToStart(host);
+        const auto start = Clock::now();
+        PollToConvergence(host, "default background preparation");
+        const double ms = Milliseconds(Clock::now() - start);
+        Require(StatInt(host.Stats(), "numCompletedSamples") == options.spp,
+                "Converged before reaching the sample count");
+        const auto d = Compare(host.Color(), reference);
+        std::cout << "converge-without-execute: defaults, " << executes
+                  << " Execute call(s) to start, then converged after " << ms
+                  << " ms of polling (background steps " << StatInt(host.Stats(), "backgroundPreparationSteps")
+                  << ", render starts " << StatInt(host.Stats(), "backgroundRenderStarts")
+                  << "); differing values vs Execute-driven render " << d.differing << "\n";
+        Require(executes == 1, "The small fixture needs more than one Execute to start");
+        Require(d.differing == 0, "A defaults render differs from the Execute-driven render");
+    }
+    // Defaults, an edit right after the first Execute: the host re-syncs a
+    // prim and executes once more (Hydra delivers edits through Execute).
+    {
+        Host host(Open(scene), options);
+        host.Execute();
+        host.Dirty(SdfPath("/World/Triangle"), HdDataSourceLocatorSet{HdDataSourceLocator::EmptyLocator()});
+        const int executes = ExecutesToStart(host);
+        PollToConvergence(host, "defaults, edit after the first Execute");
+        const auto d = Compare(host.Color(), reference);
+        std::cout << "converge-without-execute: defaults, edit after the first Execute, " << executes + 1
+                  << " Execute calls in all, differing values " << d.differing << "\n";
+        Require(d.differing == 0, "An edit after the first Execute changed the image");
+    }
+    // prism:device:backgroundPreparation full (hosts that never edit their stage
+    // concurrently): a single Execute, then polling only.
+    Options full = options;
+    full.backgroundPreparation = "full";
+    {
+        Host host(Open(scene), full);
+        host.Execute();
+        const auto start = Clock::now();
+        PollToConvergence(host, "single Execute (full)");
+        const double ms = Milliseconds(Clock::now() - start);
+        Require(StatInt(host.Stats(), "numCompletedSamples") == options.spp,
+                "Converged after a single Execute before reaching the sample count");
+        const auto d = Compare(host.Color(), reference);
+        std::cout << "converge-without-execute: full, a single Execute, then converged after " << ms
+                  << " ms of polling (background steps " << StatInt(host.Stats(), "backgroundPreparationSteps")
+                  << "); differing values " << d.differing << "\n";
+        Require(d.differing == 0, "A single-Execute render differs from the Execute-driven render");
+    }
+    // Full: an edit while the delegate prepares on its own (a notice, no
+    // Execute); polling still converges to the same image.
+    {
+        Host host(Open(scene), full);
+        host.Execute();
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        host.Dirty(SdfPath("/World/Triangle"), HdDataSourceLocatorSet{HdDataSourceLocator::EmptyLocator()});
+        PollToConvergence(host, "edit during background preparation");
+        const auto d = Compare(host.Color(), reference);
+        std::cout << "converge-without-execute: full, edit during background preparation, differing values "
+                  << d.differing << "\n";
+        Require(d.differing == 0, "An edit during background preparation changed the image");
+    }
+    // With prism:device:backgroundPreparation off, a host executes until the first
+    // samples (the earlier contract), and the image is the same.
+    Options driven = options;
+    driven.backgroundPreparation = "off";
+    Host host(Open(scene), driven);
+    const auto deadline = Clock::now() + std::chrono::seconds(120);
+    int executes = 0;
+    while (StatInt(host.Stats(), "completedSamples") <= 0) {
+        host.Execute();
+        ++executes;
+        Require(Clock::now() < deadline, "The render did not start:" + Describe(host.Stats()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const int64_t startedAt = StatInt(host.Stats(), "completedSamples");
+    Require(startedAt < options.spp, "The render converged before polling began; raise spp");
+    Require(!host.PassConverged(), "IsConverged was true while rendering");
+    const auto start = Clock::now();
+    while (!host.PassConverged()) {
+        Require(Clock::now() - start < std::chrono::seconds(120),
+                "IsConverged never turned true without Execute:" + Describe(host.Stats()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const double ms = Milliseconds(Clock::now() - start);
+    Require(StatInt(host.Stats(), "numCompletedSamples") == options.spp,
+            "Converged without Execute before reaching the sample count");
+    const auto d = Compare(host.Color(), reference);
+    std::cout << "converge-without-execute: " << executes << " Execute calls until samples "
+              << startedAt << "/" << options.spp << ", then converged after " << ms
+              << " ms of polling only; differing values vs Execute-driven render "
+              << d.differing << " (max " << d.maxAbs << ")\n";
+    Require(d.differing == 0, "Buffers differ from the Execute-driven render");
+}
+
+// 3. Execute cost and no restarts when nothing changed.
+void RepeatedExecute(std::string const &scene)
+{
+    Options options; options.width = options.height = 128; options.spp = 256;
+    Host host(Open(scene), options);
+    std::vector<double> unconverged, converged;
+    int64_t samples = -1, cameraRevision = -1, preparation = -1;
+    int restarts = 0, frames = 0;
+    bool wasConverged = false;
+    const auto deadline = Clock::now() + std::chrono::seconds(300);
+    auto check = [&] {
+        const auto stats = host.Stats();
+        const int64_t now = StatInt(stats, "completedSamples");
+        if (now < samples) ++restarts;
+        samples = now;
+        const int64_t camera = StatInt(stats, "requestedCameraRevision");
+        const int64_t generation = StatInt(stats, "preparationGeneration");
+        if (StatInt(stats, "displayedGeneration") >= generation && generation >= 0) {
+            if (preparation >= 0 && generation != preparation) ++restarts;
+            if (cameraRevision >= 0 && camera != cameraRevision) ++restarts;
+            preparation = generation;
+            cameraRevision = camera;
+        }
+    };
+    while (true) {
+        const bool before = host.PassConverged();
+        const auto t0 = Clock::now();
+        host.Execute();
+        const double ms = Milliseconds(Clock::now() - t0);
+        ++frames;
+        check();
+        // The first calls prepare the scene; time steady-state frames only.
+        if (samples > 0) (before ? converged : unconverged).push_back(ms);
+        if (wasConverged) Require(host.PassConverged(), "A converged render un-converged");
+        wasConverged = wasConverged || host.PassConverged();
+        if (converged.size() >= 500) break;
+        Require(Clock::now() < deadline, "repeated-execute timed out");
+        if (!before) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    Require(StatInt(host.Stats(), "numCompletedSamples") == options.spp,
+            "Converged below the sample count");
+    std::cout << "repeated-execute: " << frames << " frames; unconverged Execute median "
+              << Median(unconverged) << " ms p95 " << Percentile(unconverged, 0.95)
+              << " (n=" << unconverged.size() << "); converged median " << Median(converged)
+              << " ms p95 " << Percentile(converged, 0.95) << " (n=" << converged.size()
+              << "); restarts " << restarts << "\n";
+    Require(restarts == 0, "An unchanged Execute restarted the accumulation");
+    Require(!unconverged.empty(), "No unconverged frames measured");
+}
+
+// 4a. Two live delegates with the same settings.
+void TwoDelegates(std::string const &scene)
+{
+    Options options; options.width = options.height = 64; options.spp = 64;
+    std::vector<float> reference;
+    {
+        Host alone(Open(scene), options);
+        alone.RenderToConvergence();
+        reference = alone.Color();
+    }
+    Host a(Open(scene), options), b(Open(scene), options);
+    const auto deadline = Clock::now() + std::chrono::seconds(300);
+    do {
+        a.Execute(); b.Execute();
+        Require(Clock::now() < deadline, "Two delegates did not converge");
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    } while (!(a.PassConverged() && b.PassConverged()));
+    const auto da = Compare(a.Color(), reference), db = Compare(b.Color(), reference);
+    std::cout << "two-delegates: differing values vs one delegate: " << da.differing
+              << " and " << db.differing << "\n";
+    Require(da.differing == 0 && db.differing == 0,
+            "A delegate beside another renders differently");
+}
+
+// A delegate that never renders, alive while others come and go: it reads
+// process-wide statistics (GPU devices still being destroyed).
+struct StatsDelegate {
+    HdPluginRenderDelegateUniqueHandle delegate = HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(
+        TfToken("HdPrismRendererPlugin"));
+    int64_t TeardownsRunning() const { return StatInt(delegate->GetRenderStats(), "gpuTeardownsRunning"); }
+    int64_t Teardowns() const { return StatInt(delegate->GetRenderStats(), "gpuTeardowns"); }
+    // Waits until no GPU device is being destroyed.
+    void WaitForTeardowns() const {
+        const auto deadline = Clock::now() + std::chrono::seconds(120);
+        while (TeardownsRunning() > 0) {
+            Require(Clock::now() < deadline, "A GPU device teardown never ended");
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+};
+
+// PRISM_TEST_REQUIRE_VALIDATION_LAYER=1: the Vulkan validation layer must be
+// loaded in this process (a Vulkan device exists).
+void RequireValidationLayer()
+{
+    const char *require = std::getenv("PRISM_TEST_REQUIRE_VALIDATION_LAYER");
+    if (!require || std::string(require) != "1") return;
+#ifdef _WIN32
+    Require(GetModuleHandleA("VkLayer_khronos_validation.dll") != nullptr,
+            "The Vulkan validation layer is not loaded (VK_INSTANCE_LAYERS?)");
+    std::cout << "validation layer loaded: VkLayer_khronos_validation.dll\n";
+#endif
+}
+
+// 4b. Create, render, stop and destroy many times. On a GPU device every
+// other delegate is created while the previous one's device is still being
+// destroyed (background teardown); memory is read after the others, once
+// no teardown runs.
+void CreateDestroy(std::string const &scene, int cycles, std::string const &device)
+{
+    Options options; options.width = options.height = 32; options.spp = 4; options.device = device;
+    auto stage = Open(scene);
+    std::vector<float> reference;
+    std::vector<size_t> memory;
+    StatsDelegate stats;
+    const bool gpu = device != "cpu";
+    int overlapped = 0;
+    const auto start = Clock::now();
+    for (int cycle = 0; cycle < cycles; ++cycle) {
+        {
+            Host host(stage, options);
+            host.RenderToConvergence();
+            if (cycle == 0 && gpu) {
+                const std::string name = StatString(host.Stats(), "prismDevice");
+                std::cout << "create-destroy: prismDevice " << name << "\n";
+                Require(name.rfind(device, 0) == 0, "The delegate did not render on " + device + ": " + name);
+                RequireValidationLayer();
+            }
+            auto const color = host.Color();
+            if (reference.empty()) reference = color;
+            Require(Compare(color, reference).differing == 0,
+                    "A recreated delegate renders differently");
+            // Teardown while rendering (Stop first) on every other cycle.
+            if (cycle % 2) { host.Set("prism:sampling:samples", VtValue(1 << 20)); host.Execute(); }
+        }
+        if (gpu && cycle % 2 == 0) {
+            // The next delegate starts beside this one's teardown.
+            overlapped += stats.TeardownsRunning() > 0;
+            continue;
+        }
+        if (gpu) stats.WaitForTeardowns();
+        memory.push_back(PrivateBytes());
+        if (std::getenv("PRISM_HOST_MEMORY_TRACE"))
+            std::cout << "cycle " << cycle + 1 << " private KiB " << memory.back() / 1024 << "\n";
+    }
+    Require(!memory.empty(), "create-destroy needs at least two cycles on a GPU device");
+    // Memory is read after every cycle (CPU) or every second one (GPU).
+    const int perSample = gpu ? 2 : 1;
+    const int samples = int(memory.size());
+    const int warm = gpu ? std::min(5, samples / 2) : std::min(5, samples - 1);
+    const double perCycle = samples - 1 > warm
+        ? (double(memory.back()) - double(memory[warm])) / ((samples - 1 - warm) * perSample) : 0.0;
+    std::cout << "create-destroy (" << device << "): " << cycles << " cycles in "
+              << Milliseconds(Clock::now() - start) / 1000.0 << " s; private bytes after cycle " << perSample << " "
+              << memory.front() / 1048576.0 << " MiB, after cycle " << (warm + 1) * perSample << " "
+              << memory[warm] / 1048576.0 << " MiB, last " << memory.back() / 1048576.0
+              << " MiB; growth per cycle after warm-up " << perCycle / 1024.0 << " KiB";
+    if (gpu)
+        std::cout << "; " << overlapped << " of " << (cycles + 1) / 2
+                  << " delegates created while the previous device was being destroyed, "
+                  << stats.Teardowns() << " background teardowns";
+    std::cout << "\n";
+    // The Vulkan driver's own allocations swing by tens of MiB between
+    // cycles (40 cycles: about 2 MiB per cycle with the device destroyed in
+    // place or on its teardown thread alike): reported, checked on the CPU.
+    Require(gpu || perCycle < 2.0 * 1048576.0, "Memory grows more than 2 MiB per create/destroy cycle");
+}
+
+// 4c. Two delegates with different working spaces.
+void WorkingSpaces(std::string const &scene)
+{
+    Options aces; aces.width = 96; aces.height = 32; aces.spp = 16; aces.cameraZ = 9;
+    aces.workingSpace = "acescg";
+    Options rec709 = aces; rec709.workingSpace = "lin_rec709";
+    std::vector<float> acesAlone, rec709Alone;
+    { Host h(Open(scene), aces); h.RenderToConvergence(); acesAlone = h.Color(); }
+    { Host h(Open(scene), rec709); h.RenderToConvergence(); rec709Alone = h.Color(); }
+    Require(Compare(acesAlone, rec709Alone).differing > 0,
+            "The working spaces render the same image; the test sees nothing");
+    WarningCapture warnings;
+    {
+        Host a(Open(scene), aces), b(Open(scene), rec709);
+        const auto deadline = Clock::now() + std::chrono::seconds(300);
+        do {
+            a.Execute(); b.Execute();
+            Require(Clock::now() < deadline, "Working-space delegates did not converge");
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        } while (!(a.PassConverged() && b.PassConverged()));
+        const auto da = Compare(a.Color(), acesAlone), db = Compare(b.Color(), rec709Alone);
+        std::cout << "working-spaces: ACEScg delegate differs from alone in " << da.differing
+                  << " values, lin_rec709 delegate in " << db.differing << "; warnings "
+                  << warnings.Warnings().size() << "\n";
+        for (auto const &w : warnings.Warnings()) std::cout << "  warning: " << w << "\n";
+        Require(da.differing == 0 && db.differing == 0,
+                "Delegates with different working spaces disturb each other");
+        // Then a third delegate starts while both live: the defaults again.
+        Host c(Open(scene), aces);
+        c.RenderToConvergence();
+        Require(Compare(c.Color(), acesAlone).differing == 0,
+                "A new delegate inherits another delegate's working space");
+    }
+}
+
+// 5. Texture handles and same-path overwrites.
+void WriteSolid(std::filesystem::path const &path, float r, float g, float b)
+{
+    OIIO::ImageSpec spec(16, 16, 3, OIIO::TypeDesc::UINT8);
+    OIIO::ImageBuf image(spec);
+    const float value[3] = {r, g, b};
+    OIIO::ImageBufAlgo::fill(image, value);
+    const auto temp = path.parent_path() / ("staging_" + path.filename().string());
+    Require(image.write(temp.string()), "Cannot write texture");
+    // Overwrite in place (same path), as a host's texture editor would.
+    std::ifstream in(temp, std::ios::binary);
+    std::vector<char> bytes((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    Require(bool(out), "Cannot open the texture for overwriting (held open?)");
+    out.write(bytes.data(), bytes.size());
+    out.close();
+    Require(bool(out), "Overwriting the texture failed");
+    std::filesystem::remove(temp);
+}
+
+std::array<double, 3> Mean(std::vector<float> const &color)
+{
+    std::array<double, 3> sum{};
+    size_t n = 0;
+    for (size_t i = 0; i < color.size(); i += 4) {
+        if (color[i + 3] < 1.0f) continue;
+        for (int c = 0; c < 3; ++c) sum[c] += color[i + c];
+        ++n;
+    }
+    Require(n > 0, "No covered pixels");
+    for (auto &v : sum) v /= double(n);
+    return sum;
+}
+
+void Textures(std::filesystem::path const &dir)
+{
+    std::filesystem::create_directories(dir);
+    const auto texture = dir / "albedo.png";
+    WriteSolid(texture, 1, 0, 0);
+    const auto scene = dir / "textured.usda";
+    {
+        std::ofstream out(scene);
+        out << R"(#usda 1.0
+def Xform "World"
+{
+    def Mesh "Panel" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        point3f[] points = [(-1,-1,0), (1,-1,0), (1,1,0), (-1,1,0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0,1,2,3]
+        texCoord2f[] primvars:st = [(0,0), (1,0), (1,1), (0,1)] (interpolation = "vertex")
+        rel material:binding = </World/Mat>
+    }
+    def Material "Mat"
+    {
+        token outputs:surface.connect = </World/Mat/Surface.outputs:surface>
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </World/Mat/Texture.outputs:rgb>
+            float inputs:roughness = 1
+            int inputs:useSpecularWorkflow = 1
+            color3f inputs:specularColor = (0,0,0)
+            token outputs:surface
+        }
+        def Shader "Texture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @./albedo.png@
+            token inputs:sourceColorSpace = "raw"
+            float2 inputs:st.connect = </World/Mat/St.outputs:result>
+            float3 outputs:rgb
+        }
+        def Shader "St"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1,1,1)
+        float inputs:intensity = 1
+    }
+}
+)";
+    }
+    Options options; options.width = options.height = 32; options.spp = 8;
+    options.cameraZ = 2.0;
+    Host host(Open(scene.string()), options);
+    host.RenderToConvergence();
+    const auto red = Mean(host.Color());
+    std::cout << "textures: red texture renders (" << red[0] << ", " << red[1] << ", "
+              << red[2] << ")\n";
+    Require(red[0] > 4 * red[1] && red[0] > 4 * red[2], "The texture did not render red");
+    // The delegate is alive and has read the texture: renaming and
+    // overwriting it must succeed (no handle without FILE_SHARE_DELETE/WRITE).
+    const auto renamed = dir / "albedo_renamed.png";
+    std::error_code error;
+    std::filesystem::rename(texture, renamed, error);
+    Require(!error, "Renaming the texture failed while the delegate lives: " + error.message());
+    std::filesystem::rename(renamed, texture, error);
+    Require(!error, "Renaming the texture back failed: " + error.message());
+    std::this_thread::sleep_for(std::chrono::milliseconds(20)); // a later mtime
+    WriteSolid(texture, 0, 1, 0);
+    // An Execute without any re-sync keeps the converged image (nothing told
+    // the delegate the file changed).
+    host.Execute();
+    // The host re-syncs the material: Hydra marks its network dirty.
+    host.Dirty(SdfPath("/World/Mat"), HdDataSourceLocatorSet{HdMaterialSchema::GetDefaultLocator()});
+    const auto deadline = Clock::now() + std::chrono::seconds(120);
+    std::array<double, 3> now{};
+    do {
+        host.RenderToConvergence();
+        now = Mean(host.Color());
+        if (now[1] > 4 * now[0]) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    } while (Clock::now() < deadline);
+    std::cout << "textures: after overwrite + material re-sync (" << now[0] << ", " << now[1]
+              << ", " << now[2] << ")\n";
+    Require(now[1] > 4 * now[0] && now[1] > 4 * now[2],
+            "An overwritten texture was not picked up on a material re-sync");
+    const VtValue revision = host.Get("prism:materials:resourceRevision");
+    Require(revision.IsHolding<int>() && revision.UncheckedGet<int>() == 0,
+            "prism:materials:resourceRevision changed");
+}
+
+// 5b. HdResourceRegistry::ReloadResource for one texture file.
+// A binary PPM of a fixed size: an overwrite keeps the byte count.
+void WritePpm(std::filesystem::path const &path, int width, int height,
+              unsigned char r, unsigned char g, unsigned char b)
+{
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    Require(bool(out), "Cannot open the texture for writing (held open?)");
+    out << "P6\n" << width << ' ' << height << "\n255\n";
+    for (int i = 0; i < width * height; ++i) out.put(char(r)).put(char(g)).put(char(b));
+    out.close();
+    Require(bool(out), "Writing the texture failed");
+}
+
+// Overwrites the file with another colour, then restores its size and
+// modification time: only an explicit reload can tell the edit apart.
+void OverwriteKeepingStamp(std::filesystem::path const &path, int width, int height,
+                           unsigned char r, unsigned char g, unsigned char b)
+{
+    const auto size = std::filesystem::file_size(path);
+    const auto stamp = std::filesystem::last_write_time(path);
+    WritePpm(path, width, height, r, g, b);
+    std::filesystem::last_write_time(path, stamp);
+    Require(std::filesystem::file_size(path) == size &&
+            std::filesystem::last_write_time(path) == stamp,
+            "The overwrite did not keep the file's size and modification time");
+}
+
+// The mean colour of the covered pixels in columns [x0, x1).
+std::array<double, 3> MeanColumns(std::vector<float> const &color, int width, int x0, int x1)
+{
+    std::array<double, 3> sum{};
+    size_t n = 0;
+    for (size_t i = 0; i < color.size(); i += 4) {
+        const int x = int((i / 4) % size_t(width));
+        if (x < x0 || x >= x1 || color[i + 3] < 1.0f) continue;
+        for (int c = 0; c < 3; ++c) sum[c] += color[i + c];
+        ++n;
+    }
+    Require(n > 0, "No covered pixels");
+    for (auto &v : sum) v /= double(n);
+    return sum;
+}
+
+int64_t Resolutions(VtDictionary const &stats, std::string const &material)
+{
+    auto it = stats.find("materialResolutionCounts");
+    if (it == stats.end() || !it->second.IsHolding<VtDictionary>()) return -1;
+    auto const &counts = it->second.UncheckedGet<VtDictionary>();
+    auto found = counts.find(material);
+    if (found == counts.end() || !found->second.IsHolding<int64_t>()) return 0;
+    return found->second.UncheckedGet<int64_t>();
+}
+
+bool Red(std::array<double, 3> const &c) { return c[0] > 4 * c[1] && c[0] > 4 * c[2]; }
+bool Green(std::array<double, 3> const &c) { return c[1] > 4 * c[0] && c[1] > 4 * c[2]; }
+std::string Text(std::array<double, 3> const &c)
+{ return "(" + std::to_string(c[0]) + ", " + std::to_string(c[1]) + ", " + std::to_string(c[2]) + ")"; }
+
+// The spelling of `file` a host passes: "forward" (the authored absolute
+// path), "resolved" (ArResolver), "backslash" (Windows' native separators)
+// or "lowercase"; "none" makes no call (the edit must then stay unseen).
+std::string Spelling(std::filesystem::path const &file, std::string const &spelling)
+{
+    const std::string forward = file.generic_string();
+    if (spelling == "forward") return forward;
+    if (spelling == "resolved") return ArGetResolver().Resolve(forward).GetPathString();
+    if (spelling == "backslash") {
+        std::string native = forward;
+        std::replace(native.begin(), native.end(), '/', '\\');
+        return native;
+    }
+    if (spelling == "lowercase") {
+        std::string lower = forward;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return char(std::tolower(c)); });
+        return lower;
+    }
+    throw std::runtime_error("Unknown spelling " + spelling);
+}
+
+std::string QuadMaterial(std::string const &name, std::string const &texture)
+{
+    return R"(
+    def Material ")" + name + R"("
+    {
+        token outputs:surface.connect = </World/)" + name + R"(/Surface.outputs:surface>
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </World/)" + name + R"(/Texture.outputs:rgb>
+            float inputs:roughness = 1
+            int inputs:useSpecularWorkflow = 1
+            color3f inputs:specularColor = (0,0,0)
+            token outputs:surface
+        }
+        def Shader "Texture"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @)" + texture + R"(@
+            token inputs:sourceColorSpace = "raw"
+            float2 inputs:st.connect = </World/)" + name + R"(/St.outputs:result>
+            float3 outputs:rgb
+        }
+        def Shader "St"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            string inputs:varname = "st"
+            float2 outputs:result
+        }
+    }
+)";
+}
+
+std::string Quad(std::string const &name, double x0, double x1, std::string const &material)
+{
+    std::ostringstream out;
+    out << R"(
+    def Mesh ")" << name << R"(" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        point3f[] points = [()" << x0 << ",-1,0), (" << x1 << ",-1,0), (" << x1 << ",1,0), (" << x0 << R"(,1,0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0,1,2,3]
+        texCoord2f[] primvars:st = [(0,0), (1,0), (1,1), (0,1)] (interpolation = "vertex")
+        rel material:binding = </World/)" << material << R"(>
+    }
+)";
+    return out.str();
+}
+
+// TARGET "material": quad A uses texture A, quad B a material of its own;
+// after A is overwritten and reloaded, A renders green and B's material is not
+// taken from the material service again. TARGET "dome": a white quad lit by a
+// textured dome; the reload relights it.
+void TextureReload(std::filesystem::path const &dir, std::string const &target,
+                   std::string const &spelling, std::string const &device)
+{
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+    std::filesystem::create_directories(dir);
+    const auto a = std::filesystem::weakly_canonical(dir) / "a.ppm";
+    const auto b = a.parent_path() / "b.ppm";
+    const auto white = a.parent_path() / "white.ppm";
+    const auto sky = a.parent_path() / "sky.ppm";
+    WritePpm(a, 16, 16, 255, 0, 0);
+    WritePpm(b, 16, 16, 0, 0, 255);
+    WritePpm(white, 16, 16, 255, 255, 255);
+    WritePpm(sky, 32, 16, 255, 0, 0);
+    const bool dome = target == "dome";
+    Require(dome || target == "material", "Unknown target " + target);
+    const auto scene = a.parent_path() / "reload.usda";
+    {
+        std::ofstream out(scene);
+        out << "#usda 1.0\ndef Xform \"World\"\n{\n";
+        if (dome) {
+            out << Quad("Panel", -1, 1, "MatW") << QuadMaterial("MatW", white.generic_string());
+            out << "    def DomeLight \"Dome\"\n    {\n        asset inputs:texture:file = @"
+                << sky.generic_string() << "@\n        float inputs:intensity = 1\n    }\n";
+        } else {
+            out << Quad("PanelA", -1.1, -0.1, "MatA") << Quad("PanelB", 0.1, 1.1, "MatB")
+                << QuadMaterial("MatA", a.generic_string()) << QuadMaterial("MatB", b.generic_string());
+            out << "    def DomeLight \"Dome\"\n    {\n        float inputs:intensity = 1\n    }\n";
+        }
+        out << "}\n";
+    }
+    Options options; options.device = device; options.width = 64; options.height = 32; options.spp = 8;
+    options.cameraZ = 3.0;
+    Host host(Open(scene.string()), options);
+    host.RenderToConvergence();
+    const int half = options.width / 2;
+    auto measure = [&] {
+        const auto color = host.Color();
+        return std::pair{MeanColumns(color, options.width, 0, half),
+                         MeanColumns(color, options.width, half, options.width)};
+    };
+    auto [left, right] = measure();
+    std::cout << "texture-reload: before " << Text(left) << " " << Text(right) << "\n";
+    if (dome) Require(Red(left) && Red(right), "The red dome does not light the panel red");
+    else Require(Red(left) && right[2] > 4 * right[0] && right[2] > 4 * right[1],
+                 "Panel A is not red or panel B not blue");
+    const VtDictionary before = host.Stats();
+    const std::string watched = dome ? "/World/MatW" : "/World/MatB";
+    const int64_t watchedBefore = Resolutions(before, watched);
+    const int64_t reloadedBefore = Resolutions(before, "/World/MatA");
+    const int64_t domeBuildsBefore = StatInt(before, "environmentDistributionBuilds");
+    Require(watchedBefore > 0, "materialResolutionCounts does not list " + watched);
+    const auto file = dome ? sky : a;
+    if (dome) OverwriteKeepingStamp(sky, 32, 16, 0, 255, 0);
+    else OverwriteKeepingStamp(a, 16, 16, 0, 255, 0);
+    if (spelling == "none") {
+        // Nothing tells the delegate: the converged image must stay as it was.
+        for (int i = 0; i < 20; ++i) {
+            host.Execute();
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        host.RenderToConvergence();
+        std::tie(left, right) = measure();
+        std::cout << "texture-reload: no reload " << Text(left) << " " << Text(right) << "\n";
+        Require(Red(left), "The edit was picked up without a reload, so the test proves nothing");
+        return;
+    }
+    const std::string hostPath = Spelling(file, spelling);
+    std::cout << "texture-reload: ReloadResource(texture, " << hostPath << ")\n";
+    host.ReloadTexture(hostPath);
+    // Not a texture: ignored.
+    host.ReloadResource(HdResourceTypeTokens->shaderFile, hostPath);
+    const auto deadline = Clock::now() + std::chrono::seconds(120);
+    do {
+        host.RenderToConvergence();
+        std::tie(left, right) = measure();
+        if (Green(left)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    } while (Clock::now() < deadline);
+    std::cout << "texture-reload: after " << Text(left) << " " << Text(right) << "\n";
+    const VtDictionary after = host.Stats();
+    if (dome) {
+        Require(Green(left) && Green(right), "The reloaded dome does not light the panel green");
+        Require(StatInt(after, "environmentDistributionBuilds") > domeBuildsBefore,
+                "The dome's sampling tables were not built again");
+    } else {
+        Require(Green(left), "Panel A does not show the reloaded texture");
+        Require(right[2] > 4 * right[0] && right[2] > 4 * right[1], "Panel B changed");
+        Require(Resolutions(after, "/World/MatA") > reloadedBefore,
+                "The material of the reloaded texture was not prepared again");
+    }
+    Require(Resolutions(after, watched) == watchedBefore,
+            watched + " was prepared again (" + std::to_string(watchedBefore) + " -> " +
+            std::to_string(Resolutions(after, watched)) + ")");
+    // An unknown file: a no-op.
+    const int64_t generation = StatInt(after, "preparationGeneration");
+    host.ReloadTexture((a.parent_path() / "unknown.ppm").generic_string());
+    host.Execute();
+    Require(StatInt(host.Stats(), "preparationGeneration") == generation,
+            "Reloading an unknown file prepared the scene again");
+}
+
+// 6. Time from Stop to an idle render thread, and teardown right after.
+void StopLatency(std::string const &scene, std::string const &camera, std::string const &device,
+                 int width, int height, int repeats, double maxMs)
+{
+    Options options; options.device = device; options.width = width; options.height = height;
+    options.spp = 1 << 20; options.camera = SdfPath(camera);
+    std::vector<double> stops, teardowns, stopsWhilePreparing;
+    const auto loadStart = Clock::now();
+    // During preparation: Stop right after a few Executes, then teardown.
+    double teardownWhilePreparing = 0;
+    {
+        auto preparing = std::make_unique<Host>(Open(scene), options);
+        for (int i = 0; i < 3; ++i) preparing->Execute();
+        const auto t0 = Clock::now();
+        preparing->Delegate()->Stop();
+        stopsWhilePreparing.push_back(Milliseconds(Clock::now() - t0));
+        const auto t1 = Clock::now();
+        preparing.reset();
+        teardownWhilePreparing = Milliseconds(Clock::now() - t1);
+    }
+    auto host = std::make_unique<Host>(Open(scene), options);
+    const auto deadline = Clock::now() + std::chrono::seconds(300);
+    // Rendering: completed samples move (Restart begins a new accumulation).
+    auto waitForProgress = [&] {
+        const int64_t before = StatInt(host->Stats(), "completedSamples");
+        while (true) {
+            host->Execute();
+            const int64_t now = StatInt(host->Stats(), "completedSamples");
+            if (now > 0 && now != before) return;
+            Require(Clock::now() < deadline,
+                    "stop-latency: render did not start:" + Describe(host->Stats()));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    };
+    waitForProgress();
+    std::cout << "stop-latency: first samples after "
+              << Milliseconds(Clock::now() - loadStart) / 1000.0 << " s\n";
+    for (int i = 0; i < repeats; ++i) {
+        // Stop at varying points inside a pass.
+        std::this_thread::sleep_for(std::chrono::milliseconds(7 * (i % 5)));
+        const auto t0 = Clock::now();
+        host->Delegate()->Stop();
+        stops.push_back(Milliseconds(Clock::now() - t0));
+        // Hydra: rendering stays stopped until Restart.
+        host->Delegate()->Restart();
+        waitForProgress();
+    }
+    // Teardown right after Stop, while a pass was running.
+    for (int i = 0; i < 3; ++i) {
+        const auto t0 = Clock::now();
+        host->Delegate()->Stop();
+        const double stopMs = Milliseconds(Clock::now() - t0);
+        const auto t1 = Clock::now();
+        host.reset();
+        teardowns.push_back(Milliseconds(Clock::now() - t1));
+        stops.push_back(stopMs);
+        if (i < 2) {
+            host = std::make_unique<Host>(Open(scene), options);
+            waitForProgress();
+        }
+    }
+    std::cout << "stop-latency (" << device << ", " << width << "x" << height
+              << "): Stop while rendering median " << Median(stops) << " ms, p95 "
+              << Percentile(stops, 0.95) << " ms, max "
+              << *std::max_element(stops.begin(), stops.end()) << " ms (n=" << stops.size()
+              << "); Stop while preparing " << stopsWhilePreparing.front()
+              << " ms, teardown while preparing " << teardownWhilePreparing
+              << " ms; teardown after Stop median " << Median(teardowns) << " ms, max "
+              << *std::max_element(teardowns.begin(), teardowns.end()) << " ms\n";
+    if (maxMs > 0)
+        Require(*std::max_element(stops.begin(), stops.end()) <= maxMs,
+                "Stop took longer than the limit");
+}
+// 7. Instancers in a host's own render index: no change tracker errors.
+void Instancers(std::string const &scene, std::string const &camera)
+{
+    Options options; options.width = options.height = 48; options.spp = 4;
+    options.camera = SdfPath(camera);
+    WarningCapture diagnostics;
+    {
+        Host host(Open(scene), options);
+        host.RenderToConvergence();
+    }
+    size_t instancerErrors = 0;
+    for (auto const &error : diagnostics.Errors())
+        if (error.find("instancer") != std::string::npos || error.find("Instancer") != std::string::npos) {
+            ++instancerErrors;
+            std::cout << "  error: " << error << "\n";
+        }
+    std::cout << "instancers: " << diagnostics.Errors().size() << " errors, " << instancerErrors
+              << " about instancers\n";
+    Require(instancerErrors == 0, "The render index reported instancer errors");
+}
+
+// 8. The plugin's scene filters apply in a host's own render index: the
+// same image as a host that applies them itself (implicit surfaces, light
+// linking).
+void Filters(std::string const &scene, std::string const &camera)
+{
+    Options options; options.width = 96; options.height = 64; options.spp = 8;
+    options.camera = SdfPath(camera);
+    std::vector<float> plain, filtered;
+    { Host host(Open(scene), options); host.RenderToConvergence(); plain = host.Color(); }
+    options.hostFilters = true;
+    { Host host(Open(scene), options); host.RenderToConvergence(); filtered = host.Color(); }
+    size_t covered = 0;
+    for (size_t i = 3; i < plain.size(); i += 4) covered += plain[i] > 0.0f;
+    const auto d = Compare(plain, filtered);
+    std::cout << "filters: " << covered << " covered pixels; differing values vs host-filtered "
+              << d.differing << " (max " << d.maxAbs << ")\n";
+    Require(covered > 0, "Nothing rendered");
+    Require(d.differing == 0, "The delegate's own filters give another image than the plugin's");
+}
+
+// 9. Deleting the delegate while it prepares the scene (materials, GPU
+// shaders) returns within MAX_MS. Run with an empty PRISM_CACHE_DIR, so the
+// preparation compiles: the test empties it first when its name says so.
+// 10. Execute calls a host needs before the render starts (it executes once,
+// then waits up to 400 ms before executing again), per background mode.
+void StartCount(std::string const &scene, std::string const &camera, std::string const &device,
+                std::string const &mode)
+{
+    Options options; options.device = device; options.width = 640; options.height = 360;
+    options.spp = 1 << 20; options.camera = SdfPath(camera); options.backgroundPreparation = mode;
+    Host host(Open(scene), options);
+    const auto start = Clock::now();
+    const int executes = ExecutesToStart(host);
+    std::cout << "start-count (" << device << ", " << (mode.empty() ? "default" : mode) << "): "
+              << executes << " Execute call(s), first samples after " << Milliseconds(Clock::now() - start)
+              << " ms; last capture slice budget " << StatDouble(host.Stats(), "captureBudgetMilliseconds")
+              << " ms, capture " << StatDouble(host.Stats(), "captureMilliseconds") << " ms\n";
+}
+
+// Empties PRISM_CACHE_DIR when its name says it is the teardown test's.
+void EmptyTeardownCache()
+{
+    if (const char *cache = std::getenv("PRISM_CACHE_DIR");
+        cache && std::string(cache).find("teardown_cache") != std::string::npos) {
+        std::error_code ignored;
+        std::filesystem::remove_all(cache, ignored);
+        std::filesystem::create_directories(cache, ignored);
+    }
+}
+
+void TeardownPreparing(std::string const &scene, std::string const &camera, std::string const &device,
+                       int waitMs, double maxMs)
+{
+    EmptyTeardownCache();
+    Options options; options.device = device; options.width = 320; options.height = 180;
+    options.spp = 1 << 20; options.camera = SdfPath(camera);
+    std::vector<double> teardowns;
+    for (int round = 0; round < 2; ++round) {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        host->Execute();
+        std::this_thread::sleep_for(std::chrono::milliseconds(waitMs * (round + 1) / 2));
+        const auto stats = host->Stats();
+        const int64_t samples = StatInt(stats, "completedSamples");
+        std::cout << "teardown-preparing (" << device << ") round " << round << " after " << waitMs * (round + 1) / 2
+                  << " ms:" << Describe(stats) << "\n";
+        const auto t0 = Clock::now();
+        host.reset();
+        teardowns.push_back(Milliseconds(Clock::now() - t0));
+        std::cout << "teardown-preparing (" << device << ") round " << round << ": teardown "
+                  << teardowns.back() << " ms" << (samples > 0 ? " (the render had started)" : "") << "\n";
+    }
+    // Conversion jobs a teardown left running finish on their own (the
+    // process survives them), and new delegates render.
+    Options check; check.device = device; check.width = check.height = 48; check.spp = 4;
+    check.camera = SdfPath(camera);
+    Host after(Open(scene), check);
+    const auto drainStart = Clock::now();
+    while (StatInt(after.Stats(), "detachedBuildJobsRunning") > 0) {
+        Require(Clock::now() - drainStart < std::chrono::seconds(300), "A detached conversion job never ended");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    std::cout << "teardown-preparing (" << device << "): " << StatInt(after.Stats(), "detachedBuildJobs")
+              << " conversion job(s) left to finish on their own, all ended after "
+              << Milliseconds(Clock::now() - drainStart) << " ms\n";
+    after.RenderToConvergence();
+    const auto afterColor = after.Color();
+    size_t covered = 0;
+    for (size_t i = 3; i < afterColor.size(); i += 4) covered += afterColor[i] > 0.0f;
+    Require(covered > 0, "A delegate after the teardowns renders nothing");
+    // A second one, while the first lives, renders the same.
+    Host again(Open(scene), check);
+    again.RenderToConvergence();
+    Require(Compare(again.Color(), afterColor).differing == 0,
+            "Delegates after the teardowns render differently");
+    const double worst = *std::max_element(teardowns.begin(), teardowns.end());
+    Require(worst <= maxMs, "Teardown while preparing took " + std::to_string(worst) + " ms");
+}
+
+// The process exits right after deleting a delegate that prepares (a cold
+// cache): the delete waits neither for the material pre-warm nor for a
+// material compile, and exit() does not tear the MDL SDK down under them (it
+// ends them, src/core/exit_guard.h). A real exit(), with static destruction.
+// With materials, the teardown leaves a conversion job compiling one.
+[[noreturn]] void ExitPreparing(std::string const &scene)
+{
+    EmptyTeardownCache();
+    Options options; options.device = "cpu"; options.width = 320; options.height = 180;
+    options.spp = 1 << 20;
+    auto host = std::make_unique<Host>(Open(scene), options);
+    host->Execute();
+    // 0 until the pre-warm has ended.
+    const bool running = StatDouble(host->Stats(), "materialPrewarmSeconds") == 0.0;
+    const auto t0 = Clock::now();
+    host.reset();
+    std::cout << "exit-preparing: teardown " << Milliseconds(Clock::now() - t0) << " ms, the pre-warm "
+              << (running ? "still running" : "already ended") << "; exiting\n";
+    std::cout.flush();
+    std::exit(0);
+}
+
+// 10. Teardown after rendering started, with a GPU driver compile in flight:
+// the CPU preview renders while the Vulkan device compiles its kernel, a
+// compile the device cannot interrupt. The device's destruction finishes on
+// a teardown thread, so the delegate's destruction returns at once. With
+// PRISM_TEST_VULKAN_DRIVER_DELAY_MS every driver compile takes that long;
+// without it a cold cache (PRISM_VULKAN_SHADER_SALT) gives a real one. Then
+// a delegate created beside that teardown renders like a second one, a
+// teardown while the GPU renders is as quick, and the process exits (main)
+// while a teardown still runs.
+void TeardownCompiling(std::string const &scene, std::string const &camera, double maxMs, int waitMs)
+{
+    EmptyTeardownCache();
+    const bool simulated = std::getenv("PRISM_TEST_VULKAN_DRIVER_DELAY_MS") != nullptr;
+    Options options; options.device = "vulkan"; options.width = 160; options.height = 90;
+    options.spp = 1 << 20; options.camera = SdfPath(camera);
+    StatsDelegate stats;
+    std::vector<double> teardowns;
+    const auto deadline = Clock::now() + std::chrono::seconds(300);
+    auto renderUntil = [&](Host &host, std::function<bool(VtDictionary const &)> const &done) {
+        for (;;) {
+            host.Execute();
+            if (done(host.Stats())) return;
+            Require(Clock::now() < deadline, "teardown-compiling: no progress:" + Describe(host.Stats()));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    };
+    // Deletes the delegate once its render has started; true when the GPU
+    // device was still preparing (compiling).
+    auto teardown = [&](std::unique_ptr<Host> host, char const *label) {
+        const auto s = host->Stats();
+        const bool preparing = StatBool(s, "devicePreparing");
+        const auto t0 = Clock::now();
+        host.reset();
+        teardowns.push_back(Milliseconds(Clock::now() - t0));
+        std::cout << "teardown-compiling " << label << ": teardown " << teardowns.back() << " ms after "
+                  << StatInt(s, "completedSamples") << " samples (" << StatString(s, "prismDevice") << ", "
+                  << (preparing ? "the GPU device still preparing" : "the GPU device prepared")
+                  << "); GPU device teardowns running " << stats.TeardownsRunning() << "\n";
+        return preparing;
+    };
+    auto started = [](VtDictionary const &s) { return StatInt(s, "completedSamples") > 0; };
+    // Then waitMs more: past DXC (which a teardown stops), into the driver's compile. With the
+    // simulated driver delay, until the device reports the driver's compile: a teardown during DXC
+    // stops it at once and leaves no device teardown running (an earlier version of this check flaked when DXC
+    // was still running at the first preview sample).
+    auto inDriver = [&](VtDictionary const &s) {
+        return !simulated || StatString(s, "prismPhaseDetail").rfind("creating the Vulkan", 0) == 0;
+    };
+
+    // 1. The CPU preview renders, the GPU device compiles.
+    {
+        NewShaders();
+        auto host = std::make_unique<Host>(Open(scene), options);
+        // The CPU preview renders while the GPU device compiles (the test
+        // environment turns it off).
+        host->Set("prism:device:gpuPreparationPreview", VtValue(true));
+        renderUntil(*host, started);
+        renderUntil(*host, inDriver);
+        std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
+        const bool preparing = teardown(std::move(host), "while compiling");
+        Require(preparing || !simulated, "The GPU device was not compiling at the teardown");
+    }
+    // 2. A delegate beside that teardown, and a second one: the same image.
+    Options check = options; check.width = check.height = 48; check.spp = 4;
+    {
+        const int64_t running = stats.TeardownsRunning();
+        // Without the CPU preview: both images come from the GPU.
+        Host after(Open(scene), check);
+        after.Set("prism:device:gpuPreparationPreview", VtValue(false));
+        after.RenderToConvergence();
+        const std::string device = StatString(after.Stats(), "prismDevice");
+        Require(device.rfind("vulkan", 0) == 0, "The delegate after the teardown did not render on Vulkan: " + device);
+        Host again(Open(scene), check);
+        again.Set("prism:device:gpuPreparationPreview", VtValue(false));
+        again.RenderToConvergence();
+        Require(Compare(again.Color(), after.Color()).differing == 0,
+                "A delegate created beside a device teardown renders differently");
+        std::cout << "teardown-compiling: a delegate created while " << running
+                  << " device teardown(s) ran renders like a second one\n";
+        Require(running > 0 || !simulated, "No device teardown ran beside the new delegate");
+    }
+    stats.WaitForTeardowns();
+    // 3. The GPU renders (no compile in flight).
+    {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        renderUntil(*host, [](VtDictionary const &s) {
+            return !StatBool(s, "devicePreparing") && StatString(s, "prismDevice").rfind("vulkan", 0) == 0 &&
+                   StatInt(s, "completedSamples") > 0;
+        });
+        teardown(std::move(host), "while the GPU renders");
+    }
+    // 4. Compiling again; the process then exits with the teardown running.
+    {
+        NewShaders();
+        auto host = std::make_unique<Host>(Open(scene), options);
+        // The CPU preview renders while the GPU device compiles (the test
+        // environment turns it off).
+        host->Set("prism:device:gpuPreparationPreview", VtValue(true));
+        renderUntil(*host, started);
+        renderUntil(*host, inDriver);
+        std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
+        teardown(std::move(host), "before exit");
+    }
+    const int64_t running = stats.TeardownsRunning();
+    const double worst = *std::max_element(teardowns.begin(), teardowns.end());
+    std::cout << "teardown-compiling: worst teardown " << worst << " ms (limit " << maxMs << " ms); exiting with "
+              << running << " device teardown(s) running\n";
+    Require(worst <= maxMs, "A teardown took " + std::to_string(worst) + " ms");
+    Require(running > 0 || !simulated, "No device teardown ran at exit");
+}
+
+// 11. Deleting the delegate while its Vulkan device is being created returns
+// within MAX_MS: the creation (driver calls that cannot be interrupted) ends
+// on a teardown thread, which then destroys the device. First with every
+// creation stretched to kCreateMs (PRISM_TEST_VULKAN_CREATE_DELAY_MS, set
+// here), deleted at several points of it: the old wait would be the rest of
+// the creation, seconds. Then real creations, deleted as soon as they start.
+// A delegate created beside an abandoned creation renders on Vulkan, and
+// prism::finishDeviceTeardowns (a front end's exit) waits for one.
+void TeardownCreating(std::string const &scene, std::string const &camera, double maxMs)
+{
+    constexpr int kCreateMs = 3000;
+    Options options; options.device = "vulkan"; options.width = 160; options.height = 90;
+    options.spp = 1 << 20; options.camera = SdfPath(camera);
+    StatsDelegate stats;
+    auto creations = [&] { return StatInt(stats.delegate->GetRenderStats(), "deviceCreationsRunning"); };
+    // Abandoned creations and their devices' teardowns end on their own.
+    auto drain = [&] {
+        const auto deadline = Clock::now() + std::chrono::seconds(120);
+        while (creations() > 0 || stats.TeardownsRunning() > 0) {
+            Require(Clock::now() < deadline, "An abandoned device creation never ended");
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    };
+    // Executes until the delegate's device creation runs.
+    auto startCreation = [&](Host &host) {
+        const auto deadline = Clock::now() + std::chrono::seconds(300);
+        while (creations() == 0) {
+            host.Execute();
+            Require(Clock::now() < deadline, "teardown-creating: the device creation never started:" +
+                    Describe(host.Stats()));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    };
+    std::vector<double> teardowns;
+    auto teardown = [&](std::unique_ptr<Host> host, std::string const &label, bool requireCreating) {
+        const bool creating = creations() > 0;
+        const auto t0 = Clock::now();
+        host.reset();
+        teardowns.push_back(Milliseconds(Clock::now() - t0));
+        std::cout << "teardown-creating " << label << ": teardown " << teardowns.back() << " ms ("
+                  << (creating ? "the device being created" : "the device created") << "; creations running "
+                  << creations() << ")\n";
+        Require(creating || !requireCreating, "The device creation had ended before the teardown (" + label + ")");
+    };
+    SetEnvironment("PRISM_TEST_VULKAN_CREATE_DELAY_MS", std::to_string(kCreateMs));
+    for (int delay : {0, 50, 500, 2000}) {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        startCreation(*host);
+        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+        teardown(std::move(host), "stretched, " + std::to_string(delay) + " ms in", true);
+        const auto drainStart = Clock::now();
+        drain();
+        std::cout << "teardown-creating: the abandoned creation and its device ended "
+                  << Milliseconds(Clock::now() - drainStart) << " ms later\n";
+    }
+    // A delegate created beside an abandoned creation renders on Vulkan.
+    Options check = options; check.width = check.height = 48; check.spp = 4;
+    {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        startCreation(*host);
+        teardown(std::move(host), "stretched, before a new delegate", true);
+        SetEnvironment("PRISM_TEST_VULKAN_CREATE_DELAY_MS", "");
+        Host after(Open(scene), check);
+        after.Set("prism:device:gpuPreparationPreview", VtValue(false));
+        after.RenderToConvergence();
+        const std::string device = StatString(after.Stats(), "prismDevice");
+        Require(device.rfind("vulkan", 0) == 0,
+                "The delegate beside an abandoned creation did not render on Vulkan: " + device);
+        std::cout << "teardown-creating: a delegate created beside an abandoned creation rendered on " << device
+                  << "\n";
+    }
+    drain();
+    // Real creations (a few hundred ms), deleted as soon as they start.
+    for (int round = 0; round < 3; ++round) {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        startCreation(*host);
+        teardown(std::move(host), "real, round " + std::to_string(round), false);
+        drain();
+    }
+    // A front end's exit waits for an abandoned creation and its device.
+    SetEnvironment("PRISM_TEST_VULKAN_CREATE_DELAY_MS", std::to_string(kCreateMs));
+    {
+        auto host = std::make_unique<Host>(Open(scene), options);
+        startCreation(*host);
+        teardown(std::move(host), "stretched, before exit", true);
+    }
+    const auto exitStart = Clock::now();
+    const bool finished = prism::finishDeviceTeardowns();
+    std::cout << "teardown-creating: finishDeviceTeardowns " << (finished ? "finished" : "timed out") << " after "
+              << Milliseconds(Clock::now() - exitStart) << " ms; creations running " << creations()
+              << ", teardowns running " << stats.TeardownsRunning() << "\n";
+    Require(finished && creations() == 0 && stats.TeardownsRunning() == 0,
+            "finishDeviceTeardowns did not wait for the abandoned creation");
+    const double worst = *std::max_element(teardowns.begin(), teardowns.end());
+    std::cout << "teardown-creating: worst teardown " << worst << " ms (limit " << maxMs << " ms)\n";
+    Require(worst <= maxMs, "A teardown during device creation took " + std::to_string(worst) + " ms");
+}
+
+// 12. A process that exits while an abandoned device creation runs waits for
+// it before the exit handlers run. Every creation takes kCreateMs, so the
+// handler registered below, which runs after that wait, sees how long it was.
+[[noreturn]] void ExitCreating(std::string const &scene, std::string const &camera)
+{
+    constexpr int kCreateMs = 1500;
+    SetEnvironment("PRISM_TEST_VULKAN_CREATE_DELAY_MS", std::to_string(kCreateMs));
+    static Clock::time_point exitStart;
+    std::atexit([] {
+        const double waited = Milliseconds(Clock::now() - exitStart);
+        std::printf("exit-creating: the exit waited %.0f ms\n", waited);
+        std::fflush(stdout);
+        if (waited >= kCreateMs / 2) return;
+        std::fputs("FAILED: the exit did not wait for the abandoned device creation\n", stderr);
+        std::_Exit(1);
+    });
+    Options options; options.device = "vulkan"; options.width = 160; options.height = 90;
+    options.spp = 1 << 20; options.camera = SdfPath(camera);
+    {
+        StatsDelegate stats;
+        auto creations = [&] { return StatInt(stats.delegate->GetRenderStats(), "deviceCreationsRunning"); };
+        auto host = std::make_unique<Host>(Open(scene), options);
+        const auto deadline = Clock::now() + std::chrono::seconds(120);
+        while (creations() == 0) {
+            host->Execute();
+            Require(Clock::now() < deadline, "exit-creating: the device creation never started");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        host.reset();
+        Require(creations() > 0, "exit-creating: the device creation had ended before the exit");
+    }
+    exitStart = Clock::now();
+    std::exit(0);
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    try {
+        Require(argc >= 3, "usage: prism_hydra_host_contract_test MODE ARGS...");
+        const std::string mode = argv[1];
+        // The build's tests all get PRISM_CACHE_DIR=<build>/test-cache last:
+        // a test of its own cache directory names it here.
+        if (const char *cache = std::getenv("PRISM_TEST_CACHE_DIR")) SetEnvironment("PRISM_CACHE_DIR", cache);
+        NewShaders();
+        if (mode == "alpha") Alpha(argv[2]);
+        else if (mode == "settings-before-index") SettingsBeforeIndex(argv[2]);
+        else if (mode == "converge-without-execute") ConvergeWithoutExecute(argv[2]);
+        else if (mode == "repeated-execute") RepeatedExecute(argv[2]);
+        else if (mode == "two-delegates") TwoDelegates(argv[2]);
+        else if (mode == "create-destroy")
+            CreateDestroy(argv[2], argc > 3 ? std::atoi(argv[3])
+                          : std::getenv("PRISM_HOST_CYCLES") ? std::atoi(std::getenv("PRISM_HOST_CYCLES")) : 24,
+                          argc > 4 ? argv[4] : "cpu");
+        else if (mode == "working-spaces") WorkingSpaces(argv[2]);
+        else if (mode == "textures") Textures(argv[2]);
+        else if (mode == "texture-reload") {
+            Require(argc >= 5, "texture-reload DIR TARGET SPELLING [DEVICE]");
+            TextureReload(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "cpu");
+        }
+        else if (mode == "stop-latency") {
+            Require(argc >= 7, "stop-latency SCENE CAMERA DEVICE WIDTH HEIGHT [REPEATS] [MAX_MS]");
+            StopLatency(argv[2], argv[3], argv[4], std::atoi(argv[5]), std::atoi(argv[6]),
+                        argc > 7 ? std::atoi(argv[7]) : 10, argc > 8 ? std::atof(argv[8]) : 0.0);
+        } else if (mode == "instancers") {
+            Require(argc >= 4, "instancers SCENE CAMERA");
+            Instancers(argv[2], argv[3]);
+        } else if (mode == "filters") {
+            Require(argc >= 4, "filters SCENE CAMERA");
+            Filters(argv[2], argv[3]);
+        } else if (mode == "start-count") {
+            Require(argc >= 5, "start-count SCENE CAMERA DEVICE [off|publish|full]");
+            StartCount(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "");
+        } else if (mode == "teardown-preparing") {
+            Require(argc >= 7, "teardown-preparing SCENE CAMERA DEVICE WAIT_MS MAX_MS");
+            TeardownPreparing(argv[2], argv[3], argv[4], std::atoi(argv[5]), std::atof(argv[6]));
+        } else if (mode == "exit-preparing") {
+            Require(argc >= 3, "exit-preparing SCENE");
+            ExitPreparing(argv[2]);
+        } else if (mode == "exit-creating") {
+            Require(argc >= 4, "exit-creating SCENE CAMERA");
+            ExitCreating(argv[2], argv[3]);
+        } else if (mode == "teardown-compiling") {
+            Require(argc >= 5, "teardown-compiling SCENE CAMERA MAX_MS [WAIT_MS]");
+            TeardownCompiling(argv[2], argv[3], std::atof(argv[4]), argc > 5 ? std::atoi(argv[5]) : 0);
+        } else if (mode == "teardown-creating") {
+            Require(argc >= 5, "teardown-creating SCENE CAMERA MAX_MS");
+            TeardownCreating(argv[2], argv[3], std::atof(argv[4]));
+        } else throw std::runtime_error("Unknown mode " + mode);
+    } catch (std::exception const &error) {
+        std::cerr << "FAILED: " << error.what() << '\n';
+        std::cout.flush();
+        // Static objects in prism.dll whose destructors touch threads are
+        // leaked on purpose; skip static destruction.
+        std::_Exit(1);
+    }
+    std::cout << "PASSED\n";
+    std::cout.flush();
+    std::_Exit(0);
+}

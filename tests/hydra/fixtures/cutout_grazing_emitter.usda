@@ -1,0 +1,107 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+# A window-sized emissive quad lighting the ceiling above it at grazing
+# angles, through a thin slab (two faces 4.4 mm apart) of cutout opacity 0 in
+# front of its top: every shadow ray crosses both faces and must reach the
+# light, as without the slab (cutout_grazing_emitter_open.usda). Segments
+# after a crossing that kept the ray's direction from their offset origin met
+# the emitter before the ray's end, and the CPU, whose crossing query also
+# finds opaque geometry, shadowed the light by itself (path_tracer.h visible()).
+
+def Xform "World"
+{
+    def Mesh "Ceiling" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2, 3.2275, 0), (2, 3.2275, 0), (2, 3.2275, -3.2), (-2, 3.2275, -3.2)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Ceiling>
+    }
+
+    def Mesh "Window" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform bool doubleSided = 1
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.75, 0.87, -3.1173), (0.87, 0.87, -3.1173), (0.87, 3.07, -3.1173), (-0.75, 3.07, -3.1173)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Emitter>
+    }
+
+    def Mesh "Blind" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform bool doubleSided = 1
+        int[] faceVertexCounts = [4, 4]
+        int[] faceVertexIndices = [0, 1, 2, 3, 7, 6, 5, 4]
+        point3f[] points = [(-0.6, 2.68, -2.7445), (0.72, 2.68, -2.7445), (0.72, 2.96, -2.7445), (-0.6, 2.96, -2.7445), (-0.6, 2.68, -2.7489), (0.72, 2.68, -2.7489), (0.72, 2.96, -2.7489), (-0.6, 2.96, -2.7489)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Blind>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Ceiling"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Ceiling/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.6, 0.6)
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+
+        def Material "Emitter"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Emitter/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                color3f inputs:emission_color = (1, 1, 1)
+                float inputs:emission_luminance = 16
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+
+        def Material "Blind"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Blind/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.5, 0.4)
+                float inputs:geometry_opacity = 0
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 18
+        float horizontalAperture = 36
+        float verticalAperture = 18
+        double3 xformOp:translate = (0, 1.6, -0.5)
+        float3 xformOp:rotateXYZ = (60, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

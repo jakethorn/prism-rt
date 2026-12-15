@@ -1,0 +1,720 @@
+# Hydra tools and tests: prism_compare_images, prism_hydra_render and the
+# delegate's tests. Included from the top-level CMakeLists.txt with
+# PRISM_BUILD_HYDRA, after the test environment is set.
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/compare_images.cpp")
+    add_executable(prism_compare_images tests/hydra/compare_images.cpp)
+    target_link_libraries(prism_compare_images PRIVATE OpenImageIO::OpenImageIO)
+    set_target_properties(prism_compare_images PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/render.cpp")
+    add_executable(prism_hydra_render tests/hydra/render.cpp)
+    prism_enable_long_paths(prism_hydra_render)
+    target_include_directories(prism_hydra_render PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_render PRIVATE
+        PrismRT::core usdImagingGL hd ${PXR_LIBRARIES} OpenImageIO::OpenImageIO)
+    set_target_properties(prism_hydra_render PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    # The prim ids of native instances of distinct prototypes are the same in
+    # fresh processes, on the CPU (the stage numbers the prototypes in a
+    # different order on each load).
+    if(TARGET prism_compare_images)
+        add_test(NAME prism_hydra_prim_id_fresh_process_test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/prim_id_fresh_process.py"
+                $<TARGET_FILE:prism_hydra_render> $<TARGET_FILE:prism_compare_images>
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/native_prototype_order_inner.usda" prim_ids.exr)
+        set_tests_properties(prism_hydra_prim_id_fresh_process_test PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_DISABLE_VULKAN=1")
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda")
+        add_test(NAME prism_hydra_render_exercise
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda"
+                "/World/Camera"
+                "${CMAKE_BINARY_DIR}/hydra/parity_hydra.exr"
+                128 128 16 --exercise ${_prism_fixed_sampling})
+        set_tests_properties(prism_hydra_render_exercise PROPERTIES ENVIRONMENT "${_prism_test_environment}")
+        add_test(NAME prism_hydra_transparent_background_export
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda"
+                "/World/Camera"
+                "${CMAKE_BINARY_DIR}/hydra/parity_hydra_transparent.exr"
+                128 128 16 --hide-dome-background ${_prism_fixed_sampling})
+        set_tests_properties(prism_hydra_transparent_background_export PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}")
+        # A changed integrator setting must reach the render device: a
+        # render switched to depth 1 matches one made at depth 1.
+        add_test(NAME prism_hydra_depth1_render
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda"
+                "/World/Camera" "${CMAKE_BINARY_DIR}/hydra/parity_depth1.exr"
+                64 64 8 --max-depth 1 ${_prism_fixed_sampling})
+        add_test(NAME prism_hydra_depth_change_render
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda"
+                "/World/Camera" "${CMAKE_BINARY_DIR}/hydra/parity_depth_changed.exr"
+                64 64 8 --change-depth 1 ${_prism_fixed_sampling})
+        add_test(NAME prism_hydra_setting_change_test
+            COMMAND prism_compare_images
+                "${CMAKE_BINARY_DIR}/hydra/parity_depth1.exr"
+                "${CMAKE_BINARY_DIR}/hydra/parity_depth_changed.exr" --exact)
+        set_tests_properties(prism_hydra_depth1_render prism_hydra_depth_change_render PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}" FIXTURES_SETUP prism_depth_change)
+        set_tests_properties(prism_hydra_setting_change_test PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}" FIXTURES_REQUIRED prism_depth_change)
+    endif()
+    # A path leaving closed glass through a cutout hole leaves its medium:
+    # a negligible medium then renders like none at all.
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/cutout_medium.usda")
+        add_test(NAME prism_hydra_cutout_medium_render
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/cutout_medium.usda"
+                "/World/Camera" "${CMAKE_BINARY_DIR}/hydra/cutout_medium.exr" 64 64 16 ${_prism_fixed_sampling})
+        add_test(NAME prism_hydra_cutout_clear_render
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/cutout_clear.usda"
+                "/World/Camera" "${CMAKE_BINARY_DIR}/hydra/cutout_clear.exr" 64 64 16 ${_prism_fixed_sampling})
+        add_test(NAME prism_hydra_cutout_medium_test
+            COMMAND prism_compare_images
+                "${CMAKE_BINARY_DIR}/hydra/cutout_clear.exr" "${CMAKE_BINARY_DIR}/hydra/cutout_medium.exr")
+        set_tests_properties(prism_hydra_cutout_medium_render prism_hydra_cutout_clear_render PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}" FIXTURES_SETUP prism_cutout_medium)
+        set_tests_properties(prism_hydra_cutout_medium_test PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}" FIXTURES_REQUIRED prism_cutout_medium)
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/animated.usda")
+        add_test(NAME prism_hydra_animation_exercise
+            COMMAND prism_hydra_render
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/animated.usda"
+                "/World/Camera"
+                "${CMAKE_BINARY_DIR}/hydra/animated_hydra.exr"
+                64 64 16 --animation-exercise ${_prism_fixed_sampling})
+        # Each frame against a fresh renderer, bit for bit. On Metal the
+        # animated material's program set changes between frames, which moves
+        # the session to callables (PRISM_METAL_CALLABLES auto) while a fresh
+        # renderer of one frame keeps the kernel; the layouts agree to
+        # rounding, so each layout is pinned for both.
+        set_tests_properties(prism_hydra_animation_exercise PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_METAL_CALLABLES=0")
+        if(PRISM_ENABLE_METAL)
+            add_test(NAME prism_hydra_animation_exercise_metal_callables
+                COMMAND prism_hydra_render
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/animated.usda"
+                    "/World/Camera"
+                    "${CMAKE_BINARY_DIR}/hydra/animated_hydra_callables.exr"
+                    64 64 16 --animation-exercise ${_prism_fixed_sampling})
+            set_tests_properties(prism_hydra_animation_exercise_metal_callables PROPERTIES
+                ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=metal;PRISM_METAL_CALLABLES=1")
+        endif()
+    endif()
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/edit_fuzz_test.cpp")
+    # A seeded random edit sequence through the delegate and through the
+    # public Scene: each updated image against a fresh build bit for bit,
+    # the two front ends within the noise floor. CPU only.
+    add_executable(prism_hydra_edit_fuzz tests/hydra/edit_fuzz_test.cpp)
+    target_include_directories(prism_hydra_edit_fuzz PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_edit_fuzz PRIVATE PrismRT::core usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_edit_fuzz PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_edit_fuzz COMMAND prism_hydra_edit_fuzz 1 20)
+    set_tests_properties(prism_hydra_edit_fuzz PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_DISABLE_VULKAN=1" TIMEOUT 900)
+endif()
+# The std::cerr capture of the Hydra tests stays intact under concurrent writers.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/cerr_capture_test.cpp")
+    add_executable(prism_hydra_cerr_capture tests/hydra/cerr_capture_test.cpp)
+    # std::thread needs libpthread before glibc 2.34.
+    find_package(Threads REQUIRED)
+    target_link_libraries(prism_hydra_cerr_capture PRIVATE Threads::Threads)
+    set_target_properties(prism_hydra_cerr_capture PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_cerr_capture COMMAND prism_hydra_cerr_capture)
+    set_tests_properties(prism_hydra_cerr_capture PROPERTIES TIMEOUT 300)
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/kernel_features_edit_test.cpp" AND
+   (PRISM_ENABLE_VULKAN OR PRISM_ENABLE_METAL))
+    # Kernel features follow incremental edits on the GPU devices: an
+    # edit that adds an analytic light or a sphere rebuilds the kernel
+    # with it.
+    add_executable(prism_hydra_kernel_features_vulkan tests/hydra/kernel_features_edit_test.cpp)
+    target_include_directories(prism_hydra_kernel_features_vulkan PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_kernel_features_vulkan PRIVATE usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_kernel_features_vulkan PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    set(_prism_feature_devices "")
+    if(PRISM_ENABLE_VULKAN)
+        list(APPEND _prism_feature_devices vulkan)
+    endif()
+    if(PRISM_ENABLE_METAL)
+        list(APPEND _prism_feature_devices metal)
+    endif()
+    foreach(_device IN LISTS _prism_feature_devices)
+        add_test(NAME prism_hydra_kernel_features_${_device}
+            COMMAND prism_hydra_kernel_features_vulkan ${_device})
+        set_tests_properties(prism_hydra_kernel_features_${_device} PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_GPU_VERBOSE=1" TIMEOUT 900)
+    endforeach()
+    if(PRISM_ENABLE_METAL)
+        set_tests_properties(prism_hydra_kernel_features_metal PROPERTIES LABELS gpu)
+    endif()
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/edit_promotion_test.cpp")
+    # A value edit of a material compiles it folded with the values edited so far kept as
+    # arguments; later edits of those values bind.
+    add_executable(prism_hydra_edit_promotion tests/hydra/edit_promotion_test.cpp)
+    target_include_directories(prism_hydra_edit_promotion PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_edit_promotion PRIVATE usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_edit_promotion PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    set(_prism_promotion_devices cpu)
+    if(PRISM_ENABLE_VULKAN)
+        list(APPEND _prism_promotion_devices vulkan)
+    endif()
+    if(PRISM_ENABLE_METAL)
+        list(APPEND _prism_promotion_devices metal)
+    endif()
+    # On Metal a promotion changes the material's program, which moves the
+    # session to callables (PRISM_METAL_CALLABLES auto) while the fresh
+    # session it is compared with bit for bit keeps the kernel: each layout
+    # is pinned for both (metal: the kernel; metal_callables: callables).
+    if(PRISM_ENABLE_METAL)
+        list(APPEND _prism_promotion_devices metal_callables)
+    endif()
+    foreach(_device IN LISTS _prism_promotion_devices)
+        set(_render_device ${_device})
+        set(_layout "")
+        if(_device STREQUAL "metal")
+            set(_layout ";PRISM_METAL_CALLABLES=0")
+        elseif(_device STREQUAL "metal_callables")
+            set(_render_device metal)
+            set(_layout ";PRISM_METAL_CALLABLES=1")
+        endif()
+        foreach(_scenario edits refold time)
+            set(_test prism_hydra_edit_promotion_${_scenario}_${_device})
+            add_test(NAME ${_test} COMMAND prism_hydra_edit_promotion ${_render_device} ${_scenario})
+            set_tests_properties(${_test} PROPERTIES
+                ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=${_render_device};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/edit_promotion/${_device}_${_scenario}${_layout}"
+                TIMEOUT 900)
+            if(NOT _device STREQUAL "cpu")
+                set_tests_properties(${_test} PROPERTIES LABELS gpu RESOURCE_LOCK gpu)
+            endif()
+        endforeach()
+    endforeach()
+endif()
+# The edit-to-image latency of material value edits (a measurement tool, not a test).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fold_edit_latency.cpp")
+    add_executable(prism_hydra_fold_edit_latency tests/hydra/fold_edit_latency.cpp)
+    target_include_directories(prism_hydra_fold_edit_latency PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_fold_edit_latency PRIVATE usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_fold_edit_latency PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+endif()
+# The edit-to-image latency of topology, points, transform, material value and added/removed mesh
+# edits on a loaded stage on the CPU device (a measurement tool: one line per edit). With --check it
+# tests the edit path: each edit updates a scene bank instead of rebuilding the scene, and transform,
+# material value and visibility edits after a points edit convert no mesh (Catmull-Clark here, so a
+# conversion would subdivide).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/edit_latency.cpp")
+    add_executable(prism_hydra_edit_latency tests/hydra/edit_latency.cpp)
+    target_include_directories(prism_hydra_edit_latency PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_edit_latency PRIVATE PrismRT::core usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_edit_latency PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_edit_path_cpu
+        COMMAND prism_hydra_edit_latency "${CMAKE_CURRENT_SOURCE_DIR}/assets/scenes/CornellBox.usda" /World/Camera
+            --size 160 120 --spp 2 --repeats 1 --subdiv --check)
+    set_tests_properties(prism_hydra_edit_path_cpu PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/edit_path/cache_cpu"
+        TIMEOUT 600)
+endif()
+# Materials follow incremental edits of an open session (value edit, texture connected and disconnected,
+# topology): the image equals a fresh engine's after each edit. On Vulkan a structural edit plans a new
+# material set and a replay of the edits finds its kernels in the shader cache; the callables run takes a
+# callable per program.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/material_edit_test.cpp")
+    add_executable(prism_hydra_material_edit tests/hydra/material_edit_test.cpp)
+    target_include_directories(prism_hydra_material_edit PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_material_edit PRIVATE usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_material_edit PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_material_edit_cpu
+        COMMAND prism_hydra_material_edit cpu "${CMAKE_CURRENT_SOURCE_DIR}/tests/obj/checker.png")
+    set_tests_properties(prism_hydra_material_edit_cpu PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/material_edit/cache_cpu"
+        TIMEOUT 900)
+    if(PRISM_ENABLE_VULKAN)
+        # The last argument: a hang guard on the warm relink, sized for a cold rebuild under load. On a CPU
+        # implementation of Vulkan (lavapipe) the large kernels of these edits take over 8 GB of host memory.
+        add_test(NAME prism_hydra_material_edit_vulkan
+            COMMAND prism_hydra_material_edit vulkan "${CMAKE_CURRENT_SOURCE_DIR}/tests/obj/checker.png" 300)
+        set_tests_properties(prism_hydra_material_edit_vulkan PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/material_edit/cache_vulkan"
+            TIMEOUT 900)
+        add_test(NAME prism_hydra_material_edit_callables_vulkan
+            COMMAND prism_hydra_material_edit vulkan "${CMAKE_CURRENT_SOURCE_DIR}/tests/obj/checker.png" 300)
+        set_tests_properties(prism_hydra_material_edit_callables_vulkan PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_VULKAN_CALLABLES=1;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/material_edit/cache_callables"
+            TIMEOUT 900)
+    endif()
+endif()
+# Edits of single meshes, transforms, meshes and materials added: each update's
+# image equals a new delegate's of the same stage, bit for bit, on each device
+# (on a GPU device the incremental scene builds keep the other prototypes).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/gpu_edit_equivalence_test.cpp")
+    add_executable(prism_hydra_gpu_edit_equivalence tests/hydra/gpu_edit_equivalence_test.cpp)
+    target_include_directories(prism_hydra_gpu_edit_equivalence PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_gpu_edit_equivalence PRIVATE usdImagingGL hd ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_gpu_edit_equivalence PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_gpu_edit_equivalence_cpu COMMAND prism_hydra_gpu_edit_equivalence cpu)
+    set_tests_properties(prism_hydra_gpu_edit_equivalence_cpu PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/gpu_edit_equivalence/cache_cpu"
+        TIMEOUT 900)
+    foreach(_device vulkan metal)
+        string(TOUPPER "${_device}" _upper)
+        if(PRISM_ENABLE_${_upper})
+            add_test(NAME prism_hydra_gpu_edit_equivalence_${_device}
+                COMMAND prism_hydra_gpu_edit_equivalence ${_device})
+            set_tests_properties(prism_hydra_gpu_edit_equivalence_${_device} PROPERTIES
+                ENVIRONMENT "${_prism_test_environment};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/gpu_edit_equivalence/cache_${_device}"
+                TIMEOUT 900)
+        endif()
+    endforeach()
+endif()
+# Metal matches the CPU device on a scene with cutouts, a point light and a
+# dome (next-event estimation over every light). A kernel that ends paths
+# after the second light's connection darkens it far beyond the tolerance.
+if(PRISM_ENABLE_METAL AND TARGET prism_compare_images)
+    set(_prism_cutout_dir "${CMAKE_BINARY_DIR}/metal_cutout_shadows")
+    set(_prism_cutout_args --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/gltf/loader_cutout_mix.gltf"
+        --camera-position 0,1,6 --camera-target 0,0,0 --vfov 40 --width 160 --height 90 --spp 256
+        --seed 0 --adaptive-threshold 0 --env-color 0.2,0.2,0.2)
+    foreach(_device cpu metal)
+        add_test(NAME prism_metal_cutout_shadows_${_device}
+            COMMAND PrismRT ${_prism_cutout_args} --device ${_device}
+                --output "${_prism_cutout_dir}/${_device}.exr")
+        set_tests_properties(prism_metal_cutout_shadows_${_device} PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}" FIXTURES_SETUP prism_metal_cutout_shadows LABELS gpu)
+    endforeach()
+    add_test(NAME prism_metal_cutout_shadows_match
+        COMMAND prism_compare_images "${_prism_cutout_dir}/cpu.exr" "${_prism_cutout_dir}/metal.exr"
+            --tolerance 0.03 --mean-tolerance 0.01)
+    set_tests_properties(prism_metal_cutout_shadows_match PROPERTIES
+        FIXTURES_REQUIRED prism_metal_cutout_shadows LABELS gpu)
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/render_settings_test.cpp")
+    # UsdRender settings, products and vars (docs/hydra.md).
+    add_executable(prism_render_settings_test tests/hydra/render_settings_test.cpp)
+    target_include_directories(prism_render_settings_test PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_render_settings_test PRIVATE
+        PrismRT::core usdImagingGL hd ${PXR_LIBRARIES} OpenImageIO::OpenImageIO)
+    set_target_properties(prism_render_settings_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_render_settings_test
+        COMMAND prism_render_settings_test --unit "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures"
+            "${CMAKE_BINARY_DIR}/render_settings")
+    add_test(NAME prism_render_settings_hydra_test
+        COMMAND prism_render_settings_test --hydra "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures")
+    # Switching the manifold NEE or the caustic pass reaches the device.
+    add_test(NAME prism_render_settings_mode_toggle_test
+        COMMAND prism_render_settings_test --mode-toggle "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures")
+    add_test(NAME prism_output_attributes_test
+        COMMAND prism_render_settings_test --output-attributes "${CMAKE_BINARY_DIR}/output_attributes")
+    add_test(NAME prism_output_attributes_products_test
+        COMMAND prism_render_settings_test --product-attributes "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures")
+    set_tests_properties(prism_output_attributes_test prism_output_attributes_products_test PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu")
+    set_tests_properties(prism_render_settings_test prism_render_settings_hydra_test
+        prism_render_settings_mode_toggle_test PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu")
+endif()
+# The cache policy's settings: the delegate's descriptors, a host's values, and
+# a scene's RenderSettings prim that cannot set them (docs/caches.md).
+add_executable(prism_hydra_cache_settings_test tests/hydra/cache_settings_test.cpp)
+target_include_directories(prism_hydra_cache_settings_test PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(prism_hydra_cache_settings_test PRIVATE
+    PrismRT::core usdImagingGL hd ${PXR_LIBRARIES})
+set_target_properties(prism_hydra_cache_settings_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+add_test(NAME prism_hydra_cache_settings_test
+    COMMAND prism_hydra_cache_settings_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures")
+set_tests_properties(prism_hydra_cache_settings_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/cache_settings_cache"
+    PASS_REGULAR_EXPRESSION "cache settings: ok")
+add_executable(prism_hydra_ext_computation_test
+    tests/hydra/ext_computation_test.cpp)
+target_include_directories(prism_hydra_ext_computation_test PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(prism_hydra_ext_computation_test PRIVATE hd hdsi usdImaging ${PXR_LIBRARIES})
+add_test(NAME prism_hydra_ext_computation_test COMMAND prism_hydra_ext_computation_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/skinned.usda")
+set_tests_properties(prism_hydra_ext_computation_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment}")
+
+add_executable(prism_hydra_pass_camera_test tests/hydra/pass_camera_test.cpp)
+target_include_directories(prism_hydra_pass_camera_test PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(prism_hydra_pass_camera_test PRIVATE PrismRT::core hd usdImagingGL ${PXR_LIBRARIES})
+add_test(NAME prism_hydra_pass_camera_test COMMAND prism_hydra_pass_camera_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/parity.usda")
+set_tests_properties(prism_hydra_pass_camera_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment}")
+
+# hdPrism in a third-party Hydra 1 host (HdRenderIndex, HdxTaskController,
+# HdEngine; docs/hydra_internals.md, "Third-party hosts"). CPU device except the
+# Vulkan Stop latency.
+add_executable(prism_hydra_host_contract_test tests/hydra/host_contract_test.cpp
+    src/hydra/implicit_mesh_scene_index.cpp)
+prism_enable_long_paths(prism_hydra_host_contract_test)
+target_include_directories(prism_hydra_host_contract_test PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(prism_hydra_host_contract_test PRIVATE
+    PrismRT::core hd hdx hdsi usdImaging ${PXR_LIBRARIES} OpenImageIO::OpenImageIO
+    $<$<PLATFORM_ID:Windows>:psapi>)
+set_target_properties(prism_hydra_host_contract_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+set(_prism_host_scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/host_contract.usda")
+add_dependencies(prism_hydra_host_contract_test hdPrism)
+set(_prism_host_env ${_prism_test_environment} "PRISM_DISABLE_VULKAN=1")
+foreach(_mode alpha settings-before-index converge-without-execute repeated-execute
+        two-delegates create-destroy)
+    string(REPLACE "-" "_" _name "${_mode}")
+    add_test(NAME prism_hydra_host_${_name}
+        COMMAND prism_hydra_host_contract_test ${_mode} "${_prism_host_scene}")
+    set_tests_properties(prism_hydra_host_${_name} PROPERTIES ENVIRONMENT "${_prism_host_env}")
+endforeach()
+add_test(NAME prism_hydra_host_working_spaces
+    COMMAND prism_hydra_host_contract_test working-spaces
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/color_management.usda")
+add_test(NAME prism_hydra_host_textures
+    COMMAND prism_hydra_host_contract_test textures "${CMAKE_BINARY_DIR}/hydra/host_textures")
+add_test(NAME prism_hydra_host_stop_latency_cpu
+    COMMAND prism_hydra_host_contract_test stop-latency "${_prism_host_scene}"
+        /World/Camera cpu 256 256 10 250)
+set_tests_properties(prism_hydra_host_working_spaces prism_hydra_host_textures
+    prism_hydra_host_stop_latency_cpu PROPERTIES ENVIRONMENT "${_prism_host_env}")
+# HdResourceRegistry::ReloadResource of one texture: each spelling a host may
+# pass, a dome's texture, and the same edit without the call (it stays unseen).
+set(_prism_reload_cases material:forward material:resolved material:none dome:forward dome:none)
+# Backslash is a path separator only on Windows.
+if(WIN32)
+    list(APPEND _prism_reload_cases material:backslash)
+endif()
+# Another case names the same file only on a case-insensitive file system.
+if(WIN32 OR APPLE)
+    list(APPEND _prism_reload_cases material:lowercase)
+endif()
+foreach(_case IN LISTS _prism_reload_cases)
+    string(REPLACE ":" ";" _parts "${_case}")
+    list(GET _parts 0 _target)
+    list(GET _parts 1 _spelling)
+    add_test(NAME prism_hydra_host_texture_reload_${_target}_${_spelling}
+        COMMAND prism_hydra_host_contract_test texture-reload
+            "${CMAKE_BINARY_DIR}/hydra/texture_reload_${_target}_${_spelling}" ${_target} ${_spelling})
+    set_tests_properties(prism_hydra_host_texture_reload_${_target}_${_spelling}
+        PROPERTIES ENVIRONMENT "${_prism_host_env};PRISM_DEVICE=cpu")
+endforeach()
+# Instancers and the plugin's scene filters in a host's own render index.
+add_test(NAME prism_hydra_host_instancers
+    COMMAND prism_hydra_host_contract_test instancers
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/instances.usda" /World/Camera)
+add_test(NAME prism_hydra_host_filters_implicit
+    COMMAND prism_hydra_host_contract_test filters
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/implicit_surfaces.usda" /World/Camera)
+add_test(NAME prism_hydra_host_filters_linking
+    COMMAND prism_hydra_host_contract_test filters
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/linking.usda" /World/Camera)
+set_tests_properties(prism_hydra_host_instancers prism_hydra_host_filters_implicit
+    prism_hydra_host_filters_linking PROPERTIES ENVIRONMENT "${_prism_host_env}")
+# Deleting the delegate while it prepares (cold caches: material and
+# shader compiles) returns within a second.
+add_test(NAME prism_hydra_host_teardown_preparing_cpu
+    COMMAND prism_hydra_host_contract_test teardown-preparing
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/preview_parity.usda" /World/Camera cpu 600 1000)
+set_tests_properties(prism_hydra_host_teardown_preparing_cpu PROPERTIES ENVIRONMENT
+    "${_prism_host_env};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_cpu")
+# A process that exits right after such a delete exits cleanly and soon
+# (src/core/exit_guard.h): while the material pre-warm runs (no materials),
+# and while a conversion job the teardown left running compiles a material.
+add_test(NAME prism_hydra_host_exit_preparing_cpu
+    COMMAND prism_hydra_host_contract_test exit-preparing "${_prism_host_scene}")
+set_tests_properties(prism_hydra_host_exit_preparing_cpu PROPERTIES ENVIRONMENT
+    "${_prism_host_env};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_exit_cpu")
+add_test(NAME prism_hydra_host_exit_converting_cpu
+    COMMAND prism_hydra_host_contract_test exit-preparing
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/preview_parity.usda")
+set_tests_properties(prism_hydra_host_exit_converting_cpu PROPERTIES ENVIRONMENT
+    "${_prism_host_env};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_exit_converting_cpu")
+if(PRISM_ENABLE_VULKAN)
+    add_test(NAME prism_hydra_host_teardown_preparing_vulkan
+        COMMAND prism_hydra_host_contract_test teardown-preparing
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/preview_parity.usda" /World/Camera vulkan 1500 1000)
+    set_tests_properties(prism_hydra_host_teardown_preparing_vulkan PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_vulkan"
+        LABELS gpu RESOURCE_LOCK gpu TIMEOUT 600)
+    add_test(NAME prism_hydra_host_stop_latency_vulkan
+        COMMAND prism_hydra_host_contract_test stop-latency "${_prism_host_scene}"
+            /World/Camera vulkan 256 256 10 250)
+    set_tests_properties(prism_hydra_host_stop_latency_vulkan PROPERTIES
+        ENVIRONMENT "${_prism_test_environment}")
+    # Background teardown of the Vulkan device:
+    # deleting a delegate whose CPU preview renders while the device
+    # compiles its kernel returns within 250 ms, a delegate created beside
+    # that teardown renders like a second one, and the process exits while
+    # a teardown runs. Every driver compile stretched to 4 s, or (cold)
+    # real compiles of shaders salted per delegate in an emptied cache,
+    # torn down 4.5 s into the preview (past DXC, in the driver's compile).
+    add_test(NAME prism_hydra_host_teardown_compiling_vulkan
+        COMMAND prism_hydra_host_contract_test teardown-compiling "${_prism_host_scene}" /World/Camera 250)
+    set_tests_properties(prism_hydra_host_teardown_compiling_vulkan PROPERTIES ENVIRONMENT
+        "${_prism_test_environment};PRISM_TEST_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_compiling;PRISM_TEST_VULKAN_DRIVER_DELAY_MS=4000;PRISM_GPU_PREPARATION_PREVIEW_DELAY_MS=0")
+    add_test(NAME prism_hydra_host_teardown_compiling_cold_vulkan
+        COMMAND prism_hydra_host_contract_test teardown-compiling "${_prism_host_scene}" /World/Camera 250 4500)
+    set_tests_properties(prism_hydra_host_teardown_compiling_cold_vulkan PROPERTIES ENVIRONMENT
+        "${_prism_test_environment};PRISM_TEST_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/teardown_cache_cold;PRISM_TEST_RANDOM_SHADER_SALT=1;PRISM_GPU_PREPARATION_PREVIEW_DELAY_MS=0")
+    # Deleting a delegate while its Vulkan device is being created (every
+    # creation stretched to 3 s, then real ones) returns within 500 ms;
+    # the creation ends on a teardown thread, which the exit waits for.
+    add_test(NAME prism_hydra_host_teardown_creating_vulkan
+        COMMAND prism_hydra_host_contract_test teardown-creating "${_prism_host_scene}" /World/Camera 500)
+    set_tests_properties(prism_hydra_host_teardown_creating_vulkan PROPERTIES ENVIRONMENT
+        "${_prism_test_environment};PRISM_GPU_PREPARATION_PREVIEW_DELAY_MS=0"
+        LABELS gpu RESOURCE_LOCK gpu TIMEOUT 600)
+    # A process that exits while an abandoned creation runs waits for it
+    # before the exit handlers run (src/core/exit_guard.h; the driver would
+    # use libraries whose handlers have freed their state).
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME prism_hydra_host_exit_creating_vulkan
+            COMMAND prism_hydra_host_contract_test exit-creating "${_prism_host_scene}" /World/Camera)
+        set_tests_properties(prism_hydra_host_exit_creating_vulkan PROPERTIES ENVIRONMENT
+            "${_prism_test_environment};PRISM_GPU_PREPARATION_PREVIEW_DELAY_MS=0"
+            LABELS gpu RESOURCE_LOCK gpu TIMEOUT 120)
+    endif()
+    # Rapid create/destroy on Vulkan (every other delegate created beside
+    # the previous device's teardown), under the validation layer where
+    # the Vulkan SDK has it: the layer must load, and report no error.
+    set(_prism_create_destroy_vulkan_env "${_prism_test_environment}")
+    if(WIN32 AND DEFINED ENV{VULKAN_SDK} AND EXISTS "$ENV{VULKAN_SDK}/Bin/VkLayer_khronos_validation.json")
+        list(APPEND _prism_create_destroy_vulkan_env "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation"
+            "PRISM_TEST_REQUIRE_VALIDATION_LAYER=1")
+    endif()
+    add_test(NAME prism_hydra_host_create_destroy_vulkan
+        COMMAND prism_hydra_host_contract_test create-destroy "${_prism_host_scene}" 12 vulkan)
+    set_tests_properties(prism_hydra_host_create_destroy_vulkan PROPERTIES
+        ENVIRONMENT "${_prism_create_destroy_vulkan_env}"
+        FAIL_REGULAR_EXPRESSION "Validation Error|VUID-")
+endif()
+
+add_executable(prism_hydra_pick_bounds_test tests/hydra/pick_bounds_test.cpp)
+target_link_libraries(prism_hydra_pick_bounds_test PRIVATE PrismRT::core)
+add_test(NAME prism_hydra_pick_bounds_test COMMAND prism_hydra_pick_bounds_test)
+set_tests_properties(prism_hydra_pick_bounds_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment}")
+
+add_executable(prism_hydra_environment_cache_test tests/hydra/environment_cache_test.cpp)
+target_link_libraries(prism_hydra_environment_cache_test PRIVATE PrismRT::core)
+add_test(NAME prism_hydra_environment_cache_test COMMAND prism_hydra_environment_cache_test)
+set_tests_properties(prism_hydra_environment_cache_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment}")
+
+add_executable(prism_hydra_fallback_material_test
+    tests/hydra/fallback_material_test.cpp)
+target_link_libraries(prism_hydra_fallback_material_test PRIVATE PrismRT::core)
+add_test(NAME prism_hydra_fallback_material_test
+    COMMAND prism_hydra_fallback_material_test)
+set_tests_properties(prism_hydra_fallback_material_test PROPERTIES
+    ENVIRONMENT "${_prism_test_environment}")
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/materials_test.cpp")
+    add_executable(prism_hydra_materials_test
+        tests/hydra/materials_test.cpp)
+    target_link_libraries(prism_hydra_materials_test PRIVATE PrismRT::core ${PXR_LIBRARIES})
+    add_test(NAME prism_hydra_materials_test COMMAND prism_hydra_materials_test)
+    set_tests_properties(prism_hydra_materials_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
+    # The cycle check in hdMtlx's conversion, chosen once per process.
+    add_test(NAME prism_hydra_materials_cyclic_hdmtlx_test
+        COMMAND prism_hydra_materials_test --cyclic-only)
+    set_tests_properties(prism_hydra_materials_cyclic_hdmtlx_test PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_MATERIAL_CONVERSION=hdmtlx")
+    # Renderers in other working spaces or with another SSS fallback get
+    # their own materials from the shared caches.
+    add_executable(prism_material_identity_test tests/hydra/material_identity_test.cpp)
+    target_link_libraries(prism_material_identity_test PRIVATE PrismRT::core ${PXR_LIBRARIES})
+    add_test(NAME prism_material_identity_test COMMAND prism_material_identity_test)
+    set_tests_properties(prism_material_identity_test PROPERTIES ENVIRONMENT "${_prism_test_environment}"
+        SKIP_RETURN_CODE 77)
+    # A preparation that does not publish its conversion releases the
+    # conversion ticket: identical networks that fail, or that the compiled
+    # cache answers, never leave a batch waiting (the test's own watchdog
+    # fails it after 30 s).
+    add_executable(prism_material_ticket_test tests/hydra/material_ticket_test.cpp)
+    target_link_libraries(prism_material_ticket_test PRIVATE PrismRT::core ${PXR_LIBRARIES})
+    foreach(_mode cyclic cache-hit)
+        string(REPLACE "-" "_" _name "${_mode}")
+        add_test(NAME prism_material_ticket_${_name}_test COMMAND prism_material_ticket_test --${_mode})
+        set_tests_properties(prism_material_ticket_${_name}_test PROPERTIES
+            ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu"
+            SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endforeach()
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/selection_filter_test.cpp")
+    add_executable(prism_hydra_selection_filter_test
+        tests/hydra/selection_filter_test.cpp
+        src/hydra/transport_filter.cpp
+        src/hydra/implicit_mesh_scene_index.cpp)
+    target_include_directories(prism_hydra_selection_filter_test PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_selection_filter_test PRIVATE
+        PrismRT::core hd hdx ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_selection_filter_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_selection_filter_test COMMAND prism_hydra_selection_filter_test)
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
+    file(GLOB PRISM_HYDRA_BRIDGE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/hydra/bridge/*.cpp")
+    add_executable(prism_hydra_scene_bridge_test
+        tests/hydra/scene_bridge_test.cpp
+        tests/hydra/double_primvar_integration_test.cpp
+        tests/hydra/fallback_opacity_integration_test.cpp
+        tests/hydra/geometric_aov_integration_test.cpp
+        tests/hydra/snapshot_scaling_test.cpp
+        tests/hydra/snapshot_counts_test.cpp
+        tests/hydra/task_delegate_settings_test.cpp
+        tests/hydra/host_settings_precedence_test.cpp
+        tests/hydra/coverage_integration_test.cpp
+        tests/hydra/picking_integration_test.cpp
+        tests/hydra/environment_cache_integration_test.cpp
+        tests/hydra/visibility_retention_test.cpp
+        tests/hydra/dependency_updates_test.cpp
+        tests/hydra/structural_updates_test.cpp
+        tests/hydra/hash_order_test.cpp
+        tests/hydra/shared_tangents_edit_test.cpp
+        tests/hydra/shared_tangents_eviction_test.cpp
+        tests/hydra/gpu_buffer_limit_test.cpp
+        tests/hydra/type_change_test.cpp
+        tests/hydra/accumulation_integration_test.cpp
+        tests/hydra/adaptive_publication_integration_test.cpp
+    tests/hydra/progressive_integration_test.cpp
+        tests/hydra/progress_status_test.cpp
+        tests/hydra/gpu_preparation_preview_test.cpp
+        src/hydra/scene_bridge.cpp
+        src/hydra/scene_bridge_prepare.cpp
+        src/hydra/scene_bridge_render.cpp
+        ${PRISM_HYDRA_BRIDGE_SOURCES}
+        src/hydra/render_buffer.cpp
+        src/hydra/task_delegate.cpp
+        src/hydra/render_settings_descriptors.cpp
+        src/hydra/render_pass.cpp
+        src/hydra/transport_filter.cpp
+        src/hydra/implicit_mesh_scene_index.cpp
+        src/hydra/backdrop_scene_index.cpp
+        src/hydra/native_tasks.cpp
+        src/hydra/selection_tasks.cpp
+        src/hydra/pick_task.cpp
+        src/hydra/presentation_tasks.cpp)
+    target_sources(prism_hydra_scene_bridge_test PRIVATE
+        tests/hydra/multisampled_presentation_test.cpp
+        tests/contract/contract_dump.cpp
+        src/cli/cli_options.cpp src/cli/cache_commands.cpp src/cli/clear_cache.cpp)
+    target_include_directories(prism_hydra_scene_bridge_test PRIVATE ${PXR_INCLUDE_DIRS})
+    target_link_libraries(prism_hydra_scene_bridge_test PRIVATE
+        PrismRT::core hd hdx ${PXR_LIBRARIES})
+    set_target_properties(prism_hydra_scene_bridge_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+    add_test(NAME prism_hydra_scene_bridge_test COMMAND prism_hydra_scene_bridge_test)
+    # The delegate's settings: the descriptor list against the settings
+    # table, authored values, and the warning for an attribute no setting
+    # uses. No render device opens.
+    add_test(NAME prism_hydra_authored_settings_test COMMAND prism_hydra_scene_bridge_test authored-settings)
+    set_tests_properties(prism_hydra_authored_settings_test PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu")
+    # A host's renderer settings against the active render settings prim's.
+    add_test(NAME prism_hydra_host_settings_precedence_test
+        COMMAND prism_hydra_scene_bridge_test host-settings-precedence)
+    set_tests_properties(prism_hydra_host_settings_precedence_test PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu")
+    set_tests_properties(prism_hydra_scene_bridge_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
+    # Converged pixels keep their values in every published buffer while a
+    # host maps the buffers (usdview), on the CPU and on Vulkan.
+    # The progress statistics check alone: it is the quick way to repeat
+    # the load counters and phase reports.
+    add_test(NAME prism_hydra_progress_status
+        COMMAND prism_hydra_scene_bridge_test progress-status)
+    set_tests_properties(prism_hydra_progress_status PROPERTIES
+        ENVIRONMENT "${_prism_test_environment}")
+    # Edits give the same image whatever the hash order of the edited
+    # paths (placement updates, structural additions), on the CPU.
+    add_test(NAME prism_hydra_hash_order
+        COMMAND prism_hydra_scene_bridge_test hash-order)
+    set_tests_properties(prism_hydra_hash_order PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    # A default dome (usdview's) whose texture does not resolve or cannot be
+    # read: a white dome, warned once, on the CPU.
+    add_test(NAME prism_hydra_default_dome_texture
+        COMMAND prism_hydra_scene_bridge_test default-dome-texture)
+    set_tests_properties(prism_hydra_default_dome_texture PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    # Prims that change type (mesh, sphere, unsupported), plain and
+    # instanced, and full rebuilds over pooled spheres, on the CPU.
+    add_test(NAME prism_hydra_type_change
+        COMMAND prism_hydra_scene_bridge_test type-change 3)
+    set_tests_properties(prism_hydra_type_change PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    # prism:materials:mediaUnits: PRISM_MEDIA_UNITS > scene, settings over it (the variable unset and set).
+    add_test(NAME prism_hydra_media_units_setting COMMAND prism_hydra_scene_bridge_test media-units-setting)
+    set_tests_properties(prism_hydra_media_units_setting PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    add_test(NAME prism_hydra_media_units_setting_env COMMAND prism_hydra_scene_bridge_test media-units-setting)
+    set_tests_properties(prism_hydra_media_units_setting_env PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_MEDIA_UNITS=auto")
+    # Every front end starts from the same defaults (include/prism/defaults.h):
+    # the CLI's options, the delegate's settings and descriptors and the C++
+    # API's structs, with the PRISM_* variables unset and set. No device opens.
+    add_test(NAME prism_defaults_drift COMMAND prism_hydra_scene_bridge_test defaults-drift)
+    set_tests_properties(prism_defaults_drift PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    add_test(NAME prism_defaults_drift_env COMMAND prism_hydra_scene_bridge_test defaults-drift)
+    set_tests_properties(prism_defaults_drift_env PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_DEVICE=cpu;PRISM_PIXEL_CENTERS=1;PRISM_SUBDIVISION_LEVEL=3;PRISM_SUBDIVISION_MAX_FACES=1000;PRISM_DISPLACEMENT_LEVEL=1;PRISM_GPU_TEXTURE_PRECISION=16;PRISM_GPU_TEXTURE_FILTER=reference;PRISM_GPU_TEXTURE_BUDGET_MIB=256;PRISM_SHARED_TANGENTS=on;PRISM_MDL_COMPILE_MODE=class;PRISM_MEDIA_UNITS=auto;PRISM_CAUSTIC_PASS=on")
+    # prism:geometry:sharedTangents auto: edited scenes convert their meshes as a fresh load of the
+    # edited scene does (vertex counts and images), on the CPU.
+    add_test(NAME prism_hydra_shared_tangents_edits
+        COMMAND prism_hydra_scene_bridge_test shared-tangents-edits)
+    set_tests_properties(prism_hydra_shared_tangents_edits PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    # prism:geometry:sharedTangents auto: a mesh evicted by the hidden-geometry budget comes back
+    # converted as a fresh load of the scene converts it, on the CPU.
+    add_test(NAME prism_hydra_shared_tangents_eviction
+        COMMAND prism_hydra_scene_bridge_test shared-tangents-eviction)
+    set_tests_properties(prism_hydra_shared_tangents_eviction PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1")
+    # The material plan statistics of a Vulkan device (GetStats), and the zero counts on the CPU
+    # (prism_hydra_progress_status).
+    add_test(NAME prism_hydra_material_plan_stats_vulkan
+        COMMAND prism_hydra_scene_bridge_test material-plan-stats)
+    set_tests_properties(prism_hydra_material_plan_stats_vulkan PROPERTIES
+        ENVIRONMENT "${_prism_test_environment}" SKIP_RETURN_CODE 77)
+    # An image over the GPU's buffer limits (PRISM_GPU_MAX_BUFFER_BYTES) ends the render
+    # with a reported error, without a crash or a hang, and the session renders on after
+    # it, on Vulkan.
+    add_test(NAME prism_hydra_gpu_buffer_limit_vulkan
+        COMMAND prism_hydra_scene_bridge_test gpu-buffer-limit)
+    set_tests_properties(prism_hydra_gpu_buffer_limit_vulkan PROPERTIES
+        ENVIRONMENT "${_prism_test_environment}" SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # The edit racing the spare-bank job (both orderings) alone, on the CPU.
+    add_test(NAME prism_hydra_spare_bank_edit
+        COMMAND prism_hydra_scene_bridge_test spare-bank-edit cpu)
+    set_tests_properties(prism_hydra_spare_bank_edit PROPERTIES
+        ENVIRONMENT "${_prism_test_environment}")
+    foreach(_device cpu vulkan)
+        add_test(NAME prism_hydra_adaptive_publication_${_device}
+            COMMAND prism_hydra_scene_bridge_test adaptive-publication ${_device})
+        set_tests_properties(prism_hydra_adaptive_publication_${_device} PROPERTIES
+            ENVIRONMENT "${_prism_test_environment}")
+    endforeach()
+endif()
+
+add_executable(prism_hydra_render_buffer_test
+    tests/hydra/render_buffer_test.cpp src/hydra/render_buffer.cpp)
+target_include_directories(prism_hydra_render_buffer_test PRIVATE ${PXR_INCLUDE_DIRS})
+target_link_libraries(prism_hydra_render_buffer_test PRIVATE PrismRT::core hd ${PXR_LIBRARIES})
+add_test(NAME prism_hydra_render_buffer_test COMMAND prism_hydra_render_buffer_test)
+set_tests_properties(prism_hydra_render_buffer_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")

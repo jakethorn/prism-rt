@@ -1,0 +1,83 @@
+#usda 1.0
+(
+    doc = """White furnace for the sheen layers: a white sheen over a white rough diffuse base under a
+    uniform white dome. Neither sphere may reflect more than the dome (radiance at most 1)."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Sphere "conty_kulla" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/conty_kulla>
+        double3 xformOp:translate = (-0.6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "microflake" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/microflake>
+        double3 xformOp:translate = (0.6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "conty_kulla"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/conty_kulla/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color = (1, 1, 1)
+                float inputs:diffuse_roughness = 0.5
+                float inputs:specular = 0
+                float inputs:sheen = 1
+                color3f inputs:sheen_color = (1, 1, 1)
+                float inputs:sheen_roughness = 0.3
+                token outputs:out
+            }
+        }
+
+        def Material "microflake"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/microflake/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (1, 1, 1)
+                float inputs:base_diffuse_roughness = 0.5
+                float inputs:specular_weight = 0
+                float inputs:fuzz_weight = 1
+                color3f inputs:fuzz_color = (1, 1, 1)
+                float inputs:fuzz_roughness = 0.5
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 18
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

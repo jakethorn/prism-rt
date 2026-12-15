@@ -1,0 +1,66 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+# A thin scattering medium (sigma_s = sigma_t = 0.02) inside a sphere of
+# radius 1 whose surface is index-matched (IOR 1, no reflection, smooth), lit
+# by a delta distant light of irradiance 10 from +x, on black. The boundary
+# passes light unchanged, so the light reaches the medium only through it by
+# next-event estimation. Seen through the centre, the single-scattered
+# radiance is sigma_s E / (4 pi) times the integral over the chord of the
+# transmittances: 0.0307 (0.0301 averaged over the central 16 x 16 pixels of
+# a 128 x 128 image; multiple scattering adds about 1%).
+def Xform "World"
+{
+    def Sphere "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1
+        float3[] extent = [(-1, -1, -1), (1, 1, 1)]
+        rel material:binding = </World/Materials/IndexMatched>
+    }
+
+    def DistantLight "Sun"
+    {
+        float inputs:angle = 0
+        float inputs:intensity = 10
+        # Light travels along -x: the distant light's -Z axis turned to -X.
+        float3 xformOp:rotateXYZ = (0, 90, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (1, 1000)
+        float focalLength = 500
+        float horizontalAperture = 40
+        float verticalAperture = 40
+        double3 xformOp:translate = (0, 0, 50)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "IndexMatched"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/IndexMatched/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:specular_ior = 1
+                float inputs:specular_weight = 0
+                float inputs:specular_roughness = 0
+                float inputs:transmission_weight = 1
+                float inputs:transmission_depth = 1
+                color3f inputs:transmission_color = (0.98019867, 0.98019867, 0.98019867)
+                color3f inputs:transmission_scatter = (0.02, 0.02, 0.02)
+                token outputs:surface
+            }
+        }
+    }
+}

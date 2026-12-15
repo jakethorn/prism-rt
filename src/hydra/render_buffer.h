@@ -1,0 +1,202 @@
+#pragma once
+
+#include "pxr/imaging/hd/renderBuffer.h"
+#include "pxr/base/gf/vec4f.h"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <optional>
+#include <mutex>
+#include <memory>
+#include <vector>
+
+namespace prism::hydra { struct PublishedFrame; class RenderDrive; }
+
+PXR_NAMESPACE_OPEN_SCOPE
+class HdRenderThread;
+
+class PrismRenderBuffer final : public HdRenderBuffer
+{
+public:
+    // drive: the delegate's (render_drive.h), held while the buffer stops the
+    // render thread and reallocates; may be null.
+    PrismRenderBuffer(SdfPath const &id, HdRenderThread *renderThread,
+                      std::shared_ptr<prism::hydra::RenderDrive> drive = nullptr);
+    ~PrismRenderBuffer() override;
+
+    bool Allocate(GfVec3i const &dimensions, HdFormat format,
+                  bool multiSampled) override;
+    unsigned int GetWidth() const override { return _width; }
+    unsigned int GetHeight() const override { return _height; }
+    unsigned int GetDepth() const override { return 1; }
+    HdFormat GetFormat() const override { return _format; }
+    bool IsMultiSampled() const override { return _multiSampled; }
+    void *Map() override;
+    void Unmap() override;
+    bool IsMapped() const override { return _mappers.load() != 0; }
+    void Resolve() override;
+    bool IsConverged() const override { return _converged.load(); }
+
+    void Clear(VtValue const &value);
+    // Start a new accumulation without exposing a partially written frame.
+    // The previous published pixels remain visible until Publish() is called.
+    // Once a frame exists, callers must overwrite every working pixel before
+    // publishing; avoiding a redundant full-resolution clear keeps camera
+    // interaction responsive.
+    // clearWorking also stages the clear for outputs that will not be traced.
+    void BeginFrame(VtValue const &clearValue, bool clearWorking = false);
+    // True until the buffer has shown a frame or received its initial clear
+    // since it was last allocated.
+    bool NeedsInitialClear() const;
+    // Fills a not-yet-shown buffer with its AOV clear value so the host never
+    // presents the zero-filled allocation. The caller must have stopped the
+    // render worker. Does nothing once a frame exists, and only acts once per
+    // allocation, so it never touches a displayed image or a running render.
+    bool ApplyInitialClear(VtValue const &clearValue);
+    using Frame = std::shared_ptr<const prism::hydra::PublishedFrame>;
+    struct ReadView {
+        std::shared_ptr<const std::vector<uint8_t>> pixels;
+        Frame frame;
+        unsigned int width=0,height=0;
+        HdFormat format=HdFormatInvalid;
+    };
+    // Tile rows use render-buffer coordinates (bottom-up). Once published,
+    // both tiles and the complete pointer table are immutable.
+    struct PresentationTile {
+        unsigned int x=0,y=0,width=0,height=0;
+        std::vector<float> rgba;
+    };
+    struct PresentationSnapshot {
+        ReadView base;
+        uint64_t pass=0, revision=0;
+        std::vector<std::shared_ptr<const PresentationTile>> tiles;
+    };
+    struct PresentationState {
+        ReadView raw;
+        std::shared_ptr<const PresentationSnapshot> snapshot;
+        std::shared_ptr<const std::vector<uint8_t>> legacyPixels;
+        GfVec4f background{0.0f};
+        bool hasBackground=false;
+    };
+    // Pixels and their picking/camera metadata are one immutable publication.
+    // The view stays valid through later publication and buffer allocation.
+    ReadView Capture() const;
+    ReadView CapturePublished() const;
+    void SetPresentationSnapshot(std::shared_ptr<const PresentationSnapshot> snapshot);
+    PresentationState CapturePresentationState() const;
+    void SetPresentationPixels(std::shared_ptr<const std::vector<uint8_t>> pixels,
+                               Frame frame);
+    void ClearPresentationPixels();
+    // The denoised colour (prism:denoise:enabled, docs/denoising.md): presented
+    // instead of the published pixels and their refinement tiles while the
+    // buffer publishes `frame` (later passes of the same accumulation
+    // included). Map and Capture keep the raw accumulation. Ignored unless it
+    // matches the published pixels' size.
+    void SetDenoisedPresentation(std::shared_ptr<const std::vector<uint8_t>> pixels,
+                                 Frame frame);
+    bool HasDenoisedPresentation(Frame const &frame) const;
+    // Only the viewport upload uses this composited copy. Map/Capture retain
+    // the original premultiplied RGBA for rendered-image export.
+    void SetPresentationClearColor(VtValue const &value);
+    ReadView CapturePresentation() const;
+    void Publish(Frame frame = {});
+    // smooth: bilinear magnification (color); otherwise each preview pixel
+    // fills its block (geometric outputs keep exact values).
+    void PublishPreviewFloat(unsigned int previewWidth,
+                             unsigned int previewHeight,
+                             std::vector<float> const &values,
+                             size_t components, Frame frame = {},
+                             bool smooth = false);
+    void PublishPreviewInt(unsigned int previewWidth,
+                           unsigned int previewHeight,
+                           std::vector<int> const &values,
+                           size_t components, Frame frame = {});
+    void WriteFloat(unsigned int x, unsigned int y, const float *value,
+                    size_t components, bool accumulate);
+    void WriteInt(unsigned int x, unsigned int y, const int *value,
+                  size_t components);
+    // Writes the accumulated mean of a pixel the pass did not trace (adaptive
+    // sampling converged it) into the working pixels. Publish recycles an
+    // older storage, or starts a zero-filled one while a host maps the
+    // published pixels, so an unwritten pixel would not keep its value.
+    void KeepAccumulated(unsigned int x, unsigned int y);
+    // The output transform (docs/color_management.md, "Output space"): a
+    // row-major 3x3 matrix applied to the first three components of every
+    // float pixel this buffer encodes (accumulated means, plain writes,
+    // previews), so the accumulation itself stays in the working space.
+    // Clear values are not converted. Empty: none (the bits as before). Set
+    // by the render thread before it writes.
+    using OutputTransform = std::optional<std::array<float, 9>>;
+    void SetOutputTransform(OutputTransform const &transform);
+    void SetConverged(bool value) { _converged.store(value); }
+    void ResetSamples();
+    uint64_t GetAllocationRevision() const { return _allocationRevision.load(); }
+    uint64_t GetWriteNanoseconds() const { return _writeNanoseconds.load(); }
+    // Rendering workers measure a complete tile locally and update this
+    // counter once per tile.  This keeps profiling out of the per-pixel fast
+    // path and avoids making the counter a shared cache-line bottleneck.
+    void RecordWriteNanoseconds(uint64_t value)
+    {
+        _writeNanoseconds.fetch_add(value, std::memory_order_relaxed);
+    }
+    uint64_t GetPublishNanoseconds() const { return _publishNanoseconds.load(); }
+    uint64_t GetMapWaitNanoseconds() const { return _mapWaitNanoseconds.load(); }
+    uint64_t GetPresentationCopyBytes() const { return _presentationCopyBytes.load(); }
+
+protected:
+    void _Deallocate() override;
+
+private:
+    void _Write(unsigned int x, unsigned int y, const float *value,
+                size_t components, bool accumulate, bool convert = true);
+    // Encodes one pixel of `n` floats into `dst` (missing components: 0,
+    // alpha 1), through the output transform when `convert`.
+    void _Encode(uint8_t *dst, const float *value, size_t n, bool convert) const;
+    // Replicates one encoded clear pixel over the whole working image.
+    void _FillWorking(VtValue const &clearValue);
+    void _ClearRefinement();
+
+    unsigned int _width = 0;
+    unsigned int _height = 0;
+    HdFormat _format = HdFormatInvalid;
+    bool _multiSampled = false;
+    bool _hasOutputTransform = false;
+    std::array<float, 9> _outputTransform{};
+    // Mappers pin one published generation until the last Unmap. Publication
+    // never modifies that generation or waits for an application to unmap it.
+    std::shared_ptr<std::vector<uint8_t>> _pixels;
+    std::shared_ptr<std::vector<uint8_t>> _mappedPixels;
+    Frame _frame, _mappedFrame;
+    unsigned int _mappedWidth=0,_mappedHeight=0;
+    HdFormat _mappedFormat=HdFormatInvalid;
+    std::vector<uint8_t> _workingPixels;
+    std::vector<float> _accumulation;
+    std::vector<uint32_t> _sampleCounts;
+    mutable std::recursive_mutex _mutex;
+    std::atomic<int> _mappers{0};
+    std::atomic<bool> _converged{false};
+    std::atomic<uint64_t> _allocationRevision{0};
+    std::atomic<uint64_t> _writeNanoseconds{0};
+    std::atomic<uint64_t> _publishNanoseconds{0};
+    std::atomic<uint64_t> _mapWaitNanoseconds{0};
+    bool _hasPublished = false;
+    bool _initialCleared = false;
+    bool _hasPresentationClearColor = false;
+    GfVec4f _presentationClearColor{0.0f};
+    mutable std::weak_ptr<const std::vector<uint8_t>> _presentationSource;
+    mutable std::shared_ptr<const std::vector<uint8_t>> _presentationPixels;
+    mutable GfVec4f _cachedPresentationClearColor{0.0f};
+    std::shared_ptr<const std::vector<uint8_t>> _refinementPixels;
+    Frame _refinementFrame;
+    std::shared_ptr<const std::vector<uint8_t>> _denoisedPixels;
+    Frame _denoisedFrame;
+    std::shared_ptr<const PresentationSnapshot> _presentationSnapshot;
+    mutable std::weak_ptr<const PresentationSnapshot> _materializedSnapshot;
+    mutable std::shared_ptr<const std::vector<uint8_t>> _materializedPixels;
+    mutable std::atomic<uint64_t> _presentationCopyBytes{0};
+    HdRenderThread *_renderThread;
+    std::shared_ptr<prism::hydra::RenderDrive> _drive;
+};
+
+PXR_NAMESPACE_CLOSE_SCOPE

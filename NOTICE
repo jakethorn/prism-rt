@@ -1,0 +1,28 @@
+PrismRT
+Copyright 2025-2026 João Vítor Silva
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes the Standard Shader Ball of the USD Working Group's
+assets (https://github.com/usd-wg/assets/tree/main/full_assets/StandardShaderBall):
+geometry and textures by Chris Rydalch, specification and validation by
+André Mazzone, original scene by Thomas Anagnostou. Licensed under the
+Creative Commons Attribution 4.0 International licence
+(https://creativecommons.org/licenses/by/4.0/; resources/shaderball/LICENCE).
+Unmodified; see resources/shaderball/ATTRIBUTION.md.
+
+
+Third-party software
+--------------------
+
+PrismRT uses third-party libraries and tools (Embree, oneTBB, OpenImageIO,
+OpenColorIO, OpenUSD, MaterialX, OpenSubdiv, the NVIDIA MDL SDK, Open Image
+Denoise, tinygltf, tinyobjloader and others), each under its own licence. They
+are listed, with their licences, in THIRD_PARTY_NOTICES.md; binary packages
+carry each component's licence file in their licenses folder.
+
+Third-party assets
+------------------
+
+The assets bundled in the repository that come from other projects, with their
+sources and licences, are listed in assets/ATTRIBUTION.md.

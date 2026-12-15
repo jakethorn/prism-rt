@@ -1,0 +1,1724 @@
+/* PrismRT site theme, on top of Material for MkDocs.
+   Dark first. The spectrum of the logo is the signature, used only as
+   structural rules: under the header tabs, at the foot of the hero, over the
+   fact columns and over the footer. It never marks a hover or a link; blue
+   alone means clickable. Fonts are the system stack; nothing is loaded from
+   outside. */
+
+:root {
+  --pr-spectrum: linear-gradient(90deg, #0a54a6 0%, #00a6e0 28%, #fcc22e 52%, #2a8c3c 76%, #c8401c 100%);
+
+  /* One column for text, code, tables and figures: 39rem is 780px, about 95
+     characters of text or code. --pr-grid adds the two sidebars (12.1rem
+     each) and the gutters; the header, the tabs, the footer and the home and
+     gallery pages use the same grid and the same left edge. */
+  --pr-measure: 39rem;
+  --pr-grid: 66rem;
+  --pr-gutter: 1rem;
+
+  /* The one brand colour, as a scale. Every blue on the site is a step of
+     it, and blue means "clickable": links, the current page, focus. */
+  --pr-blue-50: #eef7fd;
+  --pr-blue-100: #d6eefb;
+  --pr-blue-200: #a8dcf7;
+  --pr-blue-300: #74c3ee;
+  --pr-blue-400: #3fa6e0;
+  --pr-blue-500: #1a87c9;
+  --pr-blue-600: #0f6cae;
+  --pr-blue-700: #0a54a6;
+  --pr-blue-800: #003d7d;
+  --pr-blue-900: #062a52;
+
+  /* Text on the hero render, in both colour schemes. */
+  --pr-on-image: #f2f4f8;
+  --pr-on-image-muted: #c3c9d5;
+  --pr-on-image-link: var(--pr-blue-100);
+}
+
+/* 1rem is 20px at every width: Material raises it to 22 and 24px on wide
+   screens, which makes all text larger there. Body text is 0.8rem (16px). */
+html {
+  font-size: 125%;
+}
+
+/* Material's own page margin below its desktop layout. */
+@media screen and (max-width: 76.1875em) {
+  :root { --pr-gutter: 0.8rem; }
+}
+
+/* ---- Palette ---------------------------------------------------------- */
+
+body[data-md-color-scheme="slate"] {
+  --pr-bg: #0b0c10;
+  --pr-surface: #13151b;
+  --pr-surface-2: #1a1d25;
+  --pr-border: #262a35;
+  --pr-text: #e7e9ee;
+  --pr-muted: #a6acba;
+  /* Dark mode uses lighter, less saturated steps of the scale. */
+  --pr-link: var(--pr-blue-300);
+  --pr-link-hover: var(--pr-blue-200);
+  --pr-link-active: var(--pr-blue-100);
+  --pr-focus: var(--pr-blue-300);
+
+  --md-default-bg-color: var(--pr-bg);
+  --md-default-fg-color: var(--pr-text);
+  --md-default-fg-color--light: var(--pr-muted);
+  --md-default-fg-color--lighter: #6f7686;
+  --md-default-fg-color--lightest: var(--pr-border);
+  --md-typeset-color: var(--pr-text);
+  --md-typeset-a-color: var(--pr-link);
+  --md-accent-fg-color: var(--pr-link-hover);
+  --md-accent-fg-color--transparent: rgba(116, 195, 238, 0.1);
+  --md-primary-fg-color: #0b0c10;
+  --md-primary-bg-color: #e7e9ee;
+  --md-primary-bg-color--light: #a6acba;
+  --md-code-bg-color: var(--pr-surface);
+  --md-code-fg-color: #dfe3ea;
+  --md-code-hl-color: rgba(116, 195, 238, 0.18);
+  --md-code-hl-number-color: #f0a35e;
+  --md-code-hl-string-color: #8fd18f;
+  --md-code-hl-keyword-color: #c7a2ff;
+  /* Not blue: blue is reserved for links. */
+  --md-code-hl-function-color: #7fcfc0;
+  --md-code-hl-constant-color: #f0a35e;
+  --md-code-hl-name-color: #dfe3ea;
+  --md-code-hl-comment-color: #8e95a5;
+  --md-code-hl-operator-color: #a6acba;
+  --md-code-hl-punctuation-color: #a6acba;
+  --md-footer-bg-color: #07080b;
+  --md-footer-bg-color--dark: #07080b;
+  --md-footer-fg-color: #e7e9ee;
+  --md-footer-fg-color--light: #a6acba;
+  --md-footer-fg-color--lighter: #a6acba;
+  --md-typeset-table-color: var(--pr-border);
+  --md-admonition-bg-color: var(--pr-surface);
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+}
+
+body[data-md-color-scheme="default"] {
+  --pr-bg: #fbfbfd;
+  --pr-surface: #f1f3f8;
+  --pr-surface-2: #e8ebf2;
+  --pr-border: #d5d9e3;
+  --pr-text: #14161c;
+  --pr-muted: #4a5163;
+  --pr-link: var(--pr-blue-700);
+  --pr-link-hover: var(--pr-blue-800);
+  --pr-link-active: var(--pr-blue-900);
+  --pr-focus: var(--pr-blue-700);
+
+  --md-default-bg-color: var(--pr-bg);
+  --md-default-fg-color: var(--pr-text);
+  --md-default-fg-color--light: var(--pr-muted);
+  --md-default-fg-color--lighter: #6a7186;
+  --md-default-fg-color--lightest: var(--pr-border);
+  --md-typeset-color: var(--pr-text);
+  --md-typeset-a-color: var(--pr-link);
+  --md-accent-fg-color: var(--pr-link-hover);
+  --md-accent-fg-color--transparent: rgba(10, 84, 166, 0.08);
+  --md-primary-fg-color: #0b0c10;
+  --md-primary-bg-color: #e7e9ee;
+  --md-primary-bg-color--light: #a6acba;
+  --md-code-bg-color: var(--pr-surface);
+  --md-code-fg-color: #1b1e27;
+  --md-code-hl-color: rgba(10, 84, 166, 0.14);
+  --md-code-hl-number-color: #9a4a00;
+  --md-code-hl-string-color: #1d6b2c;
+  --md-code-hl-keyword-color: #6a35b8;
+  --md-code-hl-function-color: #0f6b6b;
+  --md-code-hl-constant-color: #9a4a00;
+  --md-code-hl-comment-color: #5b6275;
+  --md-footer-bg-color: #0b0c10;
+  --md-footer-bg-color--dark: #0b0c10;
+  --md-typeset-table-color: var(--pr-border);
+  --md-admonition-bg-color: var(--pr-surface);
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+}
+
+body {
+  /* Material sets the two families on body, so :root would not do. */
+  --md-text-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --md-code-font-family: "SF Mono", Consolas, "Cascadia Mono", ui-monospace, "Liberation Mono", Menlo, monospace;
+  background: var(--pr-bg);
+}
+
+/* "--flag" and "/*" keep their separate characters. */
+code, pre, kbd {
+  font-variant-ligatures: none;
+}
+
+/* ---- Focus and links --------------------------------------------------- */
+
+:focus-visible {
+  outline: 2px solid var(--pr-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.md-footer :focus-visible {
+  outline-color: var(--pr-blue-300);
+}
+
+/* Links in running text carry a quiet underline, so they read as links
+   without colour (link and body text differ by less than 3:1 in luminance);
+   hover makes it solid, press steps the colour. */
+.md-typeset a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.md-typeset a:hover {
+  text-decoration-color: currentColor;
+}
+.md-typeset a:active {
+  color: var(--pr-link-active);
+}
+.md-typeset a.headerlink,
+.md-typeset a.md-button,
+.md-typeset .md-clipboard,
+.md-typeset a.glightbox {
+  text-decoration: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .md-typeset a { transition: color 0.15s; }
+}
+
+/* ---- Header and tabs --------------------------------------------------- */
+
+body[data-md-color-scheme="slate"] {
+  --pr-bar-bg: #0b0c10;
+  --pr-bar-fg: #e7e9ee;
+  --pr-bar-muted: #aeb4c2;
+  --pr-bar-border: #1d2029;
+  --pr-bar-field: #171a22;
+}
+body[data-md-color-scheme="default"] {
+  --pr-bar-bg: #fbfbfd;
+  --pr-bar-fg: #14161c;
+  --pr-bar-muted: #4a5163;
+  --pr-bar-border: #d5d9e3;
+  --pr-bar-field: #eceff5;
+}
+.md-header,
+.md-tabs {
+  background: var(--pr-bar-bg);
+  color: var(--pr-bar-fg);
+  box-shadow: none;
+}
+.md-header {
+  border-bottom: 0;
+}
+/* Material makes the row a scroll container, and the rule below then gives it
+   a scroll bar of its own. The list inside still scrolls when it is too wide. */
+.md-tabs {
+  position: relative;
+  overflow: visible;
+}
+.md-tabs::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: var(--pr-spectrum);
+  opacity: 0.9;
+}
+/* One left edge for the logo, the tabs, the navigation and the content of the
+   home and gallery pages. */
+.md-header__inner {
+  height: 3.4rem;
+  padding: 0 var(--pr-gutter);
+  align-items: center;
+}
+.md-header__button.md-logo {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+.md-header__button.md-logo img {
+  display: block;
+  height: 1.5rem;
+  width: auto;
+}
+.md-header__button.md-logo .pr-logo--on-light { display: none; }
+body[data-md-color-scheme="default"] .md-header__button.md-logo .pr-logo--on-dark { display: none; }
+body[data-md-color-scheme="default"] .md-header__button.md-logo .pr-logo--on-light { display: block; }
+/* The logo is the brand: the text title only keeps the bar's spacing. */
+.md-header__title {
+  visibility: hidden;
+  margin-left: 0;
+}
+.md-header__button {
+  color: var(--pr-bar-fg);
+  display: flex;
+  align-items: center;
+}
+.md-header__button[hidden],
+.md-header__option [hidden] {
+  display: none;
+}
+@media screen and (min-width: 60em) {
+  .md-search__form {
+    background: var(--pr-bar-field);
+    border: 1px solid var(--pr-bar-border);
+    border-radius: 8px;
+  }
+  .md-search__input {
+    background: transparent;
+  }
+  .md-search__icon[for="__search"] {
+    color: var(--pr-bar-muted);
+  }
+}
+@media screen and (min-width: 60em) {
+  .md-header__source {
+    display: flex;
+    align-items: center;
+    align-self: center;
+  }
+}
+.md-header__source .md-source {
+  display: flex;
+  align-items: center;
+  color: var(--pr-bar-fg);
+}
+.md-header__source {
+  flex: none;
+  width: auto;
+  max-width: none;
+}
+.md-source__repository {
+  max-width: none;
+  overflow: visible;
+  margin-left: 0.2rem;
+}
+@media screen and (max-width: 76.1875em) {
+  /* Material hides the logo on small screens; keep it, drop the title. */
+  .md-header__button.md-logo { display: flex; margin: 0 auto 0 0.2rem; }
+  .md-header__button.md-logo img { height: 1.3rem; }
+  .md-header__title { display: none; }
+  .md-header__inner { padding: 0 0.6rem; }
+  .md-header__button[for="__drawer"] { margin-left: 0; order: -1; }
+  .md-header__button[for="__search"] { margin-right: 0; }
+}
+.md-tabs .md-grid {
+  padding: 0 var(--pr-gutter);
+}
+[dir] .md-tabs__list {
+  margin-left: -0.6rem;  /* the first link's own padding */
+}
+.md-tabs__link {
+  opacity: 1;
+  color: var(--pr-bar-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+.md-tabs__link:hover,
+.md-tabs__item--active .md-tabs__link {
+  color: var(--pr-bar-fg);
+}
+.md-search__input {
+  background: var(--pr-bar-field);
+  color: var(--pr-bar-fg);
+}
+.md-search__input::placeholder,
+.md-search__input + .md-search__icon {
+  color: var(--pr-bar-muted);
+}
+.md-header :focus-visible,
+.md-tabs :focus-visible {
+  outline-color: var(--pr-focus);
+}
+
+/* ---- Navigation and layout --------------------------------------------- */
+
+.md-grid {
+  max-width: var(--pr-grid);
+}
+@media screen and (min-width: 76.25em) {
+  .md-main__inner { padding: 0 calc(var(--pr-gutter) - 0.8rem); }
+}
+.md-content__inner {
+  max-width: var(--pr-measure);
+}
+/* Pages without sidebars (the gallery) use the whole grid. */
+.md-sidebar--primary[hidden] ~ .md-content > .md-content__inner {
+  max-width: none;
+}
+.md-nav__link--active,
+.md-nav__item .md-nav__link--active {
+  color: var(--pr-link);
+  font-weight: 600;
+}
+.md-nav--primary .md-nav__title,
+.md-nav__title {
+  color: var(--pr-muted);
+}
+.md-sidebar__scrollwrap {
+  scrollbar-color: var(--pr-border) transparent;
+}
+
+.md-content__inner {
+  margin-bottom: 4rem;
+}
+.md-typeset {
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--pr-text);
+}
+/* Heading scale: 32, 24, 19 and 16px over 16px text, one weight.
+   Headings wrap balanced, so no line is left with one word. */
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4,
+.pr-home h1,
+.pr-home h2,
+.pr-home h3 {
+  text-wrap: balance;
+}
+.md-typeset h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--pr-text);
+  margin: 0 0 1.2rem;
+}
+.md-typeset h2 {
+  font-size: 1.2rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 2.2rem 0 0.8rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--pr-border);
+}
+.md-typeset h1 + h2,
+.md-typeset h1 + p + h2 {
+  margin-top: 2rem;
+}
+.md-typeset h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 1.8rem 0 0.6rem;
+}
+.md-typeset h4 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin: 1.4rem 0 0.4rem;
+}
+.md-typeset h5,
+.md-typeset h6 {
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--pr-muted);
+}
+.md-typeset hr {
+  border-bottom: 1px solid var(--pr-border);
+}
+
+/* ---- Tables ------------------------------------------------------------ */
+
+.md-typeset table:not([class]) {
+  font-size: 0.7rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  box-shadow: none;
+  background: transparent;
+}
+.md-typeset table:not([class]) th {
+  background: var(--pr-surface);
+  color: var(--pr-text);
+  font-weight: 600;
+  font-size: 0.7rem;
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--pr-border);
+}
+.md-typeset table:not([class]) td {
+  padding: 0.5rem 0.6rem;
+  vertical-align: top;
+  border-top: 0;
+  border-bottom: 1px solid var(--pr-border);
+}
+.md-typeset table:not([class]) tr:last-child td {
+  border-bottom: 0;
+}
+.md-typeset table:not([class]) tbody tr:hover {
+  background: var(--pr-surface);
+}
+.md-typeset__scrollwrap {
+  margin: 1.2em 0;
+  padding: 0;
+}
+.md-typeset__table {
+  display: block;
+  padding: 0;
+}
+.md-typeset__table table:not([class]) {
+  display: table;
+  width: 100%;
+}
+/* Cells wrap, code too, so a table keeps to the column. Names break at the
+   points tools/site/hooks.py marks, never inside a word ("UsdPreviewSurface"
+   stays whole). On a phone a table with many columns scrolls in its own box. */
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td {
+  min-width: 0;
+}
+.md-typeset table:not([class]) code {
+  word-break: normal;
+  overflow-wrap: break-word;
+  white-space: normal;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Five columns and more: tighter cells, and room for the description. */
+.md-typeset table:not([class]):has(th:nth-child(5)) :is(th, td) {
+  padding: 0.4rem;
+  font-size: 0.65rem;
+}
+.md-typeset table:not([class]) th:nth-child(5):last-child {
+  width: 42%;
+}
+.md-typeset .pr-flag {
+  white-space: nowrap;
+}
+@media (max-width: 44em) {
+  .md-typeset__table table:not([class]):has(th:nth-child(3)) {
+    min-width: 30rem;
+  }
+  .md-typeset__table table:not([class]):has(th:nth-child(5)) {
+    min-width: 42rem;
+  }
+}
+.md-typeset img {
+  border-radius: 6px;
+}
+
+/* ---- Code -------------------------------------------------------------- */
+
+.md-typeset code {
+  font-size: 0.86em;
+  background: var(--pr-surface-2);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  color: var(--md-code-fg-color);
+}
+.md-typeset pre {
+  margin: 1.2em 0;
+}
+.md-typeset pre > code {
+  font-size: 0.68rem;
+  line-height: 1.6;
+  background: var(--pr-surface);
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+}
+.md-typeset .highlight code,
+.md-typeset pre code {
+  border: 1px solid var(--pr-border);
+}
+.md-typeset a code {
+  color: inherit;
+}
+.md-clipboard {
+  color: var(--pr-muted);
+}
+.md-clipboard:hover {
+  color: var(--pr-link);
+}
+
+/* ---- Admonitions ------------------------------------------------------- */
+
+.md-typeset .admonition,
+.md-typeset details {
+  background: var(--pr-surface);
+  border: 1px solid var(--pr-border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 0.75rem;
+}
+.md-typeset .admonition-title,
+.md-typeset summary {
+  background: transparent;
+  font-weight: 650;
+}
+
+/* ---- Figures and footer ------------------------------------------------ */
+
+.md-typeset figure img {
+  border: 1px solid var(--pr-border);
+}
+.md-typeset figcaption {
+  color: var(--pr-muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  text-align: left;
+  max-width: none;
+  margin: 0.4rem 0 0;
+}
+/* A caption's credit fields (Device, Author, Licence, Source, ...) are
+   labelled lines under the sentence that says what the figure shows; the
+   gallery has its own rules below. */
+.md-typeset figcaption [data-k] {
+  display: block;
+  line-height: 1.5;
+}
+.md-typeset figcaption [data-k]:first-of-type {
+  margin-top: 0.3rem;
+}
+.md-typeset figcaption [data-k]::before {
+  content: attr(data-k) ": ";
+  font-weight: 600;
+  color: var(--pr-text);
+}
+.md-footer {
+  position: relative;
+  border-top: 1px solid #1d2029;
+}
+.md-footer-meta {
+  background: #07080b;
+}
+.md-footer::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: -1px;
+  height: 2px;
+  background: var(--pr-spectrum);
+  opacity: 0.9;
+}
+.md-footer-meta__inner {
+  padding: 0 calc(var(--pr-gutter) - 0.6rem);
+}
+.md-copyright__highlight a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ====================================================================== */
+/* Comparison slider                                                      */
+/* ====================================================================== */
+
+/* Markup: .pr-compare > .pr-compare__item (image + label) x 2 or more. As it
+   stands the images sit side by side, each under its label; prism.js stacks
+   them in a frame and adds the handle (.is-ready). */
+.pr-compare,
+.md-typeset figure.pr-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.6rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.md-typeset figure.pr-compare {
+  margin: 1.2rem 0;
+}
+.pr-compare__item {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.pr-compare__item img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pr-compare__label {
+  text-align: left;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.pr-compare > figcaption {
+  grid-column: 1 / -1;
+}
+.pr-compare.is-ready,
+.md-typeset figure.pr-compare.is-ready {
+  display: block;
+}
+.pr-compare__frame {
+  --pr-split: 50%;
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #0b0c10;
+  cursor: ew-resize;
+  touch-action: pan-y;  /* a vertical swipe still scrolls the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pr-compare__frame .pr-compare__item {
+  display: none;
+}
+.pr-compare__frame .is-left,
+.pr-compare__frame .is-right {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+.pr-compare__frame .is-left {
+  z-index: 1;
+  clip-path: inset(0 calc(100% - var(--pr-split)) 0 0);
+}
+.pr-compare__frame .is-right {
+  clip-path: inset(0 0 0 var(--pr-split));
+}
+.pr-compare__frame .pr-compare__item img,
+.md-typeset .pr-compare__frame .pr-compare__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border: 0;
+  border-radius: 0;
+  pointer-events: none;
+}
+/* Each label is part of its image: the handle covers it as it passes. */
+.pr-compare__frame .pr-compare__label {
+  position: absolute;
+  bottom: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(11, 12, 16, 0.78);
+  color: #f2f4f8;
+}
+.pr-compare__frame .is-left .pr-compare__label { left: 0.5rem; }
+.pr-compare__frame .is-right .pr-compare__label { right: 0.5rem; }
+.pr-compare__handle {
+  position: absolute;
+  z-index: 2;
+  top: 0; bottom: 0;
+  left: var(--pr-split);
+  width: 2px;
+  margin-left: -1px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(11, 12, 16, 0.35);
+}
+.pr-compare__grip {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 1.7rem; height: 1.7rem;
+  margin: -0.85rem 0 0 -0.85rem;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(11, 12, 16, 0.35);
+}
+.pr-compare__grip::before,
+.pr-compare__grip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0.3rem; height: 0.3rem;
+  margin-top: -0.15rem;
+  border: solid #0b0c10;
+  border-width: 2px 0 0 2px;
+}
+.pr-compare__grip::before { left: 0.42rem; transform: rotate(-45deg); }
+.pr-compare__grip::after { right: 0.42rem; transform: rotate(135deg); }
+.pr-compare__handle:focus-visible {
+  outline: none;
+}
+.pr-compare__handle:focus-visible .pr-compare__grip {
+  outline: 3px solid var(--pr-blue-500);
+  outline-offset: 2px;
+}
+/* Opens the images full size; its own pointer events keep the drag away. */
+.pr-compare__open {
+  position: absolute;
+  z-index: 3;
+  top: 0.5rem; right: 0.5rem;
+  width: 1.7rem; height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(11, 12, 16, 0.78);
+  color: #f2f4f8;
+  cursor: zoom-in;
+}
+.pr-compare__open::before {
+  content: "";
+  position: absolute;
+  inset: 0.25rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.pr-compare.is-max .pr-compare__open::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z'/%3E%3C/svg%3E");
+}
+.pr-compare__open:hover {
+  background: rgba(11, 12, 16, 0.95);
+}
+.pr-compare__open:focus-visible {
+  outline: 3px solid var(--pr-blue-300);
+  outline-offset: 1px;
+}
+/* Full screen: the frame as large as fits, menus and caption at its width. */
+.pr-no-scroll {
+  overflow: hidden;
+}
+.pr-compare.is-max,
+.md-typeset figure.pr-compare.is-max {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 1rem;
+  background: #0b0c10;
+  color: #f2f4f8;
+}
+.pr-compare.is-max > * {
+  width: min(100%, calc((100vh - 6rem) * var(--pr-aspect, 1.78)));
+  margin: 0;
+}
+.pr-compare.is-max > figcaption,
+.pr-compare.is-max > figcaption a {
+  color: #f2f4f8;
+}
+.pr-compare.is-max .pr-compare__open {
+  cursor: zoom-out;
+}
+/* Three or more images: a menu for each side replaces its label, styled
+   like one, in the same corner of the frame. */
+.pr-compare.has-menus .pr-compare__frame .pr-compare__label {
+  display: none;
+}
+.pr-compare__menu {
+  position: absolute;
+  z-index: 3;
+  bottom: 0.5rem;
+  margin: 0;
+  padding: 0.1rem 1.3rem 0.1rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(11, 12, 16, 0.78) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f2f4f8' stroke-width='1.5'/%3E%3C/svg%3E") right 0.45rem center / 0.5rem no-repeat;
+  color: #f2f4f8;
+  font: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.5;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.pr-compare__menu--left { left: 0.5rem; }
+.pr-compare__menu--right { right: 0.5rem; }
+.pr-compare__menu:hover {
+  background-color: rgba(11, 12, 16, 0.95);
+}
+.pr-compare__menu:focus-visible {
+  outline: 3px solid var(--pr-blue-300);
+  outline-offset: 1px;
+}
+.pr-compare__menu option {
+  background: #16181f;
+  color: #f2f4f8;
+}
+
+/* ====================================================================== */
+/* Gallery page                                                           */
+/* ====================================================================== */
+
+/* Rows of one height: each figure's width follows its image's aspect ratio
+   (--pr-r, set by tools/site/hooks.py), and every row grows to the full width,
+   the last one too. Images are never cropped. The height follows the page
+   width, so the rows hold the same images on every large screen. */
+.md-content__inner:has(.pr-gallery) {
+  container-type: inline-size;
+}
+.md-typeset:has(> .pr-gallery) > p {
+  max-width: var(--pr-measure);
+}
+.md-typeset .pr-gallery {
+  --pr-row: 17.8cqw;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4rem 0.8rem;
+  margin: 1.2rem 0 0;
+}
+.md-typeset .pr-gallery + .pr-gallery {
+  margin-top: 1.4rem;
+}
+.md-typeset .pr-gallery--large { --pr-row: 25cqw; }
+.md-typeset .pr-gallery--small { --pr-row: 14.4cqw; }
+.md-typeset .pr-gallery--compare { --pr-row: 20.5cqw; }
+.md-typeset .pr-gallery > figure {
+  display: block;
+  flex: var(--pr-r) 1 calc(var(--pr-r) * var(--pr-row));
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+.pr-gallery__open {
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.pr-gallery .pr-gallery__open,
+.pr-strip .pr-gallery__open {
+  display: block;
+}
+.md-typeset .pr-gallery .pr-gallery__open img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0;
+  background: var(--pr-surface);
+}
+@media (hover: hover) {
+  .pr-gallery__open:hover img { filter: brightness(1.08); }
+}
+/* Videos (the example animations) fill their figure like the images. */
+.md-typeset figure video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--pr-surface);
+}
+.md-typeset .pr-gallery figure video {
+  width: 100%;
+}
+
+/* Captions. Without JavaScript every field shows, with its name; with it the
+   page keeps the title, the author and the licence, and the large view has
+   the rest. */
+.md-typeset .pr-gallery figcaption {
+  margin: 0.4rem 0 0;
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+.md-typeset .pr-gallery figcaption strong {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--pr-text);
+}
+.md-typeset .pr-gallery [data-k] {
+  display: block;
+}
+.md-typeset .pr-gallery [data-k]::before {
+  content: attr(data-k) ": ";
+}
+.js .md-typeset .pr-gallery [data-k] {
+  display: none;
+}
+.js .md-typeset .pr-gallery [data-k="Author"],
+.js .md-typeset .pr-gallery [data-k="Licence"] {
+  display: inline;
+}
+.js .md-typeset .pr-gallery [data-k]::before {
+  content: none;
+}
+.js .md-typeset .pr-gallery [data-k="Author"]::after {
+  content: ",";
+}
+.js .md-typeset .pr-gallery [data-k="Geometry"],
+.js .md-typeset .pr-gallery [data-k="Material"] {
+  display: inline;
+}
+.js .md-typeset .pr-gallery [data-k="Geometry"]::before,
+.js .md-typeset .pr-gallery [data-k="Material"]::before {
+  content: attr(data-k) ": ";
+}
+.js .md-typeset .pr-gallery [data-k="Geometry"]::after {
+  content: "; ";
+}
+/* With JavaScript every caption on the page is two lines, the title and
+   the credit, so the captions of a row line up; the large view shows them
+   in full. */
+.js .md-typeset .pr-gallery figcaption,
+.js .md-typeset .pr-gallery figcaption strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.js .md-typeset .pr-gallery figcaption {
+  min-height: calc(0.7rem * 1.5 + 0.65rem * 1.5);
+}
+/* A video has no large view: its caption shows the About field too, in full. */
+.js .md-typeset .pr-gallery figure:has(video) figcaption {
+  white-space: normal;
+}
+.js .md-typeset .pr-gallery figure:has(video) [data-k="About"] {
+  display: block;
+}
+
+/* The large view. */
+.pr-view-open {
+  overflow: hidden;
+}
+.pr-view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #07080b;
+  color: #e7e9ee;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+.pr-view[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+}
+.pr-view__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100vh;
+  padding: 1.6rem 4rem;
+  container-type: size;
+  touch-action: pan-y pinch-zoom;
+  cursor: zoom-out;
+}
+/* As large as the space allows, up to twice the file's own size. */
+.pr-view__stage img {
+  display: block;
+  width: min(100cqw, calc(100cqh * var(--pr-r)), calc(var(--pr-w) * 2px));
+  height: auto;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pr-view__side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.2rem;
+  padding: 3.4rem 1.2rem 1.2rem;
+  border-left: 1px solid #1d2029;
+  background: #0b0c10;
+  overflow-y: auto;
+}
+.pr-view h2 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.pr-view dl,
+.pr-view dd {
+  margin: 0;
+}
+.pr-view h2:has(+ dl:empty) {
+  margin-bottom: 0;
+}
+.pr-view dt {
+  color: #a6acba;
+  font-size: 0.65rem;
+}
+.pr-view dd {
+  margin-bottom: 0.7rem;
+  overflow-wrap: break-word;
+}
+.pr-view a {
+  color: var(--pr-blue-300);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pr-view a:hover {
+  color: var(--pr-blue-200);
+}
+.pr-view code {
+  font-family: var(--md-code-font-family);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.pr-view__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pr-view__count {
+  color: #a6acba;
+  font-variant-numeric: tabular-nums;
+}
+.pr-view button {
+  position: relative;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid #3a4050;
+  border-radius: 8px;
+  background: #13151b;
+  color: #e7e9ee;
+  cursor: pointer;
+}
+.pr-view button:hover {
+  border-color: #a6acba;
+}
+.pr-view :focus-visible {
+  outline-color: var(--pr-blue-300);
+}
+.pr-view__prev::before,
+.pr-view__next::before {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 0.5rem; height: 0.5rem;
+  border: solid currentColor;
+  border-width: 2px 0 0 2px;
+  transform: translate(-30%, -50%) rotate(-45deg);
+}
+.pr-view__next::before { transform: translate(-70%, -50%) rotate(135deg); }
+.pr-view .pr-view__close {
+  position: absolute;
+  top: 0.8rem; right: 1.2rem;
+}
+.pr-view__close::before,
+.pr-view__close::after {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 0.9rem; height: 2px;
+  margin: -1px 0 0 -0.45rem;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.pr-view__close::after { transform: rotate(-45deg); }
+/* On a large screen the two arrows stand at the edges of the image area. */
+@media (min-width: 60.01em) {
+  .pr-view .pr-view__prev,
+  .pr-view .pr-view__next {
+    position: absolute;
+    top: calc(50% - 1.1rem);
+    left: 0.9rem;
+  }
+  .pr-view .pr-view__next {
+    left: auto;
+    right: 17.9rem;
+  }
+}
+@media (max-width: 60em) {
+  .pr-view[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .pr-view__stage { height: auto; padding: 3.4rem 0.6rem 0.6rem; }
+  .pr-view__side {
+    max-height: 42vh;
+    padding: 0.8rem 1rem;
+    gap: 0.6rem;
+    border-left: 0;
+    border-top: 1px solid #1d2029;
+  }
+  .pr-view h2 { margin-bottom: 0.5rem; }
+  .pr-view dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.2rem 0.8rem; }
+  .pr-view dd { margin-bottom: 0; }
+  .pr-view__bar { order: -1; }
+  .pr-view .pr-view__close { top: 0.6rem; right: 0.6rem; }
+}
+@media (max-width: 60em) {
+  .md-typeset .pr-gallery { --pr-row: 12rem; }
+  .md-typeset .pr-gallery--small { --pr-row: 9rem; }
+}
+@media (max-width: 44em) {
+  .md-typeset .pr-gallery { --pr-row: 45cqw; gap: 1.2rem 0.6rem; }
+  .md-typeset .pr-gallery--small { --pr-row: 30cqw; }
+  .md-typeset .pr-gallery > .pr-compare { flex-basis: 100%; }
+}
+
+/* ====================================================================== */
+/* Home page                                                              */
+/* ====================================================================== */
+
+body:has(.pr-home) .md-main {
+  display: none;
+}
+.pr-home {
+  color: var(--pr-text);
+  background: var(--pr-bg);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.pr-home h1,
+.pr-home h2,
+.pr-home h3 {
+  font-weight: 600;
+  color: var(--pr-text);
+}
+.pr-home p {
+  margin: 0 0 0.8rem;
+}
+.pr-home a {
+  color: var(--pr-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.pr-home a:hover {
+  color: var(--pr-link-hover);
+  text-decoration-color: currentColor;
+}
+.pr-home a:active {
+  color: var(--pr-link-active);
+}
+
+/* Hero: the render is the background; text sits on a dark gradient. The
+   hero is dark in both colour schemes so the text always has contrast. */
+.pr-hero {
+  position: relative;
+  overflow: hidden;
+  background: #0b0c10;
+  color: var(--pr-on-image);
+  isolation: isolate;
+}
+.pr-hero__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 50%;
+  z-index: -2;
+}
+/* The shade covers only the text column; the right half of the render
+   shows at full brightness. */
+.pr-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(11, 12, 16, 0.94) 0%, rgba(11, 12, 16, 0.84) 34%, rgba(11, 12, 16, 0.5) 52%, rgba(11, 12, 16, 0.08) 68%, rgba(11, 12, 16, 0) 100%);
+}
+.pr-hero::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: var(--pr-spectrum);
+}
+.pr-hero__inner {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(28rem, 68vh, 40rem);
+  max-width: var(--pr-grid);
+  margin: 0 auto;
+  padding: 3rem var(--pr-gutter) 1.2rem;
+}
+.pr-hero__text {
+  margin: auto 0;
+}
+.pr-hero h1 {
+  margin: 0 0 1.2rem;
+  line-height: 0;
+}
+.pr-hero h1 img {
+  width: 18rem;
+  height: auto;
+}
+.pr-lede {
+  font-size: 1rem;
+  line-height: 1.5;
+  max-width: 27rem;
+  text-wrap: balance;
+}
+.pr-home .pr-lede {
+  margin-bottom: 1.6rem;
+}
+.pr-home .pr-credit {
+  margin: 1.6rem 0 0;
+  font-size: 0.6rem;
+  color: var(--pr-on-image-muted);
+}
+.pr-home .pr-credit a {
+  color: inherit;
+}
+.pr-home .pr-credit a:hover {
+  color: var(--pr-on-image);
+}
+
+/* The two buttons and the install box share one height. */
+.pr-actions {
+  --pr-control: 2.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.pr-home a.pr-btn,
+.pr-install {
+  box-sizing: border-box;
+  height: var(--pr-control);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 8px;
+  background: rgba(11, 12, 16, 0.6);
+  color: #ffffff;
+}
+.pr-home a.pr-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 1.1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pr-home a.pr-btn:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+/* Hover and press are neutral steps: the buttons are not links, so they
+   are not blue. */
+.pr-home a.pr-btn--primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0b0c10;
+}
+.pr-home a.pr-btn--primary:hover {
+  background: #e7e9ee;
+  border-color: #e7e9ee;
+}
+.pr-home a.pr-btn:active {
+  transform: scale(0.98);
+}
+.pr-install {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+}
+.pr-install code {
+  padding: 0 0.9rem;
+  font-family: var(--md-code-font-family);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.pr-install__copy {
+  align-self: stretch;
+  width: var(--pr-control);
+  display: grid;
+  place-items: center;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  cursor: pointer;
+}
+.pr-install__copy::before {
+  content: "";
+  width: 0.9rem; height: 0.9rem;
+  background: currentColor;
+  -webkit-mask: var(--md-clipboard-icon) center / contain no-repeat;
+  mask: var(--md-clipboard-icon) center / contain no-repeat;
+}
+.pr-install__copy:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.no-js .pr-install__copy {
+  display: none;
+}
+.pr-hero :focus-visible {
+  outline-color: var(--pr-blue-300);
+}
+.pr-install__copy:focus-visible {
+  outline-offset: -4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pr-home a.pr-btn { transition: background-color 0.15s, border-color 0.15s, transform 0.12s; }
+}
+
+/* Sections: one width, one left edge, one distance between them. */
+.pr-section {
+  max-width: var(--pr-grid);
+  margin: 0 auto;
+  padding: 4rem var(--pr-gutter) 0;
+}
+.pr-section:last-of-type {
+  padding-bottom: 4rem;
+}
+.pr-h2 {
+  font-size: 1.4rem;
+  letter-spacing: -0.015em;
+  margin: 0 0 1.2rem;
+  line-height: 1.25;
+}
+.pr-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pr-section__head a {
+  white-space: nowrap;
+}
+.pr-home .pr-more {
+  display: flex;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+/* What it is */
+.pr-facts,
+.pr-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.6rem;
+}
+.pr-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1400px) {
+  .pr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.pr-facts > div {
+  border-top: 2px solid transparent;
+  border-image: var(--pr-spectrum) 1;
+  padding-top: 1rem;
+}
+.pr-facts h2 {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--pr-muted);
+  margin: 0 0 0.3rem;
+}
+.pr-facts p {
+  text-wrap: balance;
+  color: var(--pr-muted);
+  margin: 0;
+}
+.pr-home .pr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--pr-text);
+}
+.pr-chips span + span {
+  position: relative;
+}
+.pr-chips span + span::before {
+  content: "";
+  position: absolute;
+  left: -0.7rem;
+  top: 0.35em; bottom: 0.35em;
+  width: 1px;
+  background: var(--pr-border);
+}
+
+/* Pictures */
+.pr-strip figure {
+  margin: 0;
+}
+/* One frame for every home thumbnail, whatever the image's own aspect ratio;
+   the link opens the full image. */
+.pr-strip img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.pr-strip figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.65rem;
+  line-height: 1.5;
+  color: var(--pr-muted);
+}
+.pr-strip figcaption strong {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--pr-text);
+}
+
+/* Text beside a comparison */
+.pr-split {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.6rem;
+  align-items: start;
+}
+.pr-split p {
+  color: var(--pr-muted);
+}
+
+/* Ways to use it: text and code on the columns of the sections above. */
+.pr-split > :last-child,
+.pr-use > :last-child {
+  grid-column: span 2;
+}
+.pr-use {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.6rem;
+  align-items: start;
+  padding: 1.2rem 0;
+  border-top: 1px solid var(--pr-border);
+}
+.pr-use:last-child {
+  padding-bottom: 0;
+}
+.pr-use h3 {
+  font-size: 0.9rem;
+  margin: 0 0 0.2rem;
+}
+.pr-use p {
+  color: var(--pr-muted);
+}
+.pr-home .pr-use p {
+  margin-bottom: 0.4rem;
+}
+.pr-code {
+  margin: 0;
+  background: var(--pr-surface);
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.pr-code code {
+  display: block;
+  padding: 0.8rem 1rem;
+  font-family: var(--md-code-font-family);
+  font-size: 0.68rem;
+  line-height: 1.6;
+  color: var(--md-code-fg-color);
+}
+
+/* Platforms */
+.pr-table {
+  overflow-x: auto;
+}
+.pr-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+/* The columns of the grids above: (66rem - 2rem + 1.6rem) / 3 of 64rem. */
+.pr-table thead th:not(:last-child) {
+  width: 34.17%;
+}
+.pr-table th,
+.pr-table td {
+  padding: 0.6rem 0.8rem 0.6rem 0;
+  border-bottom: 1px solid var(--pr-border);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.pr-table thead th {
+  color: var(--pr-muted);
+  font-size: 0.7rem;
+}
+.pr-table tbody th {
+  font-weight: 600;
+}
+.pr-home .pr-note {
+  margin: 1rem 0 0;
+  color: var(--pr-muted);
+  font-size: 0.75rem;
+}
+
+/* Small screens */
+@media (max-width: 60em) {
+  .pr-section { padding-top: 3rem; }
+  .pr-facts,
+  .pr-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-split,
+  .pr-use { grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
+  .pr-split > :last-child,
+  .pr-use > :last-child { grid-column: auto; }
+}
+@media (max-width: 44em) {
+  .pr-facts,
+  .pr-strip { grid-template-columns: minmax(0, 1fr); }
+  /* On a phone the text is not on the render: the render comes first as a
+     wide crop, then the logo, the actions and the credit. */
+  .pr-hero::before { display: none; }
+  .pr-hero__bg {
+    position: static;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-position: 62% 50%;
+  }
+  .pr-hero__inner { min-height: 0; padding-top: 1.6rem; }
+  .pr-hero h1 img { width: 13rem; }
+  .pr-lede { font-size: 0.9rem; }
+  .pr-h2 { font-size: 1.2rem; }
+  .md-typeset h1 { font-size: 1.4rem; }
+  .md-typeset h2 { font-size: 1.1rem; }
+}
+.pr-nowrap { white-space: nowrap; }
+/* A section intro that uses the full width, and its settings as a row of small labels. */
+.md-typeset p.pr-wide { max-width: none; }
+.md-typeset .pr-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0 1.2rem;
+}
+.md-typeset .pr-pills span {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--pr-border, rgba(255, 255, 255, 0.15));
+  border-radius: 999px;
+  font-size: 0.65rem;
+  color: var(--pr-muted);
+}
+
+/* ====================================================================== */
+/* Not found page                                                         */
+/* ====================================================================== */
+
+body:has(.pr-404) .md-main {
+  display: none;
+}
+/* The theme's main area is hidden, so this block fills the height in its
+   place and keeps the footer at the bottom. */
+.pr-404 {
+  flex-grow: 1;
+  color: var(--pr-text);
+  background: var(--pr-bg);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.pr-404__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 2.4rem;
+  min-height: clamp(22rem, 62vh, 34rem);
+  max-width: var(--pr-grid);
+  margin: 0 auto;
+  padding: 3rem var(--pr-gutter);
+}
+.pr-404 h1 {
+  margin: 0 0 1rem;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--pr-text);
+}
+.pr-404 p {
+  margin: 0 0 1rem;
+}
+.pr-404__code {
+  font-family: var(--md-code-font-family);
+  font-size: 0.65rem;
+  color: var(--pr-muted);
+  padding-top: 0.6rem;
+  border-top: 2px solid transparent;
+  border-image: var(--pr-spectrum) 1;
+  display: inline-block;
+}
+.pr-404 .pr-404__lede {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  max-width: 24rem;
+  color: var(--pr-muted);
+  text-wrap: balance;
+}
+.pr-404 .pr-404__path {
+  font-size: 0.7rem;
+  color: var(--pr-muted);
+  overflow-wrap: anywhere;
+}
+.pr-404__path code {
+  font-family: var(--md-code-font-family);
+  color: var(--pr-text);
+}
+.pr-404__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.6rem;
+}
+.pr-404 .pr-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 2.2rem;
+  padding: 0 1rem;
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  background: var(--pr-surface);
+  color: var(--pr-text);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+.pr-404 .pr-btn:hover {
+  border-color: var(--pr-muted);
+  background: var(--pr-surface-2);
+}
+.pr-404 .pr-btn--primary {
+  background: var(--pr-text);
+  border-color: var(--pr-text);
+  color: var(--pr-bg);
+}
+.pr-404 .pr-btn--primary:hover {
+  background: var(--pr-muted);
+  border-color: var(--pr-muted);
+}
+.pr-404 .pr-btn:active {
+  transform: scale(0.98);
+}
+/* The search button needs the theme's script. */
+.no-js .pr-404 label.pr-btn {
+  display: none;
+}
+
+.pr-404 .pr-404__big {
+  margin: 0;
+  font-size: clamp(6rem, 16vw, 13rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-align: center;
+  color: var(--pr-text);
+  user-select: none;
+}
+body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
+  color: #ffffff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pr-404 .pr-btn { transition: background-color 0.15s, border-color 0.15s, transform 0.12s; }
+}
+
+@media (max-width: 60em) {
+  .pr-404__inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.6rem;
+    min-height: 0;
+    padding-top: 2rem;
+  }
+  .pr-404 h1 { font-size: 1.6rem; }
+  .pr-404 .pr-404__lede { font-size: 0.85rem; }
+  .pr-404__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-404 .pr-btn { justify-content: center; }
+  .pr-404 .pr-404__big { order: -1; text-align: left; font-size: 7rem; }
+}

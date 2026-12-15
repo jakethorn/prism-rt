@@ -1,0 +1,25 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@./coat_shared_program.usda@]
+    upAxis = "Y"
+)
+
+# coat_shared_program.usda with the third sphere's coat removed (coat_weight
+# 0): the shared program keeps coat_weight as a runtime argument, so the coat
+# layering applies even when the material the program is compiled from has
+# no coat. The image matches coat_shared_program_weight_separate.usda.
+
+over "World"
+{
+    over "Materials"
+    {
+        over "OverMetal"
+        {
+            over "Shader"
+            {
+                float inputs:coat_weight = 0
+            }
+        }
+    }
+}

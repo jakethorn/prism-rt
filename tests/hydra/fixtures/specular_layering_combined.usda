@@ -1,0 +1,156 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# CPU and GPU parity of the specular layering in one stage: the OpenPBR
+# material of specular_layering_openpbr.usda (left), the standard_surface
+# material of specular_layering_standard.usda (middle) and the OpenPBR
+# material with specular_weight 0 (right, which the repair leaves a plain
+# diffuse base), on a grey ground under a sphere light and a dim constant dome.
+# Materials of one network shape share a compiled program, with their differing
+# values bound as runtime arguments; the specular-layering repair
+# (src/material/materialx/repairs/coat_layering.cpp) must build its graph from
+# those arguments, as for materials compiled on their own.
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 12
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 1.1, 5.0)
+        float3 xformOp:rotateXYZ = (-10, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Mesh "Ground" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-6, 0, -6), (6, 0, -6), (6, 0, 6), (-6, 0, 6)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        bool doubleSided = true
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Materials/Ground>
+    }
+
+    def Sphere "OpenPBRSphere" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (-1.2, 0.5, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/OpenPBR>
+    }
+
+    def Sphere "StandardSphere" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (0, 0.5, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/Standard>
+    }
+
+    def Sphere "NoSpecularSphere" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (1.2, 0.5, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/NoSpecular>
+    }
+
+    def Scope "Materials"
+    {
+        def Material "OpenPBR"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/OpenPBR/Shader.outputs:out>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.3, 0.2)
+                float inputs:base_metalness = 0.0
+                float inputs:specular_weight = 0.5
+                float inputs:specular_roughness = 0.4
+                float inputs:specular_ior = 1.5
+                float inputs:coat_weight = 0.0
+                token outputs:out
+            }
+        }
+
+        def Material "Standard"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Standard/Shader.outputs:out>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.3, 0.2)
+                float inputs:metalness = 0.0
+                float inputs:specular = 0.5
+                float inputs:specular_roughness = 0.4
+                float inputs:specular_IOR = 1.5
+                float inputs:coat = 0.0
+                token outputs:out
+            }
+        }
+
+        def Material "NoSpecular"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/NoSpecular/Shader.outputs:out>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.3, 0.2)
+                float inputs:base_metalness = 0.0
+                float inputs:specular_weight = 0.0
+                float inputs:specular_roughness = 0.4
+                float inputs:specular_ior = 1.5
+                float inputs:coat_weight = 0.0
+                token outputs:out
+            }
+        }
+
+        def Material "Ground"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Ground/Shader.outputs:out>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.3, 0.3, 0.3)
+                float inputs:specular_weight = 0.0
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Sky"
+    {
+        color3f inputs:color = (0.2, 0.25, 0.3)
+        float inputs:intensity = 1
+    }
+
+    def SphereLight "Key"
+    {
+        float inputs:intensity = 60
+        color3f inputs:color = (1.0, 0.9, 0.82)
+        float inputs:radius = 0.3
+        double3 xformOp:translate = (2.0, 3.2, 2.4)
+        token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

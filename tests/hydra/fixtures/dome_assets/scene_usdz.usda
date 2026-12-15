@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# A metal ball under a textured dome whose map is inside a usdz package
+# (scene_loose.usda is the same scene with the map as a loose file).
+def Xform "World"
+{
+    def Sphere "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1
+        rel material:binding = </World/Looks/Metal>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Metal"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Metal/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.8, 0.8, 0.8)
+                float inputs:specular_roughness = 0.1
+                float inputs:base_metalness = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def "Environment" (
+        references = @./dome_package.usdz@
+    )
+    {
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

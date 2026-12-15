@@ -1,0 +1,32 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@motion_transform.usda@]
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+# motion_transform.usda with the render settings' disableMotionBlur (on the
+# settings prim and its product): the frame time's instant renders.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        int2 resolution = (32, 32)
+        uniform bool disableMotionBlur = 1
+        rel products = </Render/Product>
+    }
+
+    def RenderProduct "Product"
+    {
+        rel camera = </World/Camera>
+        int2 resolution = (32, 32)
+        uniform bool disableMotionBlur = 1
+        rel orderedVars = </Render/Color>
+    }
+
+    def RenderVar "Color"
+    {
+        uniform string sourceName = "color"
+    }
+}

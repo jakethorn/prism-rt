@@ -1,0 +1,81 @@
+# The PrismRT SDK (docs/sdk.md):
+#
+#   find_package(Prism CONFIG REQUIRED [COMPONENTS usd io gltf obj])
+#   target_link_libraries(app PRIVATE Prism::prism)
+#
+# Prism::prism, the core library and the public headers (include/prism), needs no other package: the
+# libraries it uses are private to it. Each component adds a library and finds the packages its
+# users link (on CMAKE_PREFIX_PATH, or through <Package>_DIR):
+#   usd   Prism::prism_usd   prism/usd.h, the USD loader (shared)    OpenUSD (pxr)
+#   io    Prism::prism_io    prism/io.h, image files (static)        OpenImageIO, MaterialX
+#   gltf  Prism::prism_gltf  prism/gltf.h, glTF 2.0 files (static)   Embree, OpenImageIO, MaterialX
+#   obj   Prism::prism_obj   prism/obj.h, OBJ and MTL files (static) Embree, OpenImageIO, MaterialX
+# An optional component (OPTIONAL_COMPONENTS) whose packages are missing is reported as not found.
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+set(_prism_known_components usd io gltf obj)
+foreach(_prism_component IN LISTS Prism_FIND_COMPONENTS)
+    if(NOT _prism_component IN_LIST _prism_known_components)
+        set(Prism_FOUND FALSE)
+        set(Prism_NOT_FOUND_MESSAGE "Unknown component '${_prism_component}' (known: ${_prism_known_components})")
+        return()
+    endif()
+endforeach()
+
+include("${CMAKE_CURRENT_LIST_DIR}/PrismTargets.cmake")
+
+# Linux: GNU ld resolves the libraries libprism.so needs while it links a program against it, and
+# finds them through -rpath-link: the install's library directory and the dependencies' directories
+# that bin/prism-runtime.json names (libraryDirs, relative to bin). macOS and Windows link without them.
+get_property(_prism_rpath_link TARGET Prism::prism PROPERTY INTERFACE_LINK_OPTIONS)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT _prism_rpath_link MATCHES "rpath-link")
+    set(_prism_bindir "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_BINDIR@")
+    set(_prism_link_dirs "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@")
+    if(EXISTS "${_prism_bindir}/prism-runtime.json")
+        file(READ "${_prism_bindir}/prism-runtime.json" _prism_runtime)
+        string(JSON _prism_library_dirs ERROR_VARIABLE _prism_json_error GET "${_prism_runtime}" libraryDirs)
+        if(NOT _prism_json_error)
+            string(REPLACE ":" ";" _prism_library_dirs "${_prism_library_dirs}")
+            foreach(_prism_dir IN LISTS _prism_library_dirs)
+                get_filename_component(_prism_dir "${_prism_dir}" ABSOLUTE BASE_DIR "${_prism_bindir}")
+                if(IS_DIRECTORY "${_prism_dir}")
+                    list(APPEND _prism_link_dirs "${_prism_dir}")
+                endif()
+            endforeach()
+        endif()
+    endif()
+    list(REMOVE_DUPLICATES _prism_link_dirs)
+    list(JOIN _prism_link_dirs ":" _prism_link_dirs)
+    set_property(TARGET Prism::prism APPEND PROPERTY INTERFACE_LINK_OPTIONS "LINKER:-rpath-link,${_prism_link_dirs}")
+endif()
+
+set(_prism_usd_packages pxr)
+set(_prism_usd_targets PrismUsdTargets)
+set(_prism_io_packages OpenImageIO MaterialX)
+set(_prism_io_targets PrismIoTargets)
+set(_prism_gltf_packages embree OpenImageIO MaterialX)
+set(_prism_gltf_targets PrismGltfTargets)
+set(_prism_obj_packages embree OpenImageIO MaterialX)
+set(_prism_obj_targets PrismObjTargets)
+foreach(_prism_component IN LISTS Prism_FIND_COMPONENTS)
+    set(Prism_${_prism_component}_FOUND TRUE)
+    foreach(_prism_package IN LISTS _prism_${_prism_component}_packages)
+        if(Prism_FIND_REQUIRED_${_prism_component})
+            # Not found: Prism_FOUND is FALSE and this file returns, with the package's message.
+            find_dependency(${_prism_package} CONFIG)
+        elseif(NOT ${_prism_package}_FOUND)
+            find_package(${_prism_package} CONFIG QUIET)
+            if(NOT ${_prism_package}_FOUND)
+                set(Prism_${_prism_component}_FOUND FALSE)
+            endif()
+        endif()
+    endforeach()
+    if(Prism_${_prism_component}_FOUND)
+        include("${CMAKE_CURRENT_LIST_DIR}/${_prism_${_prism_component}_targets}.cmake")
+    endif()
+endforeach()
+
+check_required_components(Prism)

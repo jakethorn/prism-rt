@@ -1,0 +1,406 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Constants and an image behind an OpenPBR surface authored directly on the
+# material (no .mtlx file), with and without the USD colorSpace attribute
+# metadata, in base_color, emission_color and a file input. Both loaders read
+# the metadata the same way; an untagged value is in the working space.
+
+def Xform "World"
+{
+    def DistantLight "Sun"
+    {
+        float inputs:intensity = 3
+        float inputs:angle = 0
+    }
+    def Camera "Camera"
+    {
+        float focalLength = 24
+        float horizontalAperture = 36
+        float verticalAperture = 27
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 9.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Mesh "Q_base_none" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3.9, 1.1, 0), (-2.1, 1.1, 0), (-2.1, 2.9, 0), (-3.9, 2.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/base_none>
+    }
+    def Mesh "Q_base_rec709" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1.9, 1.1, 0), (-0.09999999999999998, 1.1, 0), (-0.09999999999999998, 2.9, 0), (-1.9, 2.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/base_rec709>
+    }
+    def Mesh "Q_base_acescg" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.09999999999999998, 1.1, 0), (1.9, 1.1, 0), (1.9, 2.9, 0), (0.09999999999999998, 2.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/base_acescg>
+    }
+    def Mesh "Q_base_srgb" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(2.1, 1.1, 0), (3.9, 1.1, 0), (3.9, 2.9, 0), (2.1, 2.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/base_srgb>
+    }
+    def Mesh "Q_emit_none" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3.9, -0.9, 0), (-2.1, -0.9, 0), (-2.1, 0.9, 0), (-3.9, 0.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/emit_none>
+    }
+    def Mesh "Q_emit_rec709" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1.9, -0.9, 0), (-0.09999999999999998, -0.9, 0), (-0.09999999999999998, 0.9, 0), (-1.9, 0.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/emit_rec709>
+    }
+    def Mesh "Q_emit_acescg" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.09999999999999998, -0.9, 0), (1.9, -0.9, 0), (1.9, 0.9, 0), (0.09999999999999998, 0.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/emit_acescg>
+    }
+    def Mesh "Q_emit_srgb" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(2.1, -0.9, 0), (3.9, -0.9, 0), (3.9, 0.9, 0), (2.1, 0.9, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/emit_srgb>
+    }
+    def Mesh "Q_tex_none" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3.9, -2.9, 0), (-2.1, -2.9, 0), (-2.1, -1.1, 0), (-3.9, -1.1, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/tex_none>
+    }
+    def Mesh "Q_tex_srgb" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1.9, -2.9, 0), (-0.09999999999999998, -2.9, 0), (-0.09999999999999998, -1.1, 0), (-1.9, -1.1, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/tex_srgb>
+    }
+    def Mesh "Q_tex_raw" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.09999999999999998, -2.9, 0), (1.9, -2.9, 0), (1.9, -1.1, 0), (0.09999999999999998, -1.1, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/tex_raw>
+    }
+    def Mesh "Q_tex_rec709" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(2.1, -2.9, 0), (3.9, -2.9, 0), (3.9, -1.1, 0), (2.1, -1.1, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/tex_rec709>
+    }
+    def Scope "Looks"
+    {
+        def Material "base_none"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/base_none/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.9, 0.2, 0.05)
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "base_rec709"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/base_rec709/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "lin_rec709"
+                )
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "base_acescg"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/base_acescg/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "acescg"
+                )
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "base_srgb"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/base_srgb/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "srgb_texture"
+                )
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "emit_none"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/emit_none/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (0.9, 0.2, 0.05)
+                float inputs:emission_luminance = 1
+                token outputs:surface
+            }
+        }
+        def Material "emit_rec709"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/emit_rec709/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "lin_rec709"
+                )
+                float inputs:emission_luminance = 1
+                token outputs:surface
+            }
+        }
+        def Material "emit_acescg"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/emit_acescg/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "acescg"
+                )
+                float inputs:emission_luminance = 1
+                token outputs:surface
+            }
+        }
+        def Material "emit_srgb"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/emit_srgb/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (0.9, 0.2, 0.05) (
+                    colorSpace = "srgb_texture"
+                )
+                float inputs:emission_luminance = 1
+                token outputs:surface
+            }
+        }
+        def Material "tex_none"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/tex_none/Surface.outputs:surface>
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./color_patch.ppm@
+                color3f outputs:out
+            }
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/tex_none/Image.outputs:out>
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "tex_srgb"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/tex_srgb/Surface.outputs:surface>
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./color_patch.ppm@ (
+                    colorSpace = "srgb_texture"
+                )
+                color3f outputs:out
+            }
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/tex_srgb/Image.outputs:out>
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "tex_raw"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/tex_raw/Surface.outputs:surface>
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./color_patch.ppm@ (
+                    colorSpace = "raw"
+                )
+                color3f outputs:out
+            }
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/tex_raw/Image.outputs:out>
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+        def Material "tex_rec709"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/tex_rec709/Surface.outputs:surface>
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./color_patch.ppm@ (
+                    colorSpace = "lin_rec709"
+                )
+                color3f outputs:out
+            }
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/tex_rec709/Image.outputs:out>
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+    }
+}

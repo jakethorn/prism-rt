@@ -1,0 +1,563 @@
+// MDL materials of the GPU backend (gpu_backend.hlsl, which includes this
+// file; material/mdl/mdl_material.h): shading states, BSDF sampling and
+// evaluation, emission, media and cutouts.
+
+#pragma once
+
+// A prepared shading point: the hit after normal mapping and, for MDL
+// materials, the state after the material's init function (which runs in
+// the called program with PRISM_CALL_MATERIALS).
+struct GpuShading {
+    SurfaceHit surface;
+    uint material;
+#ifndef PRISM_CALL_MATERIALS
+    Shading_state_material state;
+#endif
+};
+
+#ifndef PRISM_CALL_MATERIALS
+
+#if PRISM_FEATURE_TEXTURE_SPACES > 1
+// Texture coordinate sets 1 .. PRISM_FEATURE_TEXTURE_SPACES - 1 of the hit's
+// mesh: the primvar tagged with the set (kPrimvarTexcoordSetShift), with its
+// screen differentials as prism_primvar_derivatives gives them. A set the
+// mesh has not stays zero, and so do the sets' tangents.
+void gpu_fill_texture_spaces(inout Shading_state_material state)
+{
+    if (state.primvar_prototype == 0xffffffffu) return;
+    const GpuPrototype prototype = gpu_prototype(state.primvar_prototype);
+    const float w[3] = {1.0f - state.primvar_bary.x - state.primvar_bary.y, state.primvar_bary.x,
+                        state.primvar_bary.y};
+    for (uint i = 0u; i < prototype.info2.z; ++i) {
+        const GpuPrimvar primvar = gpu_primvar(prototype.info2.y + i);
+        const uint set = (primvar.info.y >> kPrimvarTexcoordSetShift) & kPrimvarTexcoordSetMask;
+        if (set == 0u || set >= uint(PRISM_FEATURE_TEXTURE_SPACES)) continue;
+        float2 corner[3];
+        float2 value = (float2)0.0f;
+        for (uint k = 0u; k < 3u; ++k) {
+            const uint base = prototype.info2.w + (state.primvar_vertex[k] - prototype.info.y) * primvar.info.w +
+                primvar.info.z;
+            corner[k] = float2(gpu_primvar_value(base), gpu_primvar_value(base + 1u));
+            value += w[k] * corner[k];
+        }
+        const float2 d1 = corner[1] - corner[0];
+        const float2 d2 = corner[2] - corner[0];
+        const float4 bary = prism_primvar_bary_derivatives(state);
+        Derived_float3 coordinate;
+        coordinate.val = float3(value, 0.0f);
+        coordinate.dx = float3(d1 * bary.x + d2 * bary.y, 0.0f);
+        coordinate.dy = float3(d1 * bary.z + d2 * bary.w, 0.0f);
+        [unroll] for (uint s = 1u; s < uint(PRISM_FEATURE_TEXTURE_SPACES); ++s)
+            if (s == set) state.text_coords[s] = coordinate;
+    }
+}
+#endif
+
+// MDLMaterial::build_shading_state
+void gpu_build_mdl_state(SurfaceHit hit, GpuMaterial material, out Shading_state_material state)
+{
+#ifdef PRISM_OUTGOING_PROGRAMS
+    // The scene data the layer-split repair reads (MDLMaterial::BuildShadingState).
+    g_prism_outgoing_direction = -normalize(hit.d);
+#endif
+    state.view_origin = hit.o;
+    state.primvar_prototype = hit.prototype;
+    state.primvar_vertex[0] = hit.vertex0;
+    state.primvar_vertex[1] = hit.vertex1;
+    state.primvar_vertex[2] = hit.vertex2;
+    state.primvar_bary = float2(hit.bary_u, hit.bary_v);
+    state.primvar_instance = hit.instanceRecord;
+    state.text_coords[0].val = float3(hit.u, hit.v, 0.0f);
+    bool filtered = hit.texture_footprint.filtered;
+    state.text_coords[0].dx = filtered ? float3(hit.texture_footprint.dudx, hit.texture_footprint.dvdx, 0.0f)
+                                       : (float3)0.0f;
+    state.text_coords[0].dy = filtered ? float3(hit.texture_footprint.dudy, hit.texture_footprint.dvdy, 0.0f)
+                                       : (float3)0.0f;
+    float3 ng = isZero(hit.n_g) ? hit.n : hit.n_g;
+    float3 n = hit.n;
+    if (dot(n, ng) < 0.0f) n = -n;
+    float3 t = (float3)0.0f;
+    bool haveTangent = !isZero(hit.tangent);
+    if (haveTangent) {
+        float3 projected = hit.tangent - dot(n, hit.tangent) * n;
+        if (dot(projected, projected) < 1e-12f) haveTangent = false;
+        else t = normalize(projected);
+    }
+    if (!haveTangent) {
+        if (abs(n.x) > abs(n.z)) t = normalize(float3(-n.y, n.x, 0.0f));
+        else t = normalize(float3(0.0f, -n.z, n.y));
+    }
+    float3 b = cross(n, t);
+    if (hit.bitangent_sign < 0.0f) b = -b;
+    state.tangent_u[0] = t;
+    state.tangent_v[0] = b;
+    // Sets 1 .. kMdlTextureSpaces - 1: zero, then those the scene's programs
+    // read from the mesh (gpu_fill_texture_spaces, once the position's
+    // differentials are in).
+    for (int set = 1; set < kMdlTextureSpaces; ++set) {
+        state.text_coords[set].val = (float3)0.0f;
+        state.text_coords[set].dx = (float3)0.0f;
+        state.text_coords[set].dy = (float3)0.0f;
+        state.tangent_u[set] = (float3)0.0f;
+        state.tangent_v[set] = (float3)0.0f;
+    }
+    state.position.val = hit.p;
+    state.position.dx = hit.dpdx;
+    state.position.dy = hit.dpdy;
+#if PRISM_FEATURE_TEXTURE_SPACES > 1
+    gpu_fill_texture_spaces(state);
+#endif
+    state.normal = n;
+    state.geom_normal = ng;
+#if PRISM_FEATURE_MOTION
+    state.animation_time = gpu_frame().motion.x;  // the pass's instant (0 without motion blur)
+#else
+    state.animation_time = 0.0f;
+#endif
+    for (int i = 0; i < kMdlTextureResults; ++i) state.text_results[i] = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    state.ro_data_segment_offset = 0;
+    state.world_to_object = identityMatrix();
+    state.object_to_world = identityMatrix();
+    state.object_id = 0;
+    state.meters_per_scene_unit = 1.0f;
+    state.arg_block_offset = int(material.info.z);
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    g_prism_rodata_base = material.textures.x;
+    g_prism_texture_table = material.textures.y;
+    g_prism_string_table = material.textures.z;
+#endif
+}
+
+float gpu_mdl_opacity(GpuMaterial material, inout Shading_state_material state)
+{
+    if ((material.info.w & kMaterialConstantCutout) != 0u) return material.params.w;
+    float opacity = prism_mdl_cutout(material.info.y, state);
+    return isfinite(opacity) ? clamp(opacity, 0.0f, 1.0f) : 1.0f;
+}
+
+float3 gpu_mdl_emission(GpuMaterial material, inout Shading_state_material state, float3 wo, bool backface)
+{
+    if (backface && !prism_mdl_thin_walled(material.info.y, state)) return (float3)0.0f;
+    float3 intensity = prism_mdl_emission_intensity(material.info.y, backface, state);
+    if (intensity.x <= 0.0f && intensity.y <= 0.0f && intensity.z <= 0.0f) return (float3)0.0f;
+    Edf_evaluate_data data;
+    data.k1 = wo;
+    data.cos = 0.0f;
+    data.edf = (float3)0.0f;
+    data.pdf = 0.0f;
+    if (!prism_mdl_edf_evaluate(material.info.y, backface, data, state)) return (float3)0.0f;
+    return intensity * data.edf;
+}
+
+// MDLMaterial::sampleWithState
+bool gpu_finite3(float3 v) { return isfinite(v.x) && isfinite(v.y) && isfinite(v.z); }
+
+// MDLMaterial::bsdf_inputs_finite: libbsdf's rough diffuse returns NaN for a
+// cosine that rounds above 1; a NaN from these finite inputs is libbsdf's.
+bool gpu_bsdf_inputs_finite(Shading_state_material state, float3 k1)
+{
+    return gpu_finite3(k1) && gpu_finite3(state.normal) && gpu_finite3(state.geom_normal);
+}
+
+// MDLMaterial's ShadingGeometry (src/material/mdl/mdl_material_shading.h):
+// for a program whose BSDFs take one normal other than the state's (a normal
+// map), the BSDF calls run with that normal as the state's geometric one, so
+// libbsdf's sample, evaluate and pdf functions describe the same BSDF; a
+// direction then counts only on the same side of both normals
+// (gpu_mdl_side_allowed). A pdf call first records the normal through
+// mdl_adapt_normal. Unchanged where the outgoing direction k1 lies between
+// the two surfaces, or the BSDFs take several normals. Returns whether the
+// state changed; `geometric` keeps the geometric normal to restore and
+// `mapped` the BSDFs' normal.
+bool gpu_mdl_shading_geometry(GpuMaterial material, bool backface, inout Shading_state_material state,
+                              float3 k1, float3 ior1, float3 ior2, out float3 geometric, out float3 mapped)
+{
+    geometric = state.geom_normal;
+    mapped = geometric;
+    if ((material.info.w & kMaterialSetsNormals) == 0u) return false;
+    Bsdf_pdf_data pd;
+    pd.ior1 = ior1;
+    pd.ior2 = ior2;
+    pd.k1 = k1;
+    pd.k2 = state.normal;
+    pd.pdf = 0.0f;
+    pd.flags = 0;
+    g_prism_capture_normals = true;
+    g_prism_captured_normals = 0u;
+    g_prism_captured_several = false;
+    prism_mdl_bsdf_pdf(material.info.y, backface, pd, state);
+    g_prism_capture_normals = false;
+    if (g_prism_captured_normals == 0u || g_prism_captured_several) return false;
+    const float3 n = g_prism_captured_normal;
+    if (dot(abs(n - geometric), (float3)1.0f) <= 1e-5f) return false;
+    if (!(dot(geometric, k1) * dot(n, k1) > 0.0f)) return false;
+    mapped = n;
+    g_prism_true_geometry = true;
+    g_prism_geometry_normal = geometric;
+    state.geom_normal = n;
+    return true;
+}
+
+void gpu_mdl_restore_geometry(bool flat, inout Shading_state_material state, float3 geometric)
+{
+    if (!flat) return;
+    state.geom_normal = geometric;
+    g_prism_true_geometry = false;
+}
+
+// k2 on the same side of the BSDFs' and the geometric surface and, for a
+// sampled event (`event`), on the side of the geometric surface its kind needs.
+bool gpu_mdl_side_allowed(bool flat, float3 mapped, float3 geometric, float3 k1, float3 k2, bool event,
+                          bool transmission)
+{
+    if (!flat) return true;
+    if (!(dot(mapped, k2) * dot(geometric, k2) > 0.0f)) return false;
+    return !event || ((dot(geometric, k1) * dot(geometric, k2) < 0.0f) == transmission);
+}
+
+BsdfSample gpu_mdl_sample(SurfaceHit hit, GpuMaterial material, inout Shading_state_material state,
+                          inout Rng rng, float4 xi, float outsideIor)
+{
+    bool backface = !hit.front_face;
+    float3 wo = -normalize(hit.d);
+    float opacity = gpu_mdl_opacity(material, state);
+    if (opacity <= 0.0f || (opacity < 1.0f && rng.next() >= opacity)) return gpu_null_sample(hit);
+    bool thinWalled = prism_mdl_thin_walled(material.info.y, state);
+    Bsdf_sample_data data;
+    // Nested dielectrics: the far side is outsideIor (MDLMaterial::sampleWithState).
+    if (thinWalled) {
+        data.ior1 = (float3)1.0f;
+        data.ior2 = (float3)-1.0f;
+    } else if (!backface) {
+        data.ior1 = (float3)outsideIor;
+        data.ior2 = (float3)-1.0f;
+    } else {
+        data.ior1 = (float3)-1.0f;
+        data.ior2 = (float3)outsideIor;
+    }
+    data.k1 = wo;
+    data.k2 = (float3)0.0f;
+    data.xi = xi;
+    data.pdf = 0.0f;
+    data.bsdf_over_pdf = (float3)0.0f;
+    data.event_type = 0;
+    data.handle = 0;
+#ifdef PRISM_MDL_BSDF_FLAGS
+    data.flags = 3; // DF_FLAGS_ALLOW_REFLECT_AND_TRANSMIT
+#else
+    data.flags = 0;
+#endif
+#ifdef PRISM_OUTGOING_PROGRAMS
+    // Another state built since init may have set another vertex's direction.
+    g_prism_outgoing_direction = wo;
+#endif
+    float3 geometric, mapped;
+    const bool flat = gpu_mdl_shading_geometry(material, backface && thinWalled, state, wo, data.ior1, data.ior2,
+                                               geometric, mapped);
+    // A missing DF is a zero BSDF: the data stays an absorption event.
+    prism_mdl_bsdf_sample(material.info.y, backface && thinWalled, data, state);
+    gpu_mdl_restore_geometry(flat, state, geometric);
+    BsdfSample s = gpu_bsdf_sample_empty();
+    // libbsdf's NaN from finite inputs (MDLMaterial::bsdf_inputs_finite): an absorption.
+    const bool libbsdfNonFinite = data.event_type != 0 &&
+        !(gpu_finite3(data.bsdf_over_pdf) && gpu_finite3(data.k2) && isfinite(data.pdf)) &&
+        gpu_bsdf_inputs_finite(state, wo);
+    // A direction on the wrong side of the geometric surface: an absorption.
+    if (data.event_type != 0 && !libbsdfNonFinite &&
+        gpu_mdl_side_allowed(flat, mapped, geometric, wo, data.k2, true, (data.event_type & 16) != 0)) {
+        s.scattered = true;
+        s.wi = data.k2;
+        s.color = data.bsdf_over_pdf;
+        s.pdf = data.pdf;
+        s.delta = (data.event_type & 4) != 0;
+        s.transmitted = (data.event_type & 16) != 0; // BSDF_EVENT_TRANSMISSION
+    }
+    s.emission = gpu_mdl_emission(material, state, wo, backface);
+    return s;
+}
+
+// MDLMaterial::evaluateWithState
+BsdfEvaluation gpu_mdl_evaluate(SurfaceHit hit, GpuMaterial material, inout Shading_state_material state,
+                                             float3 wi, float outsideIor, bool misDensity)
+{
+    BsdfEvaluation result;
+    result.value = (float3)0.0f;
+    result.pdf = 0.0f;
+    result.valid = false;
+    result.diffuse = (float3)0.0f;
+    bool backface = !hit.front_face;
+    bool thinWalled = prism_mdl_thin_walled(material.info.y, state);
+    Bsdf_evaluate_data data;
+    data.k1 = -normalize(hit.d);
+    data.k2 = normalize(wi);
+    if (thinWalled) {
+        data.ior1 = (float3)1.0f;
+        data.ior2 = (float3)-1.0f;
+    } else if (!backface) {
+        data.ior1 = (float3)outsideIor;
+        data.ior2 = (float3)-1.0f;
+    } else {
+        data.ior1 = (float3)-1.0f;
+        data.ior2 = (float3)outsideIor;
+    }
+    data.bsdf_diffuse = (float3)0.0f;
+    data.bsdf_glossy = (float3)0.0f;
+    data.pdf = 0.0f;
+#ifdef PRISM_MDL_BSDF_FLAGS
+    // Only the lobes of k2's side contribute: DF_FLAGS_ALLOW_REFLECT (1) or _TRANSMIT (2).
+    data.flags = dot(data.k1, state.geom_normal) * dot(data.k2, state.geom_normal) > 0.0f ? 1 : 2;
+#else
+    data.flags = 0;
+#endif
+#ifdef PRISM_OUTGOING_PROGRAMS
+    g_prism_outgoing_direction = data.k1;
+#endif
+    float3 geometric, mapped;
+    const bool flat = gpu_mdl_shading_geometry(material, backface && thinWalled, state, data.k1, data.ior1,
+                                               data.ior2, geometric, mapped);
+    // A direction on the wrong side of the geometric surface: a zero BSDF.
+    if (!gpu_mdl_side_allowed(flat, mapped, geometric, data.k1, data.k2, false, false)) {
+        gpu_mdl_restore_geometry(flat, state, geometric);
+        result.valid = true;
+        return result;
+    }
+    const bool evaluated = prism_mdl_bsdf_evaluate(material.info.y, backface && thinWalled, data, state);
+    if (!evaluated) {
+        gpu_mdl_restore_geometry(flat, state, geometric);
+        return result;
+    }
+    // libbsdf's NaN from finite inputs (MDLMaterial::bsdf_inputs_finite): no evaluation.
+    if (!(gpu_finite3(data.bsdf_diffuse) && gpu_finite3(data.bsdf_glossy) && isfinite(data.pdf)) &&
+        gpu_finite3(data.k2) && gpu_bsdf_inputs_finite(state, data.k1)) {
+        gpu_mdl_restore_geometry(flat, state, geometric);
+        return result;
+    }
+    result.value = data.bsdf_diffuse + data.bsdf_glossy;
+    result.diffuse = data.bsdf_diffuse;
+    result.pdf = data.pdf;
+    // MIS's density: the generated pdf function's (MDLMaterial::evaluateWithState), where it can weigh
+    // anything.
+    if (misDensity && any(result.value != 0.0f)) {
+        Bsdf_pdf_data pd;
+        pd.ior1 = data.ior1;
+        pd.ior2 = data.ior2;
+        pd.k1 = data.k1;
+        pd.k2 = data.k2;
+        pd.pdf = 0.0f;
+        pd.flags = 0;
+        if (prism_mdl_bsdf_pdf(material.info.y, backface && thinWalled, pd, state) && isfinite(pd.pdf))
+            result.pdf = pd.pdf;
+    }
+    gpu_mdl_restore_geometry(flat, state, geometric);
+    result.valid = result.pdf >= 0.0f && isfinite(result.pdf);
+    return result;
+}
+
+// The medium behind the front face (MDLMaterial::medium).
+MediumCoefficients gpu_mdl_medium(GpuMaterial material, Shading_state_material state)
+{
+    MediumCoefficients m = noMedium();
+    if (prism_mdl_thin_walled(material.info.y, state)) return m;
+    m.sigmaA = max(prism_mdl_volume_absorption(material.info.y, state), (float3)0.0f);
+    m.sigmaS = max(prism_mdl_volume_scattering(material.info.y, state), (float3)0.0f);
+    const float g = prism_mdl_volume_anisotropy(material.info.y, state);
+    m.g = isfinite(g) ? clamp(g, -0.99f, 0.99f) : 0.0f;
+#if defined(PRISM_PHASE_LOBE_PROGRAMS) && PRISM_FEATURE_PHASE_LOBES
+    float value1, weight0, weight1;
+    const uint kind = prism_mdl_volume_phase(material.info.y, state, value1, weight0, weight1);
+    if (kind != 0u) {
+        const PhaseLobes lobes = makePhaseLobes(kind, g, value1, weight0, weight1);
+        m.g = lobes.g0;
+        m.g1 = lobes.g1;
+        m.alpha1 = lobes.alpha1;
+        m.weight1 = lobes.weight1;
+    }
+#endif
+    m.valid = isfinite(m.sigmaA.x + m.sigmaA.y + m.sigmaA.z + m.sigmaS.x + m.sigmaS.y + m.sigmaS.z);
+    return m;
+}
+
+// The refraction IOR of the interior behind the front face (MDLMaterial::
+// interiorIor); false for thin-walled materials.
+bool gpu_mdl_interior(GpuMaterial material, Shading_state_material state, out float ior)
+{
+    ior = 1.0f;
+    if (prism_mdl_thin_walled(material.info.y, state)) return false;
+    const float value = prism_mdl_ior(material.info.y, state).x;
+    if (isfinite(value) && value > 0.0f) ior = value;
+    return true;
+}
+
+#ifdef PRISM_MDL_PROGRAM_TABLES
+// The resource tables of the material being shaded, which another material's
+// state (a shadow ray's cutout, a light sample's emitter) replaces while the
+// shaded material's state is still in use: kept and set back around it.
+struct GpuMdlTables {
+    uint rodata, textures, strings;
+};
+GpuMdlTables gpu_mdl_keep_tables()
+{
+    GpuMdlTables tables;
+    tables.rodata = g_prism_rodata_base;
+    tables.textures = g_prism_texture_table;
+    tables.strings = g_prism_string_table;
+    return tables;
+}
+void gpu_mdl_restore_tables(GpuMdlTables tables)
+{
+    g_prism_rodata_base = tables.rodata;
+    g_prism_texture_table = tables.textures;
+    g_prism_string_table = tables.strings;
+}
+#endif
+
+// The cutout opacity of a program with a varying cutout. Its init has its own
+// dispatch so the full material set is not inlined a second time.
+float gpu_mdl_cutout_opacity(SurfaceHit hit, GpuMaterial material)
+{
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    const GpuMdlTables kept = gpu_mdl_keep_tables();
+#endif
+    Shading_state_material state;
+    gpu_build_mdl_state(hit, material, state);
+    prism_mdl_init_cutout(material.info.y, state);
+    const float opacity = prism_mdl_cutout(material.info.y, state);
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    gpu_mdl_restore_tables(kept);
+#endif
+    return isfinite(opacity) ? saturate(opacity) : 1.0f;
+}
+
+#if (PRISM_FEATURE_THIN_WALLS || PRISM_FEATURE_MNEE) && !defined(PRISM_MATERIAL_CALLABLE)
+// A shadow ray's sample of a thin wall (GpuBackend::thinSample): gpu_mdl_sample
+// for a thin-walled material, through the dispatch of the thin walls'
+// programs only (prism_mdl_*_thin), so shadow rays do not inline every
+// program's BSDF a second time.
+// Unlike gpu_mdl_sample it does not set the captured material normal as the
+// geometric normal: its callers keep only a null event (a cutout) or a
+// straight transmission (k2 = -k1). For those the override changes neither
+// the sample nor its weight (k1 lies on one side of both normals, so -k1 lies
+// beyond both, and the thin-walled transmission flips about the shading
+// normal either way), and an MNEE vertex with a leaning normal already fails
+// the chain's refraction test about the geometric normal.
+BsdfSample gpu_mdl_thin_sample(SurfaceHit hit, GpuMaterial material, inout Rng rng, float4 xi)
+{
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    const GpuMdlTables kept = gpu_mdl_keep_tables();
+#endif
+#ifdef PRISM_OUTGOING_PROGRAMS
+    const float3 keptOutgoing = g_prism_outgoing_direction;
+#endif
+    Shading_state_material state;
+    gpu_build_mdl_state(hit, material, state);
+    prism_mdl_init_thin(material.info.y, state);
+    float opacity = material.params.w;
+    if ((material.info.w & kMaterialConstantCutout) == 0u) {
+        const float value = prism_mdl_cutout_thin(material.info.y, state);
+        opacity = isfinite(value) ? clamp(value, 0.0f, 1.0f) : 1.0f;
+    }
+    BsdfSample s = gpu_bsdf_sample_empty();
+    if (opacity <= 0.0f || (opacity < 1.0f && rng.next() >= opacity)) {
+        s = gpu_null_sample(hit);
+    } else {
+        const float3 wo = -normalize(hit.d);
+        Bsdf_sample_data data;
+        // A thin wall has air on both sides; smooth solid glass (manifold
+        // next-event estimation) has air outside and its own IOR inside, so a
+        // back face is left from the inside, as in gpu_mdl_sample.
+        const bool thinWall = (material.info.w & kMaterialThinWall) != 0u;
+        if (thinWall || hit.front_face) {
+            data.ior1 = (float3)1.0f;
+            data.ior2 = (float3)-1.0f;
+        } else {
+            data.ior1 = (float3)-1.0f;
+            data.ior2 = (float3)1.0f;
+        }
+        data.k1 = wo;
+        data.k2 = (float3)0.0f;
+        data.xi = xi;
+        data.pdf = 0.0f;
+        data.bsdf_over_pdf = (float3)0.0f;
+        data.event_type = 0;
+        data.handle = 0;
+#ifdef PRISM_MDL_BSDF_FLAGS
+        data.flags = 3; // DF_FLAGS_ALLOW_REFLECT_AND_TRANSMIT
+#else
+        data.flags = 0;
+#endif
+#ifdef PRISM_OUTGOING_PROGRAMS
+        g_prism_outgoing_direction = wo;
+#endif
+        // MDL's back-face BSDF belongs to thin-walled materials only; solid
+        // glass uses its surface BSDF on both sides.
+        prism_mdl_bsdf_sample_thin(material.info.y, !hit.front_face && thinWall, data, state);
+        const bool libbsdfNonFinite = data.event_type != 0 &&
+            !(gpu_finite3(data.bsdf_over_pdf) && gpu_finite3(data.k2) && isfinite(data.pdf)) &&
+            gpu_bsdf_inputs_finite(state, wo);
+        if (data.event_type != 0 && !libbsdfNonFinite) {
+            s.scattered = true;
+            s.wi = data.k2;
+            s.color = data.bsdf_over_pdf;
+            s.pdf = data.pdf;
+            s.delta = (data.event_type & 4) != 0;
+            s.transmitted = (data.event_type & 16) != 0; // BSDF_EVENT_TRANSMISSION
+        }
+    }
+#ifdef PRISM_OUTGOING_PROGRAMS
+    g_prism_outgoing_direction = keptOutgoing;
+#endif
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    gpu_mdl_restore_tables(kept);
+#endif
+    return s;
+}
+#endif
+
+// MDLMaterial::prepare after normal mapping: the state after init.
+void gpu_mdl_init_shading(inout GpuShading shading, GpuMaterial material)
+{
+    gpu_build_mdl_state(shading.surface, material, shading.state);
+    prism_mdl_init(material.info.y, shading.state);
+}
+
+// MDLMaterial::evaluate_emission of an initialized state: the opacity times
+// the emission toward the ray's origin. Through the dispatch of the programs
+// with varying emission only (prism_mdl_*_emitter), so light samples do not
+// inline every program's emission a second time.
+float3 gpu_mdl_emitter_emission(SurfaceHit hit, GpuMaterial material, inout Shading_state_material state)
+{
+    const bool backface = !hit.front_face;
+    float opacity = material.params.w;
+    if ((material.info.w & kMaterialConstantCutout) == 0u) {
+        const float value = prism_mdl_cutout_emitter(material.info.y, state);
+        opacity = isfinite(value) ? clamp(value, 0.0f, 1.0f) : 1.0f;
+    }
+    if (backface && !prism_mdl_thin_walled_emitter(material.info.y, state)) return (float3)0.0f;
+    const float3 intensity = prism_mdl_emission_intensity_emitter(material.info.y, backface, state);
+    if (intensity.x <= 0.0f && intensity.y <= 0.0f && intensity.z <= 0.0f) return (float3)0.0f;
+    Edf_evaluate_data data;
+    data.k1 = -normalize(hit.d);
+    data.cos = 0.0f;
+    data.edf = (float3)0.0f;
+    data.pdf = 0.0f;
+    if (!prism_mdl_edf_evaluate_emitter(material.info.y, backface, data, state)) return (float3)0.0f;
+    return opacity * (intensity * data.edf);
+}
+
+// The emission of a hit on a triangle of varying emission (light samples).
+float3 gpu_mdl_emitter_radiance(SurfaceHit hit, GpuMaterial material)
+{
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    const GpuMdlTables kept = gpu_mdl_keep_tables();
+#endif
+    Shading_state_material state;
+    gpu_build_mdl_state(hit, material, state);
+    prism_mdl_init_emitter(material.info.y, state);
+    const float3 radiance = gpu_mdl_emitter_emission(hit, material, state);
+#ifdef PRISM_MDL_PROGRAM_TABLES
+    gpu_mdl_restore_tables(kept);
+#endif
+    return radiance;
+}
+
+#endif // PRISM_CALL_MATERIALS

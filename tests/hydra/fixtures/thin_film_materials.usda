@@ -1,0 +1,205 @@
+#usda 1.0
+(
+    doc = """Thin films (iridescence): OpenPBR's film over its dielectric layer, over a
+    metal (partial weight) and over transmission, standard_surface's film, and a thin-walled soap bubble."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Sphere "film_dielectric" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_dielectric>
+        double3 xformOp:translate = (-2.4, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "film_metal" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_metal>
+        double3 xformOp:translate = (-1.2, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "film_glass" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_glass>
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "film_standard_surface" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/film_standard_surface>
+        double3 xformOp:translate = (1.2, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "soap_bubble" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/soap_bubble>
+        double3 xformOp:translate = (2.4, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Backdrop" (
+        doc = "a striped wall behind the spheres, seen through the glass and the bubble"
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        point3f[] points = [(-3.5, -2, -1.5), (-2.5, -2, -1.5), (-2.5, 2, -1.5), (-3.5, 2, -1.5),
+                            (-1.5, -2, -1.5), (-0.5, -2, -1.5), (-0.5, 2, -1.5), (-1.5, 2, -1.5),
+                            (0.5, -2, -1.5), (1.5, -2, -1.5), (1.5, 2, -1.5), (0.5, 2, -1.5),
+                            (2.5, -2, -1.5), (3.5, -2, -1.5), (3.5, 2, -1.5), (2.5, 2, -1.5),
+                            (-3.5, -2, -1.6), (3.5, -2, -1.6), (3.5, -1.7, -1.6), (-3.5, -1.7, -1.6)]
+        rel material:binding = </World/Looks/backdrop>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "film_dielectric" (
+            doc = "OpenPBR thin film over its dielectric layer (a filmed curve layer)"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_dielectric/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.05, 0.05, 0.08)
+                float inputs:specular_roughness = 0.1
+                float inputs:thin_film_weight = 1
+                float inputs:thin_film_thickness = 0.5
+                float inputs:thin_film_ior = 1.4
+                token outputs:out
+            }
+        }
+
+        def Material "film_metal" (
+            doc = "OpenPBR thin film of partial weight over a metal (a filmed Schlick curve mixed with the plain one)"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_metal/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.8, 0.6, 0.4)
+                float inputs:base_metalness = 1
+                float inputs:specular_roughness = 0.25
+                float inputs:thin_film_weight = 0.7
+                float inputs:thin_film_thickness = 0.35
+                float inputs:thin_film_ior = 1.6
+                token outputs:out
+            }
+        }
+
+        def Material "film_glass" (
+            doc = "OpenPBR thin film over transmission (the filmed reflect-and-transmit lobe)"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_glass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:transmission_weight = 1
+                float inputs:specular_roughness = 0.05
+                float inputs:thin_film_weight = 1
+                float inputs:thin_film_thickness = 0.3
+                float inputs:thin_film_ior = 1.3
+                token outputs:out
+            }
+        }
+
+        def Material "film_standard_surface" (
+            doc = "standard_surface thin film (in nanometres) over a rough specular layer"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/film_standard_surface/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.1, 0.3, 0.15)
+                float inputs:specular_roughness = 0.3
+                float inputs:thin_film_thickness = 380
+                float inputs:thin_film_IOR = 1.5
+                token outputs:out
+            }
+        }
+
+        def Material "soap_bubble" (
+            doc = "a thin-walled film: OpenPBR transmission, thin-walled, with a thin film"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/soap_bubble/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:transmission_weight = 1
+                float inputs:specular_roughness = 0
+                bool inputs:geometry_thin_walled = 1
+                float inputs:thin_film_weight = 1
+                float inputs:thin_film_thickness = 0.5
+                float inputs:thin_film_ior = 1.4
+                token outputs:out
+            }
+        }
+
+        def Material "backdrop"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/backdrop/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.7, 0.7, 0.7)
+                float inputs:specular_weight = 0
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 0.6
+    }
+
+    def DistantLight "Key"
+    {
+        float inputs:angle = 2
+        float inputs:intensity = 2
+        float3 xformOp:rotateXYZ = (-35, 25, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 9
+        double3 xformOp:translate = (0, 0, 9)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

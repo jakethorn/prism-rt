@@ -1,0 +1,64 @@
+#usda 1.0
+(
+    doc = """A MaterialX image whose file loads (sRGB) and whose address modes are constant, read 5 units
+    off its texture: outside [0, 1] it returns its default, converted from the default's own colour space
+    only, so the material renders as the constant of texture_missing_default_reference.usda."""
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+def Xform "World"
+{
+    def Sphere "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1
+        rel material:binding = </World/Looks/Mat>
+    }
+    def Scope "Looks"
+    {
+        def Material "Mat"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Mat/Surface.outputs:out>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color.connect = </World/Looks/Mat/Texture.outputs:out>
+                token outputs:out
+            }
+            def Shader "UV"
+            {
+                uniform token info:id = "ND_texcoord_vector2"
+                float2 outputs:out
+            }
+            def Shader "Offset"
+            {
+                uniform token info:id = "ND_add_vector2FA"
+                float2 inputs:in1.connect = </World/Looks/Mat/UV.outputs:out>
+                float inputs:in2 = 5
+                float2 outputs:out
+            }
+            def Shader "Texture"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../obj/checker.png@ (
+                    colorSpace = "srgb_texture"
+                )
+                color3f inputs:default = (0.2, 0.6, 0.9)
+                float2 inputs:texcoord.connect = </World/Looks/Mat/Offset.outputs:out>
+                string inputs:uaddressmode = "constant"
+                string inputs:vaddressmode = "constant"
+                color3f outputs:out
+            }
+        }
+    }
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 1
+    }
+    def Camera "Camera"
+    {
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

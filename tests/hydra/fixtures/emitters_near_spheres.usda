@@ -1,0 +1,69 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Emissive quads close to analytic spheres (one large, one small): the points
+# right under each quad see it head-on at a short distance, where shadow rays
+# used to end on the emitter's own surface. emitters_near_spheres_reference.usda
+# is the same scene with rect lights of the same radiance.
+def Xform "World"
+{
+    def Mesh "Quad" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        int[] faceVertexCounts = [3, 3]
+        int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]
+        point3f[] points = [(-10, -10, 130), (-10, 10, 130), (10, 10, 130), (10, -10, 130)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Emitter>
+    }
+    def Mesh "SmallQuad" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        int[] faceVertexCounts = [3, 3]
+        int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]
+        point3f[] points = [(-0.2, 119.8, 81.3), (-0.2, 120.2, 81.3), (0.2, 120.2, 81.3), (0.2, 119.8, 81.3)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Emitter>
+    }
+    def Sphere "Large" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 100
+        rel material:binding = </World/Looks/Grey>
+    }
+    def Sphere "Small" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 1
+        double3 xformOp:translate = (0, 120, 80)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Grey>
+    }
+    def Scope "Looks"
+    {
+        def Material "Emitter"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Emitter/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (1, 1, 1)
+                float inputs:emission_luminance = 10
+                token outputs:surface
+            }
+        }
+        def Material "Grey"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Grey/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.5, 0.5, 0.5)
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+    }
+}

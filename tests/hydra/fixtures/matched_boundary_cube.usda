@@ -1,0 +1,66 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+# matched_boundary_medium's medium in a cube without authored normals, whose
+# interpolated shading normals graze some of the camera's rays.
+# matched_boundary_cube_flat.usda is the same cube with its faces' normals: the
+# boundary is index-matched, so both render alike.
+def Xform "World"
+{
+    def Mesh "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 3, 2, 4, 6, 7, 5, 6, 2, 3, 7, 4, 5, 1, 0, 4, 0, 2, 6, 5, 7, 3, 1]
+        point3f[] points = [(-1, -1, 1), (1, -1, 1), (-1, 1, 1), (1, 1, 1), (-1, -1, -1), (1, -1, -1), (-1, 1, -1), (1, 1, -1)]
+        uniform token subdivisionScheme = "none"
+        float3 xformOp:rotateXYZ = (25, 35, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        rel material:binding = </World/Materials/IndexMatched>
+    }
+
+    def DistantLight "Sun"
+    {
+        float inputs:angle = 0
+        float inputs:intensity = 10
+        # Light travels along -x: the distant light's -Z axis turned to -X.
+        float3 xformOp:rotateXYZ = (0, 90, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (1, 1000)
+        float focalLength = 500
+        float horizontalAperture = 40
+        float verticalAperture = 40
+        double3 xformOp:translate = (0, 0, 50)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Materials"
+    {
+        def Material "IndexMatched"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/IndexMatched/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:specular_ior = 1
+                float inputs:specular_weight = 0
+                float inputs:specular_roughness = 0
+                float inputs:transmission_weight = 1
+                float inputs:transmission_depth = 1
+                color3f inputs:transmission_color = (0.98019867, 0.98019867, 0.98019867)
+                color3f inputs:transmission_scatter = (0.02, 0.02, 0.02)
+                token outputs:surface
+            }
+        }
+    }
+}

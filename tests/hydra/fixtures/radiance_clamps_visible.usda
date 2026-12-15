@@ -1,0 +1,44 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# A rect light of radiance 40 (2 x 2, not normalized) seen head-on by an
+# orthographic camera: 64 x 64 pixels over 4 x 4 units, the light covering
+# pixels [16, 48) in both directions. Light seen by the camera is a direct
+# contribution: the default clamps leave it at 40; the direct clamp and the
+# sample clamp scale it down to their limits. A black backdrop behind the
+# light gives the scene geometry.
+def Xform "World"
+{
+    def Mesh "Backdrop"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-5, -5, 3), (5, -5, 3), (5, 5, 3), (-5, 5, 3)]
+        color3f[] primvars:displayColor = [(0, 0, 0)]
+    }
+
+    def RectLight "Light"
+    {
+        float inputs:width = 2
+        float inputs:height = 2
+        float inputs:intensity = 40
+        bool inputs:normalize = false
+        bool cameraVisibility = 1
+    }
+
+    # The light emits along its -Z axis: the camera looks at it from there.
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 40
+        float verticalAperture = 40
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, -5)
+        float3 xformOp:rotateXYZ = (0, 180, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+}

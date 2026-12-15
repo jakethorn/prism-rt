@@ -1,0 +1,462 @@
+name: macOS
+
+# Builds PrismRT with the Metal device on macOS (Apple silicon), runs the CPU
+# tests, makes the relocatable package and the four split wheels, and tests
+# both from a clean environment (docs/building.md, docs/deployment.md). The
+# GPU tests run on machines with a GPU.
+#
+# Every dependency is built from the sources tools/deps.json pins, in four
+# cached stacks (keys from tools/ci/cache_key.py): base (oneTBB, Embree, the
+# image libraries, SPIRV-Cross), usd (the private Python, OpenSubdiv,
+# MaterialX, OpenUSD with usdview), mdl (the MDL SDK) and oidn (Open Image
+# Denoise with its Metal device). The caches are written by runs on the
+# default branch, which every branch and tag can read; their keys name the
+# runner image and the Xcode version, so a new image or Xcode rebuilds them.
+#
+# The packages and wheels contain no code of Apple's Metal shader converter:
+# the build sets PRISM_METAL_SHADER_CONVERTER=OFF (the Metal device uses only
+# the SPIRV-Cross path), checks that no converter headers or library are in
+# reach, and scans the package and every wheel before uploading them
+# (docs/metal_shader_paths.md).
+#
+# Called by ci.yml and pypi-release.yml, or started by hand.
+
+on:
+  workflow_call:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+  workflow_dispatch:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+env:
+  # One folder per stack, so each is one cache entry, beside the checkout: a
+  # path that is the same on every run (the venv and the CMake packages name
+  # their own folders).
+  BASE: ${{ github.workspace }}-deps/base
+  USD: ${{ github.workspace }}-deps/usd
+  MDL: ${{ github.workspace }}-deps/mdl
+  OIDN: ${{ github.workspace }}-deps/oidn
+  PLUGINS: ${{ github.workspace }}-deps/plugins
+  NANOBIND: ${{ github.workspace }}-deps/nanobind
+  WORK: ${{ github.workspace }}-work
+  OUT: ${{ github.workspace }}-out
+  JOBS: "3"
+  # Selected in every job that compiles, so all stacks use one SDK and
+  # compiler; part of the cache keys.
+  XCODE_VERSION: "26.6"
+
+jobs:
+  keys:
+    name: Cache keys
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      base: ${{ steps.keys.outputs.base_key }}
+      usd: ${{ steps.keys.outputs.usd_key }}
+      mdl: ${{ steps.keys.outputs.mdl_key }}
+      oidn: ${{ steps.keys.outputs.oidn_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: keys
+        run: python3 tools/ci/cache_key.py --github-output --platform "$ImageOS-xcode$XCODE_VERSION"
+
+  base:
+    name: oneTBB, Embree, image libraries, SPIRV-Cross
+    needs: [keys]
+    runs-on: macos-26
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          lookup-only: true
+      - name: Xcode
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+      - name: Ninja
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: command -v ninja || brew install ninja
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          tbb_version=$(python3 -I -c "import json; print(json.load(open('tools/deps.json'))['onetbb']['version'])")
+          tools/build_onetbb_macos.sh "$WORK/tbb" "$BASE" "$JOBS"
+          tools/build_embree_macos.sh "$WORK/embree" "$BASE" "$BASE/onetbb-$tbb_version" "$JOBS"
+          tools/build_image_deps_macos.sh "$WORK/image" "$BASE" "$JOBS"
+          tools/build_spirv_cross_macos.sh "$WORK/spirv-cross" "$BASE" "$JOBS"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+
+  # The relocatable private Python (python-build-standalone), a venv of it
+  # with the pip packages of tools/deps.json, and OpenSubdiv, MaterialX and
+  # OpenUSD with usdview built against that venv.
+  usd:
+    name: Python and the OpenUSD stack
+    needs: [keys, base]
+    runs-on: macos-26
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD }}
+          key: ${{ needs.keys.outputs.usd }}
+          lookup-only: true
+      - name: Restore the base stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          fail-on-cache-miss: true
+      - name: Xcode
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+      - name: Ninja
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: command -v ninja || brew install ninja
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          tools/ci/fetch_python_macos.sh "$WORK/python" "$USD"
+          python=$(echo "$USD"/python-*/bin/python3)
+          "$python" -m venv "$USD/venv"
+          requirements=$(python3 -I -c "import json
+          p = json.load(open('tools/deps.json'))['python']['packages']
+          print(' '.join(f'{k}=={p[k]}' for k in ('PySide6', 'PyOpenGL', 'numpy', 'opencolorio', 'pytest')))")
+          # shellcheck disable=SC2086
+          "$USD/venv/bin/python" -m pip install --disable-pip-version-check $requirements
+          tbb_version=$(python3 -I -c "import json; print(json.load(open('tools/deps.json'))['onetbb']['version'])")
+          tools/ci/build_usd_stack_macos.sh --source-dir "$WORK/usd" --prefix "$USD" \
+            --tbb-root "$BASE/onetbb-$tbb_version" --ocio-root "$(echo "$BASE"/image-deps-*)" \
+            --python "$USD/venv/bin/python" --jobs "$JOBS" --skip-pip-install
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD }}
+          key: ${{ needs.keys.outputs.usd }}
+
+  # The MDL SDK; its LLVM 12 bitcode is compiled by LLVM's x86_64 clang 12
+  # release, which runs under Rosetta 2.
+  mdl:
+    name: MDL SDK
+    needs: [keys, base]
+    runs-on: macos-26
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.MDL }}
+          key: ${{ needs.keys.outputs.mdl }}
+          lookup-only: true
+      - name: Restore the base stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          fail-on-cache-miss: true
+      - name: Xcode
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+      # Before the clang 12 step: the runner images do not list Rosetta 2.
+      - name: Ninja and Rosetta 2
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          command -v ninja || brew install ninja
+          /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+          /usr/bin/arch -x86_64 /usr/bin/true
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          tools/ci/fetch_clang_macos.sh "$WORK/clang" "$WORK/tools"
+          tools/build_mdl_sdk.sh "$WORK/mdl" "$MDL" "$(echo "$BASE"/image-deps-*)" \
+            "$(echo "$WORK"/tools/clang-*/bin/clang)" "$JOBS"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.MDL }}
+          key: ${{ needs.keys.outputs.mdl }}
+
+  oidn:
+    name: Open Image Denoise (CPU and Metal)
+    needs: [keys, base]
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.OIDN }}
+          key: ${{ needs.keys.outputs.oidn }}
+          lookup-only: true
+      - name: Restore the base stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          fail-on-cache-miss: true
+      - name: Xcode
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+      # OIDN compiles its Metal kernels with xcrun metal; Xcode 26 ships the
+      # Metal toolchain as a separate component.
+      - name: Metal toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          xcrun --sdk macosx metal --version || {
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --sdk macosx metal --version
+          }
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          command -v ninja || brew install ninja
+          versions=$(python3 -I -c "import json; d = json.load(open('tools/deps.json')); print(d['onetbb']['version'], d['oidn']['version'])")
+          read -r tbb_version oidn_version <<< "$versions"
+          tools/ci/build_oidn_macos.sh --work-dir "$WORK/oidn" --prefix "$OIDN/oidn-$oidn_version" \
+            --tbb-root "$BASE/onetbb-$tbb_version" --jobs "$JOBS"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.OIDN }}
+          key: ${{ needs.keys.outputs.oidn }}
+
+  build:
+    name: Build, test and package
+    needs: [keys, base, usd, mdl, oidn]
+    runs-on: macos-26
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore the base stack
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          fail-on-cache-miss: true
+      - name: Restore Python and the OpenUSD stack
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD }}
+          key: ${{ needs.keys.outputs.usd }}
+          fail-on-cache-miss: true
+      - name: Restore the MDL SDK
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.MDL }}
+          key: ${{ needs.keys.outputs.mdl }}
+          fail-on-cache-miss: true
+      - name: Restore Open Image Denoise
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.OIDN }}
+          key: ${{ needs.keys.outputs.oidn }}
+          fail-on-cache-miss: true
+
+      - name: Xcode
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Ninja
+        run: command -v ninja || brew install ninja
+
+      - name: Check the docs against tools/deps.json
+        run: python3 tools/check_deps.py
+
+      # DXC (HLSL to SPIR-V, for the Metal device through SPIRV-Cross) from
+      # the Vulkan SDK of tools/deps.json.
+      - name: Install the Vulkan SDK
+        run: |
+          version=$(python3 -I -c "import json; print(json.load(open('tools/deps.json'))['vulkan_sdk']['version'])")
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vulkan-sdk.zip" \
+            "https://sdk.lunarg.com/sdk/download/$version/mac/vulkansdk-macos-$version.zip"
+          unzip -q "$RUNNER_TEMP/vulkan-sdk.zip" -d "$RUNNER_TEMP/vulkan-sdk"
+          installer=$(echo "$RUNNER_TEMP"/vulkan-sdk/vulkansdk-macOS-*.app/Contents/MacOS/vulkansdk-macOS-*)
+          sudo "$installer" --root "$HOME/VulkanSDK/$version" --accept-licenses --default-answer --confirm-command install
+          dxc="$HOME/VulkanSDK/$version/macOS/bin/dxc"
+          "$dxc" --version
+          echo "VULKAN_SDK=$HOME/VulkanSDK/$version/macOS" >> "$GITHUB_ENV"
+          echo "PRISM_DXC=$dxc" >> "$GITHUB_ENV"
+
+      - name: Dependency roots and nanobind
+        run: |
+          nanobind=$(python3 -I -c "import json; print(json.load(open('tools/deps.json'))['nanobind']['version'])")
+          "$USD/venv/bin/python" -m pip install --disable-pip-version-check --no-deps \
+            --target "$NANOBIND" "nanobind==$nanobind"
+          {
+            echo "PRISM_OPENUSD_ROOT=$USD/usd"
+            echo "PRISM_USD_ROOT=$USD/usd"
+            echo "PRISM_OPENSUBDIV_ROOT=$USD/osd"
+            echo "PRISM_MATERIALX_ROOT=$USD/mtlx"
+            echo "PRISM_TBB_ROOT=$(echo "$BASE"/onetbb-*)"
+            echo "PRISM_EMBREE_ROOT=$(echo "$BASE"/embree-*)"
+            echo "PRISM_IMAGE_DEPS_PREFIX=$(echo "$BASE"/image-deps-*)"
+            echo "PRISM_SPIRV_CROSS_ROOT=$(echo "$BASE"/spirv-cross-*)"
+            echo "PRISM_MDL_SDK_ROOT=$(echo "$MDL"/mdl-sdk-*)"
+            echo "PRISM_OIDN_ROOT=$(echo "$OIDN"/oidn-*)"
+            echo "PRISM_NANOBIND_ROOT=$NANOBIND"
+            echo "PRISM_PYTHON_PREFIX=$(echo "$USD"/python-*)"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the scene plugins
+        run: |
+          "$USD/venv/bin/python" tools/build_scene_plugins.py --fetch --root "$PLUGINS" \
+            --work-dir "$WORK/plugins" --python "$USD/venv/bin/python" --jobs "$JOBS"
+          echo "PRISM_USD_PBRT_ROOT=$(echo "$PLUGINS"/usd-pbrt-*)" >> "$GITHUB_ENV"
+          echo "PRISM_USD_MITSUBA_ROOT=$(echo "$PLUGINS"/usd-mitsuba-*)" >> "$GITHUB_ENV"
+
+      # The release packages and wheels must not contain or load Apple's
+      # Metal shader converter: fail if its headers or library are anywhere
+      # the build could find them.
+      - name: Check that the Metal shader converter is not installed
+        run: |
+          found=$(find /usr/local /opt /Library/Developer "$HOME" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE-deps" \
+            \( -iname 'metal_irconverter*' -o -iname 'libmetalirconverter*' -o -iname 'metal-shaderconverter*' \) \
+            -print 2>/dev/null || true)
+          if [ -n "$found" ]; then
+            echo "::error::Metal shader converter files found:"
+            echo "$found"
+            exit 1
+          fi
+
+      # PRISM_EMBED_BUILD_PATHS=OFF: the configuration of the release packages
+      # and wheels (no build path in the binaries); the tests find DXC through
+      # PRISM_DXC. PRISM_METAL_SHADER_CONVERTER=OFF: the Metal device builds
+      # only its SPIRV-Cross path. Python3_ROOT_DIR: OpenUSD's package config
+      # looks for Python's Development component alone, which does not find
+      # the base installation through the venv's interpreter.
+      - name: Configure
+        run: |
+          cp cmake/PrismLocalDependencies.cmake.example cmake/PrismLocalDependencies.cmake
+          cmake --preset prism-hydra-mac -DPRISM_EMBED_BUILD_PATHS=OFF -DPRISM_PYTHON_WHEEL_SPLIT=ON \
+            -DPRISM_METAL_SHADER_CONVERTER=OFF \
+            "-DPRISM_SPIRV_CROSS_ROOT=$PRISM_SPIRV_CROSS_ROOT" "-DPython3_EXECUTABLE=$USD/venv/bin/python" \
+            "-DPython3_ROOT_DIR=$PRISM_PYTHON_PREFIX"
+
+      - name: Check that the build has no Metal shader converter code
+        run: |
+          grep -qx 'PRISM_METAL_SHADER_CONVERTER:BOOL=OFF' build-mac/CMakeCache.txt
+          if grep -qiE 'PRISM_HAS_METAL_IRCONVERTER=1|metalirconverter|metal_irconverter' build-mac/build.ninja; then
+            echo "::error::the build compiles or links the Metal shader converter"
+            exit 1
+          fi
+
+      - name: Build
+        run: cmake --build build-mac --parallel "$JOBS"
+
+      - name: Test (CPU only)
+        run: |
+          ctest --test-dir build-mac --output-on-failure --timeout 1800 \
+            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+
+      - name: Wheels
+        run: |
+          cmake --build build-mac --target prismrt_wheel
+          mkdir -p "$OUT/wheels"
+          cp build-mac/python_wheel/dist/*.whl "$OUT/wheels/"
+          python3 tools/ci/check_dists.py "$OUT/wheels" --platform macosx_14_0_arm64
+
+      - name: Test the wheels
+        run: |
+          "$USD/venv/bin/python" tests/python/wheel_install_test.py --wheel-dir "$OUT/wheels" \
+            --build-dir build-mac --compare build-mac/hydra/plugin/prism_compare_images --work-dir "$RUNNER_TEMP/wheel-test"
+
+      - name: Package
+        run: |
+          "$USD/venv/bin/python" tools/package_macos.py --build-dir build-mac --out "$OUT/package" \
+            --python "$PRISM_PYTHON_PREFIX" --site-packages "$USD/venv/lib/python3.12/site-packages"
+          ls -l "$OUT/package"
+
+      - name: Smoke-test the package from a clean environment
+        run: |
+          dir="$RUNNER_TEMP/package test"
+          mkdir -p "$dir"
+          tar -xzf "$OUT"/package/PrismRT-macos-arm64-*.tar.gz -C "$dir"
+          cd "$dir"
+          env -i HOME="$HOME" PATH=/usr/bin:/bin PRISM_DEVICE=cpu PRISM_CACHE_DIR="$dir/cache" \
+            ./PrismRT/list_devices.sh
+          env -i HOME="$HOME" PATH=/usr/bin:/bin PRISM_DEVICE=cpu PRISM_CACHE_DIR="$dir/cache" \
+            ./PrismRT/prism_render.sh --scene "$dir/PrismRT/bin/assets/scenes/CornellBox.usda" --camera /World/Camera \
+            --spp 4 --adaptive-threshold 0 --width 128 --height 128 --output "$dir/smoke.png"
+          test -s "$dir/smoke.png"
+
+      - name: Scan the package and the wheels for the Metal shader converter
+        run: sh tools/ci/check_no_metal_converter.sh "$OUT"/package/PrismRT-macos-arm64-*.tar.gz "$OUT"/wheels/*.whl
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-macos
+          path: ${{ env.OUT }}/package/PrismRT-macos-arm64-*.tar.gz
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-macos
+          path: ${{ env.OUT }}/wheels/*.whl
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Logs of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-macos
+          path: build-mac/Testing/Temporary/LastTest*.log
+          retention-days: 7
+          if-no-files-found: ignore

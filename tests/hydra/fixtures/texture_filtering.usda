@@ -1,0 +1,122 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# Two diffuse planes textured with one-texel black and white stripes, each
+# seen 16 texels to a pixel under a white dome, so a pixel shows the texture's
+# filtered mean: 0.5 linear when the texture is filtered after its sRGB decode,
+# 0.214 when the encoded values are filtered and decoded afterwards.
+# Left: UsdPreviewSurface with a UsdUVTexture (which reads the file without a
+# decode: black and white stay 0 and 1). Right: standard_surface with a
+# MaterialX image tagged srgb_texture.
+def Xform "World"
+{
+    def Mesh "PreviewPlane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, -0.5, 0), (0, -0.5, 0), (0, 0.5, 0), (-1, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Preview>
+    }
+
+    def Mesh "MaterialXPlane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, -0.5, 0), (1, -0.5, 0), (1, 0.5, 0), (0, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Image>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Preview"
+        {
+            token outputs:surface.connect = </World/Looks/Preview/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </World/Looks/Preview/Texture.outputs:rgb>
+                float inputs:ior = 1
+                float inputs:metallic = 0
+                float inputs:roughness = 1
+                token outputs:surface
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./texture_filtering/stripes.png@
+                float2 inputs:st.connect = </World/Looks/Preview/St.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+        }
+
+        def Material "Image"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Image/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/Image/Texture.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./texture_filtering/stripes.png@ (
+                    colorSpace = "srgb_texture"
+                )
+                color3f outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 50
+        float horizontalAperture = 10
+        float verticalAperture = 5
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

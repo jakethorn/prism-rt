@@ -1,0 +1,79 @@
+# Copy this file to cmake/PrismLocalDependencies.cmake and edit the roots for
+# your machine. The copied file is ignored by git. CMake package discovery
+# through CMAKE_PREFIX_PATH works without this file when dependencies are
+# installed in standard locations.
+#
+# The roots come from PRISM_* environment variables (CI sets them), or edit
+# them directly. tools/build_deps_local.ps1 builds OpenSubdiv, MaterialX and
+# OpenUSD into versioned prefixes, for example:
+#   PRISM_OPENUSD_ROOT     <deps>/openusd-26.08-ocio2.6.0
+#   PRISM_MATERIALX_ROOT   <deps>/materialx-1.39.5
+#   PRISM_OPENSUBDIV_ROOT  <deps>/opensubdiv-3.6.1
+# On macOS and Linux, tools/ci/build_usd_stack_macos.sh (or _linux.sh) with
+# --prefix <deps> installs them into one folder per package:
+#   PRISM_OPENUSD_ROOT     <deps>/usd
+#   PRISM_MATERIALX_ROOT   <deps>/mtlx
+#   PRISM_OPENSUBDIV_ROOT  <deps>/osd
+# tools/build_image_deps_linux.sh (or _macos.sh) the image libraries (OpenImageIO,
+# OpenColorIO, libktx and what they read), found through CMAKE_PREFIX_PATH:
+#   PRISM_IMAGE_DEPS_PREFIX <deps>/image-deps-oiio<version>-ocio<version>
+# tools/ci/build_oidn.ps1 the optional denoiser and tools/ci/fetch_vk_oidn.ps1
+# its Vulkan version:
+#   PRISM_OIDN_ROOT        <deps>/oidn-2.5.1
+#   PRISM_VK_OIDN_ROOT     <deps>/vk_oidn-0.2.0
+# On macOS, tools/ci/build_oidn_macos.sh builds OIDN with its Metal device
+# (the Metal device's denoiser); PRISM_OIDN_ROOT points at its prefix.
+# On macOS, the Metal device (on by default) needs SPIRV-Cross, built by
+# tools/build_spirv_cross_macos.sh (or the Vulkan SDK's copy through
+# VULKAN_SDK); -DPRISM_ENABLE_METAL=OFF builds without the Metal device:
+#   PRISM_SPIRV_CROSS_ROOT <deps>/spirv-cross-<version>
+# DXC comes with the Vulkan SDK for macOS; PRISM_DXC names the executable.
+# Another file (one per Python version, for example) is selected with
+# -DPRISM_LOCAL_DEPENDENCIES=cmake/PrismLocalDependencies_py312.cmake or the
+# environment variable of the same name; the default file is then not read.
+# The versions themselves live only in tools/deps.json; the configure checks
+# that what it finds matches (cmake/PrismDeps.cmake).
+set(pxr_DIR "$ENV{PRISM_OPENUSD_ROOT}" CACHE PATH "OpenUSD package config directory")
+# oneTBB's binary release spells the directory lib/cmake/tbb, a source install
+# lib/cmake/TBB; the latter resolves to either where paths ignore case.
+set(TBB_DIR "$ENV{PRISM_TBB_ROOT}/lib/cmake/TBB" CACHE PATH "oneTBB package config")
+set(MaterialX_DIR "$ENV{PRISM_MATERIALX_ROOT}/lib/cmake/MaterialX" CACHE PATH "MaterialX package config")
+# Embree: only the install prefix; CMakeLists.txt finds lib/cmake/embree-<version> under it
+# (this also works in a file passed with cmake -C, where no CMake functions exist yet).
+set(PRISM_EMBREE_ROOT "$ENV{PRISM_EMBREE_ROOT}" CACHE PATH "Embree install prefix")
+set(OpenSubdiv_DIR "$ENV{PRISM_OPENSUBDIV_ROOT}/lib/cmake/OpenSubdiv" CACHE PATH "OpenSubdiv package config required by OpenUSD")
+set(PRISM_EMBREE_RUNTIME_DIR "$ENV{PRISM_EMBREE_RUNTIME_DIR}" CACHE PATH "Embree runtime directory")
+set(PRISM_EMBREE_BUILD_RUNTIME "$ENV{PRISM_EMBREE_BUILD_RUNTIME}" CACHE PATH "Additional Embree runtime directory")
+set(MDL_SDK_DIR "$ENV{PRISM_MDL_SDK_ROOT}" CACHE PATH "MDL SDK root (required)")
+set(PRISM_MATERIALX_LIBRARY_PATH "$ENV{PRISM_MATERIALX_ROOT}/libraries" CACHE PATH "MaterialX standard libraries")
+set(PRISM_MATERIALX_MDL "$ENV{PRISM_MATERIALX_ROOT}/libraries/mdl" CACHE PATH "MaterialX MDL libraries")
+set(CMAKE_PREFIX_PATH "$ENV{PRISM_IMAGE_DEPS_PREFIX}" CACHE STRING "Additional package prefix paths")
+# Optional: without it the build has no denoiser (PRISM_ENABLE_OIDN).
+if(DEFINED ENV{PRISM_OIDN_ROOT})
+    file(GLOB _prism_oidn_dir LIST_DIRECTORIES true "$ENV{PRISM_OIDN_ROOT}/lib/cmake/OpenImageDenoise-*")
+    set(OpenImageDenoise_DIR "${_prism_oidn_dir}" CACHE PATH "Open Image Denoise package config")
+endif()
+# macOS: SPIRV-Cross for the Metal device (tools/build_spirv_cross_macos.sh).
+if(DEFINED ENV{PRISM_SPIRV_CROSS_ROOT})
+    set(PRISM_SPIRV_CROSS_ROOT "$ENV{PRISM_SPIRV_CROSS_ROOT}" CACHE PATH "SPIRV-Cross install prefix (lib, include, share)")
+endif()
+# Optional: without it the Vulkan device denoises on the CPU (PRISM_ENABLE_VK_OIDN).
+if(DEFINED ENV{PRISM_VK_OIDN_ROOT})
+    set(vk_oidn_DIR "$ENV{PRISM_VK_OIDN_ROOT}/lib/cmake/vk_oidn" CACHE PATH "vk_oidn package config")
+endif()
+# Optional: the pbrt-v4 and Mitsuba 3 scene plugins built by tools/build_scene_plugins.ps1
+# (docs/scene_plugins.md): their install prefixes enable the scene plugin tests.
+if(DEFINED ENV{PRISM_USD_PBRT_ROOT})
+    set(PRISM_USD_PBRT_ROOT "$ENV{PRISM_USD_PBRT_ROOT}" CACHE PATH "usd-pbrt install prefix")
+endif()
+if(DEFINED ENV{PRISM_USD_MITSUBA_ROOT})
+    set(PRISM_USD_MITSUBA_ROOT "$ENV{PRISM_USD_MITSUBA_ROOT}" CACHE PATH "usd-mitsuba install prefix")
+endif()
+# Optional: the Python package prismrt (PRISM_BUILD_PYTHON; docs/python.md): nanobind from
+# `pip install --no-deps --target <prefix> nanobind==<tools/deps.json version>`.
+if(DEFINED ENV{PRISM_NANOBIND_ROOT})
+    set(nanobind_DIR "$ENV{PRISM_NANOBIND_ROOT}/nanobind/cmake" CACHE PATH "nanobind package config")
+endif()
+# Optional: folders of external test assets (PrismExternalAssets.cmake). Tests over assets found
+# there register with the label external; a missing asset only prints a configure status line.
+#   set(PRISM_TEST_ASSET_ROOTS "<assets>;<suites>" CACHE STRING "External test asset roots")

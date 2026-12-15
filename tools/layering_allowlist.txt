@@ -1,0 +1,76 @@
+# Known include-direction violations (tools/check_layers.py).
+# Regenerate with: python tools/check_layers.py --write-allowlist
+
+include/prism/usd.h -> <pxr/base/gf/camera.h>  # the public SDK includes a non-standard header
+include/prism/usd.h -> <pxr/base/tf/token.h>  # the public SDK includes a non-standard header
+include/prism/usd.h -> <pxr/usd/sdf/path.h>  # the public SDK includes a non-standard header
+include/prism/usd.h -> <pxr/usd/usd/stage.h>  # the public SDK includes a non-standard header
+include/prism/usd.h -> <pxr/usd/usd/timeCode.h>  # the public SDK includes a non-standard header
+src/bake/surface_points.cpp -> src/material/builtin_materials.h  # foundation includes the higher layer material_pipeline
+src/bake/surface_points.cpp -> src/scene/geometry.h  # foundation includes the higher layer scene
+src/bake/surface_points.cpp -> src/scene/scene_manager.h  # foundation includes the higher layer scene
+src/cache/cache.cpp -> src/renderer/renderer_options.h  # foundation includes the higher layer session
+src/cache/cache.cpp -> src/renderer/runtime.h  # foundation includes the higher layer session
+src/cache/cache_report.cpp -> src/renderer/runtime.h  # foundation includes the higher layer session
+src/cache/disk_guard.cpp -> src/renderer/runtime.h  # foundation includes the higher layer session
+src/cache/trim_engine.cpp -> src/renderer/logger.h  # foundation includes the higher layer session
+src/cache/trim_engine.cpp -> src/renderer/runtime.h  # foundation includes the higher layer session
+src/cli/cli_options.h -> src/device/device.h  # cli must not include device
+src/core/module_state.cpp -> src/material/builtin_materials.h  # core includes the higher layer material_pipeline
+src/core/module_state.cpp -> src/material/materialx/material_resource.h  # core includes the higher layer materialx
+src/core/ray.h -> src/texture/texture_service.h  # core includes the higher layer foundation
+src/core/resource_limits.h -> src/cache/cache.h  # core includes the higher layer foundation
+src/core/resource_limits.h -> src/cache/trim_engine.h  # core includes the higher layer foundation
+src/core/resource_limits.h -> src/renderer/runtime.h  # core includes the higher layer session
+src/device/caustic_scene.cpp -> src/renderer/logger.h  # device includes the higher layer session
+src/device/device.h -> src/renderer/renderer_options.h  # device includes the higher layer session
+src/device/gpu/gpu_device.cpp -> src/renderer/logger.h  # device_gpu includes the higher layer session
+src/device/gpu/gpu_scene.cpp -> src/hydra/fallback_material.h  # device_gpu includes the higher layer hydra
+src/device/gpu/hlsl_compiler.cpp -> src/renderer/runtime.h  # device_gpu includes the higher layer session
+src/device/gpu/texture_budget.h -> src/renderer/render_defaults.h  # device_gpu includes the higher layer session
+src/device/light_table.h -> src/renderer/logger.h  # device includes the higher layer session
+src/device/metal/metal_device.mm -> src/renderer/logger.h  # device_metal includes the higher layer session
+src/device/opaque_occluders.cpp -> src/hydra/fallback_material.h  # device includes the higher layer hydra
+src/device/vulkan/vulkan_device.h -> src/device/cpu/cpu_device.h  # device_vulkan must not include device_cpu
+src/device/vulkan/vulkan_material_calls.h -> src/renderer/logger.h  # device_vulkan includes the higher layer session
+src/hydra/bridge/lights.cpp -> src/device/light_table.h  # hydra must not include device
+src/hydra/scene_bridge.h -> src/device/device.h  # hydra must not include device
+src/hydra/scene_bridge_impl.h -> src/material/mdl/context.h  # hydra must not include mdl
+src/hydra/task_delegate.cpp -> src/device/device.h  # hydra must not include device
+src/hydra/task_delegate.cpp -> src/device/device_teardown.h  # hydra must not include device
+src/lights/ies.cpp -> src/renderer/logger.h  # foundation includes the higher layer session
+src/material/materialx/mdl_generator.cpp -> src/renderer/logger.h  # materialx includes the higher layer session
+src/material/materialx/prepared_template.h -> src/material/mdl/mdl_material.h  # materialx must not include mdl
+src/material/materialx/shared_mdl_context.cpp -> src/material/mdl/context.h  # materialx must not include mdl
+src/material/materialx/support_modules.cpp -> src/material/mdl/context.h  # materialx must not include mdl
+src/material/materialx/udim_resource.h -> src/renderer/logger.h  # materialx includes the higher layer session
+src/material/mdl/backend_compiler.cpp -> src/renderer/logger.h  # mdl includes the higher layer session
+src/material/mdl/backend_compiler.cpp -> src/scene/varying_emitter_signal.h  # mdl includes the higher layer scene
+src/material/mdl/context.cpp -> src/renderer/logger.h  # mdl includes the higher layer session
+src/material/mdl/material_compiler.cpp -> src/renderer/logger.h  # mdl includes the higher layer session
+src/material/mdl/material_compiler.h -> src/material/materialx/mdl_generator.h  # mdl must not include materialx
+src/material/mdl/mdl_material.h -> src/material/builtin_materials.h  # mdl includes the higher layer material_pipeline
+src/material/mdl/mdl_material.h -> src/material/material_output_values.h  # mdl includes the higher layer material_pipeline
+src/material/mdl/mdl_material.h -> src/material/materialx/loader.h  # mdl must not include materialx
+src/material/mdl/mdl_material.h -> src/material/materialx/material_outputs.h  # mdl must not include materialx
+src/material/mdl/mdl_material.h -> src/material/materialx/mdl_generator.h  # mdl must not include materialx
+src/material/mdl/mdl_material.h -> src/material/materialx/tangent_rules.h  # mdl must not include materialx
+src/material/mdl/mdl_material.h -> src/renderer/logger.h  # mdl includes the higher layer session
+src/material/mdl/mdl_material.h -> src/renderer/material_settings.h  # mdl includes the higher layer session
+src/material/mdl/mdl_material.h -> src/scene/geometry.h  # mdl includes the higher layer scene
+src/material/mdl/mdl_material.h -> src/scene/varying_emitter_signal.h  # mdl includes the higher layer scene
+src/material/mdl/texture_runtime.cpp -> src/renderer/logger.h  # mdl includes the higher layer session
+src/mesh/displacement.cpp -> src/material/builtin_materials.h  # foundation includes the higher layer material_pipeline
+src/mesh/mesh_conversion.h -> src/scene/geometry.h  # foundation includes the higher layer scene
+src/motion/motion_layer.cpp -> src/scene/geometry.h  # foundation includes the higher layer scene
+src/motion/motion_layer.cpp -> src/scene/scene_manager.h  # foundation includes the higher layer scene
+src/motion/motion_render.h -> src/renderer/logger.h  # foundation includes the higher layer session
+src/motion/motion_render.h -> src/scene/scene_manager.h  # foundation includes the higher layer scene
+src/scene/commit.cpp -> src/device/light_table.h  # scene includes the higher layer device
+src/scene/image_source.h -> src/renderer/material_settings.h  # scene includes the higher layer session
+src/scene/material_compile.cpp -> src/hydra/fallback_material.h  # scene includes the higher layer hydra
+src/scene/scene_impl.h -> src/renderer/logger.h  # scene includes the higher layer session
+src/scene/scene_impl.h -> src/renderer/renderer_context.h  # scene includes the higher layer session
+src/scene/scene_manager.h -> src/renderer/render_defaults.h  # scene includes the higher layer session
+src/texture/texture_service.h -> src/renderer/renderer_options.h  # foundation includes the higher layer session
+src/usd/usd_stage_mesh.h -> src/hydra/fallback_material.h  # usd includes the higher layer hydra

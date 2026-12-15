@@ -1,0 +1,77 @@
+# Contribute and test
+
+How to report bugs, change the code and run the tests. [CONTRIBUTING.md](../../CONTRIBUTING.md) has the rules for pull requests.
+
+## Report a bug
+
+Open a [GitHub issue](https://github.com/joaovbs96/prism-rt/issues) with:
+
+- the command, the device (`cpu`, `vulkan` or `metal`) and the log;
+- your platform, GPU, driver, and PrismRT version;
+- a small scene, if you can share one.
+
+For a wrong material, attach the `.mtlx` file or the USD material, and run with `PRISM_MDL_VERBOSE=1`.
+
+## Change the code
+
+[Build PrismRT](../building.md) first. Then follow these rules:
+
+- **Change both scene loaders.** USD scenes load through Hydra (`src/hydra/`) and through the command line and SDK (`src/usd/`). Add a parity fixture for a new scene feature ([Hydra internals](../hydra_internals.md#cli-and-hydra-parity)).
+- **Keep the devices equal.** All devices run `shaders/integrator/path_tracer.h`. The CPU and the GPU must give the same image, within noise.
+- **Compare images exactly** when a change must not alter them: `prism_compare_images --exact` against the previous build.
+- **Do not change assets.** Repairs for MaterialX files happen in memory, in the loader.
+
+## Tests
+
+```
+ctest --test-dir build -C RelWithDebInfo -j 1
+```
+
+| Option | Effect |
+| --- | --- |
+| `-LE gpu` | Skips the tests that can use a GPU |
+| `-L contract` | Runs only the [compatibility checks](#compatibility-checks) |
+| `-R <name>` | Runs the tests whose name matches |
+
+Run one GPU test at a time. A test that renders must set `--adaptive-threshold 0`, the number of samples and the seed.
+
+### Tests by area
+
+| Area | `-R` | What the tests check |
+| --- | --- | --- |
+| [pbrt and Mitsuba scenes](../scene_plugins.md) | `scene_plugin` | The command line and Hydra give the same image, and a render repeats exactly |
+| [Denoising](../denoising.md) | `prism_denoise` | Each denoiser against a reference with many samples, and the CPU denoiser against the GPU ones |
+| [Colour management](../color_management.md) | `prism_color` | Matrices, views, texture and light colours in both working spaces |
+| [glTF](../gltf.md) | `prism_gltf` | Geometry, materials, lights, cameras, variants and KTX2 textures, on each device |
+| [OBJ](../obj.md) | `prism_obj` | The conversion of MTL statements, and the rendered result |
+| [Material preview](../material_preview.md) | `material_preview` | The preview against the same material in a USD scene and against a stored image |
+| [In-memory textures](../in_memory_textures.md) | `prism_memtex` | Memory textures against the same textures in files |
+
+The scripts `make_fixtures.py` in `tests/gltf` and `tests/obj` write the test scenes of those formats. The folder `tests/` is also a small CMake project that tests the MaterialX loader with MaterialX as its only dependency.
+
+## Compatibility checks
+
+The command line, the render settings, the Python package and the C++ headers stay [compatible within 1.x](versioning.md). The `contract` tests compare them with the files in `tests/contract/`. They take a few seconds and need no GPU:
+
+```
+ctest --test-dir build -C RelWithDebInfo -L contract
+```
+
+| File or test | What it records |
+| --- | --- |
+| `cli.json` | Options, their choices and defaults |
+| `settings.json` | `prism:*` settings, their types and defaults, and their effect on the command line |
+| `python_api.json` | Public names, parameters, return types, enum members and properties. Needs `PRISM_BUILD_PYTHON` |
+| `cpp_api.json` | Declarations in `include/prism/`. `api_usage.cpp` is generated from it and compiles against the headers |
+| `prism_contract_cli_exit` | [Exit status](cli.md#exit-status) |
+| `setting_coverage.json` | Where each setting lives: CLI flag, `prism:` key, C++ field, Python attribute, or why a front end has none. `prism_contract_coverage` fails when a key, field, attribute or flag is not listed; [Settings by front end](../settings_reference.md) is generated from it with `python tools/contract/check_coverage.py --write-docs` |
+
+A test fails if an entry is removed, renamed or changed. New entries are allowed. To add them to the files:
+
+```
+python tools/contract/update_baseline.py --build build
+```
+
+Commit the changed files with your change. For a new C++ template, also extend `tests/contract/api_usage_templates.cpp`.
+
+The script refuses to remove or change an entry, because that needs a major version. Deprecate the feature first. In the major release, run the script with `--allow-break KEY...` to allow breaking only those entries, or `--allow-break` alone for all.

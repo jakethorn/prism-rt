@@ -1,0 +1,85 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# CPU and GPU parity of OpenPBR's coat: a smooth coat (IOR 1.5) over a smooth gold-coloured metal
+# (specular_roughness 0.1), on a grey ground under a sphere light and a dim
+# constant dome. The coat-layering and coat-darkening repairs
+# (src/material/materialx/repairs/coat_layering.cpp) depend on the base's roughness and metalness.
+# The sphere is the scene's only material, so the image shows this coat alone;
+# coat_parity_combined.usda renders the three coats in one stage.
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 24
+        float verticalAperture = 24
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 1.1, 3.6)
+        float3 xformOp:rotateXYZ = (-14, 0, 0)
+        token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Mesh "Ground"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-6, 0, -6), (6, 0, -6), (6, 0, 6), (-6, 0, 6)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        color3f[] primvars:displayColor = [(0.3, 0.3, 0.3)]
+        bool doubleSided = true
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Sphere "Sphere" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.7
+        double3 xformOp:translate = (0, 0.7, 0)
+        token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Materials/Smooth>
+    }
+
+    def Scope "Materials"
+    {
+        def Material "Smooth"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/Smooth/Shader.outputs:out>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (1.0, 0.78, 0.34)
+                float inputs:base_metalness = 1.0
+                float inputs:specular_roughness = 0.1
+                float inputs:coat_weight = 1.0
+                float inputs:coat_roughness = 0.0
+                float inputs:coat_ior = 1.5
+                float inputs:coat_darkening = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Sky"
+    {
+        color3f inputs:color = (0.2, 0.25, 0.3)
+        float inputs:intensity = 1
+    }
+
+    def SphereLight "Key"
+    {
+        float inputs:intensity = 60
+        color3f inputs:color = (1.0, 0.9, 0.82)
+        float inputs:radius = 0.3
+        double3 xformOp:translate = (2.0, 3.2, 2.4)
+        token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

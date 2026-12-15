@@ -1,0 +1,113 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+# A single-sided glass cube (OpenPBR, IOR 1.5) in front of a red and blue
+# backdrop, with prism:geometry:honorDoubleSided on. Its transmission weight
+# varies over space: 1 everywhere on the cube, 0 only within 0.01 of the
+# origin, where the material's load-time probes evaluate it. Transmissive
+# materials are never back-face culled, and a material whose scattering
+# varies must be taken as possibly transmitting: paths inside the cube
+# refract out through its back faces as with the uniform glass of
+# varying_glass_culling_uniform.usda.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (64, 64)
+        bool prism:geometry:honorDoubleSided = 1
+    }
+}
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 20
+        float verticalAperture = 20
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "BackdropLeft"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, -3, -1.5), (0, -3, -1.5), (0, 3, -1.5), (-3, 3, -1.5)]
+        color3f[] primvars:displayColor = [(0.8, 0.1, 0.1)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Mesh "BackdropRight"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, -3, -1.5), (3, -3, -1.5), (3, 3, -1.5), (0, 3, -1.5)]
+        color3f[] primvars:displayColor = [(0.1, 0.1, 0.8)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Mesh "Glass" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 3, 2, 4, 6, 7, 5, 6, 2, 3, 7, 4, 5, 1, 0, 4, 0, 2, 6, 5, 7, 3, 1]
+        point3f[] points = [(-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (-0.5, 0.5, 0.5), (0.5, 0.5, 0.5), (-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (-0.5, 0.5, -0.5), (0.5, 0.5, -0.5)]
+        uniform token subdivisionScheme = "none"
+        float3 xformOp:rotateXYZ = (20, 35, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        rel material:binding = </World/Looks/Glass>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Glass"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Glass/Shader.outputs:out>
+            def Shader "Shader"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                float inputs:specular_roughness = 0
+                float inputs:specular_ior = 1.5
+                float inputs:transmission_weight.connect = </World/Looks/Glass/Weight.outputs:out>
+                token outputs:out
+            }
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+            def Shader "Distance"
+            {
+                uniform token info:id = "ND_magnitude_vector3"
+                vector3f inputs:in.connect = </World/Looks/Glass/Position.outputs:out>
+                float outputs:out
+            }
+            def Shader "Weight"
+            {
+                uniform token info:id = "ND_ifgreater_float"
+                float inputs:value1.connect = </World/Looks/Glass/Distance.outputs:out>
+                float inputs:value2 = 0.01
+                float inputs:in1 = 1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+}

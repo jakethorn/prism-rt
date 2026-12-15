@@ -1,0 +1,120 @@
+#pragma once
+
+// Fitting a scene's images into the GPU memory available for them: the
+// largest images are halved (repeatedly) until the estimate fits. Shared by
+// the GPU devices; environment images keep full resolution.
+
+#include "renderer/render_defaults.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <queue>
+#include <vector>
+
+namespace prism::device::gpu {
+
+struct ImageFootprint {
+    int width = 0, height = 0;
+    int storedChannels = 4;   // after padding three channels to four
+    int componentBytes = 1;
+    bool keepResolution = false;
+};
+
+inline uint64_t ImageBytes(ImageFootprint const& image, int shift)
+{
+    const uint64_t w = uint64_t(std::max(1, image.width >> shift));
+    const uint64_t h = uint64_t(std::max(1, image.height >> shift));
+    return w * h * uint64_t(image.storedChannels) * uint64_t(image.componentBytes) * 4 / 3; // with mips
+}
+
+// Budget in bytes: `budgetMiB` (the scene's prism:materials:gpuTextureBudgetMiB, which
+// defaults to PRISM_GPU_TEXTURE_BUDGET_MIB) when positive, else `fraction` of
+// `available`.
+inline uint64_t TextureBudget(uint64_t available, int budgetMiB, double fraction = 0.45)
+{
+    if (budgetMiB > 0)
+        return uint64_t(std::max(budgetMiB, prism::defaults::kMinGpuTextureBudgetMiB)) << 20;
+    return uint64_t(double(available) * fraction);
+}
+
+// One device-local budget for the textures and the scene buffers (Vulkan):
+// the read-only scene buffers (`bufferBytes`) may take device-local memory
+// only when, after them and the acceleration structures built from them
+// (`structureBytes`), the rest of the texture budget still fits in what the
+// heap has `available`. `resident`: texture memory already in the heap's
+// usage. Textures never shrink for the buffers.
+inline bool SceneBuffersFit(uint64_t available, uint64_t textureBudget, uint64_t resident, uint64_t bufferBytes,
+                            uint64_t structureBytes)
+{
+    const uint64_t textures = textureBudget - std::min(textureBudget, resident);
+    return bufferBytes + structureBytes + textures <= available;
+}
+
+// Per image, how many times to halve its resolution (0: full resolution).
+inline std::vector<int> FitImages(std::vector<ImageFootprint> const& images, uint64_t budget,
+                                  int minimumSize = 256)
+{
+    std::vector<int> shift(images.size(), 0);
+    uint64_t total = 0;
+    for (auto const& image : images) total += ImageBytes(image, 0);
+    using Entry = std::pair<uint64_t, size_t>; // current bytes, image
+    std::priority_queue<Entry> largest;
+    for (size_t i = 0; i < images.size(); ++i)
+        if (!images[i].keepResolution) largest.push({ImageBytes(images[i], 0), i});
+    while (total > budget && !largest.empty()) {
+        const auto [bytes, i] = largest.top();
+        largest.pop();
+        auto const& image = images[i];
+        if (std::max(image.width, image.height) >> (shift[i] + 1) < minimumSize) continue;
+        ++shift[i];
+        const uint64_t smaller = ImageBytes(image, shift[i]);
+        total -= bytes - smaller;
+        largest.push({smaller, i});
+    }
+    return shift;
+}
+
+// Raises `shift` (FitImages') so that no image's larger side exceeds
+// `maxDimension`, the device's largest texture side; environment images too,
+// since no texture over it can be created. Returns how many images it lowered.
+inline size_t CapImageDimension(std::vector<ImageFootprint> const& images, std::vector<int>& shift,
+                                int maxDimension)
+{
+    size_t lowered = 0;
+    for (size_t i = 0; i < images.size() && i < shift.size(); ++i) {
+        const int side = std::max(images[i].width, images[i].height);
+        const int before = shift[i];
+        while ((side >> shift[i]) > maxDimension) ++shift[i];
+        if (shift[i] != before) ++lowered;
+    }
+    return lowered;
+}
+
+// Box-filters `pixels` (width x height x channels) down by 2^shift in place;
+// returns the new size.
+inline void Downsample(std::vector<float>& pixels, int& width, int& height, int channels, int shift)
+{
+    for (int s = 0; s < shift && (width > 1 || height > 1); ++s) {
+        const int w = std::max(1, width / 2), h = std::max(1, height / 2);
+        std::vector<float> out(size_t(w) * h * channels, 0.0f);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                for (int c = 0; c < channels; ++c) {
+                    float sum = 0.0f;
+                    int count = 0;
+                    for (int dy = 0; dy < 2; ++dy)
+                        for (int dx = 0; dx < 2; ++dx) {
+                            const int sx = std::min(width - 1, 2 * x + dx), sy = std::min(height - 1, 2 * y + dy);
+                            sum += pixels[(size_t(sy) * width + sx) * channels + c];
+                            ++count;
+                        }
+                    out[(size_t(y) * w + x) * channels + c] = sum / float(count);
+                }
+        pixels = std::move(out);
+        width = w;
+        height = h;
+    }
+}
+
+} // namespace prism::device::gpu

@@ -1,0 +1,147 @@
+#pragma once
+
+// GPU-ready texture cache files (<content key>.gpu next to the prepared
+// .tx.exr). TextureService writes one on a texture's first GPU use, at the
+// source's precision: 8- and 16-bit integer sources stay 8- and 16-bit
+// (UNORM), half stays half and float stays float, with only the texture's
+// own channels. A GPU device reads it straight into an upload buffer, without
+// decoding the float .tx.exr.
+//
+// Payload: each mip level's texels, rows top to bottom, channels interleaved,
+// without padding, finest level first. The service stores the whole mip chain
+// (BuildMipChain: the levels of the CPU's prepared .tx.exr, rounded to the
+// stored precision), so a device can read any range of levels without the
+// others (texture streaming).
+//
+// File (version 5, little endian): a 1 KiB header, a frame table, then the
+// payload compressed with zstd (level 3) in independent frames of
+// frameBytes (256 KiB) of payload each. A level is a run of whole frames (its
+// last one shorter), so level ranges stay seekable and frames decode in
+// parallel. The table holds each frame's compressed size; the header's digest
+// covers the header and the table, and each frame carries zstd's content
+// checksum, so a file cut short, zeroed or damaged by a crash is rejected and
+// written again. Files of an older version (uncompressed version 2, the
+// one-level version 1, or levels filtered as before version 5) fail
+// validation and are written again too.
+
+#include "core/internal_export.h"
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace prism::gpu_texture {
+
+enum class Component : uint32_t { Unorm8 = 1, Unorm16 = 2, Float16 = 3, Float32 = 4 };
+
+inline uint32_t ComponentBytes(Component c)
+{
+    switch (c) {
+    case Component::Unorm8: return 1;
+    case Component::Unorm16: case Component::Float16: return 2;
+    default: return 4;
+    }
+}
+
+constexpr uint32_t kMaxLevels = 16; // up to 32768 texels per side
+constexpr uint32_t kFrameBytes = 256u << 10; // payload bytes per zstd frame
+constexpr int kCompressionLevel = 3;
+
+struct Level {
+    uint64_t offset = 0, bytes = 0;         // within the (uncompressed) payload
+    uint32_t width = 0, height = 0;
+    uint64_t fileOffset = 0, fileBytes = 0; // its frames within the file
+    uint32_t firstFrame = 0, frameCount = 0;
+};
+
+// Statistics of a Float32 payload, which a device needs to pick a storage
+// format exactly as it did from the float .tx.exr: all values k/255 in
+// [0, 1] (an 8-bit image after a lossless transform), and the largest finite
+// magnitude. They describe level 0.
+enum Flags : uint32_t { kQuantized8 = 1u };
+
+struct Header {
+    char magic[8];
+    uint32_t version;
+    uint32_t headerBytes;
+    uint32_t width, height;
+    uint32_t channels;
+    Component component;
+    uint32_t levelCount;
+    uint32_t flags;
+    float peak;
+    uint32_t frameBytes;
+    uint64_t payloadBytes;    // uncompressed
+    uint32_t frameCount;
+    uint32_t reserved0;
+    uint64_t fileBytes;       // the whole file
+    uint64_t digest;          // of this header (digest zero) and the frame table
+    Level levels[kMaxLevels];
+    uint8_t reserved[176];
+};
+static_assert(sizeof(Level) == 48, "level entry layout");
+static_assert(sizeof(Header) == 1024, "header layout");
+
+struct Image {
+    Header header{};
+    std::vector<uint8_t> payload;
+};
+
+// The number of levels of a full mip chain (down to 1 x 1, halving with
+// floor as Vulkan and Metal do).
+uint32_t FullChainLevels(uint32_t width, uint32_t height);
+
+// A 64-bit digest (block-parallel; not cryptographic).
+uint64_t Digest(void const *data, size_t bytes);
+
+// Fills a header for `levelCount` levels of a `width` x `height` x
+// `channels` image (1: level 0 only; 0: the full chain): the payload layout.
+// Write adds the frames.
+PRISM_INTERNAL_API Header MakeHeader(uint32_t width, uint32_t height, uint32_t channels, Component component, uint32_t flags,
+                  float peak, uint32_t levelCount = 1);
+
+// The payload of the full mip chain of `level0` (width x height x channels
+// texels of `component`), as MakeHeader(..., 0) lays it out. Each level is
+// filtered from the unrounded previous one with the arithmetic of the CPU's
+// prepared levels (texture_writer::BuildMipChain: bilinear at each
+// destination texel's center, clamped to the edge, which is a 2 x 2 box for
+// even sizes, as vkCmdBlitImage with VK_FILTER_LINEAR) and rounded to the
+// component.
+PRISM_INTERNAL_API std::vector<uint8_t> BuildMipChain(void const *level0, uint32_t width, uint32_t height, uint32_t channels,
+                                   Component component);
+
+// Compresses `payload` (header.payloadBytes, as MakeHeader laid it out) into
+// frames, writes the file to a temporary sibling of `path`, flushes it to
+// disk and renames it into place. False on any failure (nothing is left).
+// `fileBytes`, if given, receives the size of the file written.
+PRISM_INTERNAL_API bool Write(std::filesystem::path const &path, Header header, void const *payload, std::string *error,
+                              uint64_t *fileBytes = nullptr);
+
+// Reads and validates `path`: header, frame table, digest and file size;
+// with `payload`, also decodes (and so checks) every frame. With `payload`
+// null only the header and the table are read.
+PRISM_INTERNAL_API bool Read(std::filesystem::path const &path, Header *header, std::vector<uint8_t> *payload, std::string *error);
+
+// Decodes the payload of a file whose `header` Read returned into
+// `destination` (header.payloadBytes long).
+bool ReadPayload(std::filesystem::path const &path, Header const &header, void *destination, std::string *error);
+
+// Decodes levels [first, first + count) of a file whose `header` Read
+// returned into `destination` (their bytes, contiguous as in the payload).
+// Only those levels' frames are read; they decode in parallel, straight into
+// `destination`. False if the file changed or a frame is damaged.
+PRISM_INTERNAL_API bool ReadLevels(std::filesystem::path const &path, Header const &header, uint32_t first, uint32_t count,
+                void *destination, std::string *error);
+
+// The (uncompressed) bytes of levels [first, first + count).
+PRISM_INTERNAL_API uint64_t LevelRangeBytes(Header const &header, uint32_t first, uint32_t count);
+
+// Statistics of float texels for a Float32 header.
+PRISM_INTERNAL_API void FloatStatistics(float const *values, size_t count, uint32_t *flags, float *peak);
+
+// IEEE binary16 conversions (round to nearest even), as the devices use them.
+PRISM_INTERNAL_API uint16_t FloatToHalf(float value);
+PRISM_INTERNAL_API float HalfToFloat(uint16_t half);
+
+} // namespace prism::gpu_texture

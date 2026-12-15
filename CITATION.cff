@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: PrismRT
+message: "If you use PrismRT in your work, please cite it as below."
+type: software
+version: 1.0.0
+abstract: "A physically based path tracer for OpenUSD, glTF and OBJ scenes with MaterialX materials, rendering on the CPU and on the GPU (Vulkan, Metal)."
+authors:
+  - family-names: Silva
+    given-names: João Vítor
+repository-code: "https://github.com/joaovbs96/prism-rt"
+url: "https://joaovbs96.github.io/prism-rt/"
+license: Apache-2.0
+keywords:
+  - path tracing
+  - rendering
+  - OpenUSD
+  - MaterialX
+  - Hydra

@@ -1,0 +1,77 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    subLayers = [
+        @./two_lights.usda@
+    ]
+)
+
+# two_lights.usda's checkered ground and ball under dome_sun.usda's sky and
+# one of its sphere lights, with a wall mirror that shows the ground: next-event
+# estimation over every light covers a dome with up to three analytic lights,
+# at the first hit and at the vertices a chain of sharp scatterings reaches
+# from it (the ground seen in the mirror), so it is less noisy than one light
+# chosen per vertex (prism_scene_features_test two_lights_noise on these
+# renders). The mirror faces away
+# from the sphere light and the sun, and a black card backs it: no caustic
+# reaches the ground. Under a uniform dome the two modes are equally noisy:
+# the choice costs where it gives a light with a large share of a pixel's
+# variance a small share of the samples.
+over "World"
+{
+    over "Fill" (
+        active = false
+    )
+    {
+    }
+
+    def DomeLight "Sky"
+    {
+        asset inputs:texture:file = @./dome_sun.hdr@
+        token inputs:texture:format = "latlong"
+        float inputs:intensity = 0.2
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+
+    def Mesh "Mirror" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-3, 0, 0.2), (-0.6, 0, 0.2), (-0.6, 2.2, 0.2), (-3, 2.2, 0.2)]
+        normal3f[] normals = [(0, 0, 1)] (
+            interpolation = "constant"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/MirrorMaterial>
+    }
+
+    def Mesh "MirrorBack"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 3, 2, 1]
+        point3f[] points = [(-3, 0, 0.19), (-0.6, 0, 0.19), (-0.6, 2.2, 0.19), (-3, 2.2, 0.19)]
+        normal3f[] normals = [(0, 0, -1)] (
+            interpolation = "constant"
+        )
+        color3f[] primvars:displayColor = [(0, 0, 0)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def Material "MirrorMaterial"
+    {
+        token outputs:surface.connect = </World/MirrorMaterial/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.9, 0.9, 0.9)
+            float inputs:metallic = 1
+            float inputs:roughness = 0
+            token outputs:surface
+        }
+    }
+}

@@ -1,0 +1,104 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+)
+
+# prism:geometry:honorDoubleSided on point instances of one mesh whose faces cull
+# differently: a red single-sided face facing +Z (culled from behind) and a
+# green thin glass face facing -Z (transmissive: never culled), in front of a
+# blue backdrop. Instances, left to right:
+#   identity                         -> red drawn, glass drawn
+#   mirrored (scale -1 in x)         -> red drawn (a mirror keeps its front facing +Z), glass drawn
+#   turned 180 degrees about Y       -> red culled (facing away), glass drawn
+#   stretched (scale 1.5 in x)       -> red drawn, glass drawn
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        uniform int2 resolution = (96, 48)
+        bool prism:geometry:honorDoubleSided = 1
+    }
+}
+
+def Xform "World"
+{
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 18
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 6)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "Backdrop"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-6, -3, -1), (6, -3, -1), (6, 3, -1), (-6, 3, -1)]
+        color3f[] primvars:displayColor = [(0.1, 0.1, 0.8)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def PointInstancer "Cards"
+    {
+        float3[] extent = [(-3, -0.6, -0.3), (3, 0.6, 0.3)]
+        point3f[] positions = [(-2.4, 0, 0), (-0.8, 0, 0), (0.8, 0, 0), (2.4, 0, 0)]
+        int[] protoIndices = [0, 0, 0, 0]
+        float3[] scales = [(1, 1, 1), (-1, 1, 1), (1, 1, 1), (1.5, 1, 1)]
+        quatf[] orientationsf = [(1, 0, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0)]
+        rel prototypes = [</World/Cards/Prototypes/Card>]
+
+        def "Prototypes"
+        {
+            def Mesh "Card" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+            )
+            {
+                int[] faceVertexCounts = [4, 4]
+                int[] faceVertexIndices = [0, 1, 2, 3, 4, 7, 6, 5]
+                point3f[] points = [(-0.5, -0.5, 0), (-0.05, -0.5, 0), (-0.05, 0.5, 0), (-0.5, 0.5, 0),
+                                    (0.05, -0.5, 0.2), (0.5, -0.5, 0.2), (0.5, 0.5, 0.2), (0.05, 0.5, 0.2)]
+                color3f[] primvars:displayColor = [(0.8, 0.1, 0.1)]
+                uniform token subdivisionScheme = "none"
+                uniform token subsetFamily:materialBind:familyType = "nonOverlapping"
+
+                def GeomSubset "Glass" (
+                    prepend apiSchemas = ["MaterialBindingAPI"]
+                )
+                {
+                    uniform token elementType = "face"
+                    uniform token familyName = "materialBind"
+                    int[] indices = [1]
+                    rel material:binding = </World/Glass>
+                }
+            }
+        }
+    }
+
+    def Material "Glass"
+    {
+        token outputs:mtlx:surface.connect = </World/Glass/Surface.outputs:out>
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_standard_surface_surfaceshader"
+            float inputs:base = 0
+            float inputs:specular = 1
+            float inputs:specular_roughness = 0
+            float inputs:transmission = 1
+            color3f inputs:transmission_color = (0.2, 0.9, 0.2)
+            bool inputs:thin_walled = 1
+            token outputs:out
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        float inputs:intensity = 1
+    }
+}

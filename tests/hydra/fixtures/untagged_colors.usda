@@ -1,0 +1,180 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Untagged colours (src/color/untagged_color.h; prism_color_management_test
+# --check-untagged): eight patches seen straight on, each authored without a
+# colour space, in front of a white dome. Rendered through both loaders, both
+# working spaces and both untagged colour policies; each must reach the image
+# as the policy reads untagged colours.
+#   top row, emissive surfaces (base and specular 0), linear Rec.709 by
+#   default, working-space values under --untagged-colors working:
+#     UsdImage     x = -3.75   UsdShade image of color_patch.ppm, untagged
+#     MtlxColor    x = -1.25   a .mtlx document without colorspace: constant
+#     MtlxImage    x =  1.25   the same document: image of color_patch.ppm
+#     Preview      x =  3.75   UsdPreviewSurface emissiveColor
+#   bottom row:
+#     LightColor   x = -3.75   camera-visible rect light colour, linear Rec.709
+#     LightTexture x = -1.25   camera-visible rect light texture, linear Rec.709
+#     Display      x =  1.25   constant displayColor, the albedo (as the top row)
+#     DisplayVertex x = 3.75   vertex displayColor (read per hit), the same
+#   dome              (1, 1, 1), linear Rec.709
+# The constant is (0.5, 0.2, 0.1) and color_patch.ppm holds (128, 51, 26).
+def Xform "World"
+{
+    def Mesh "UsdImage" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.75, 0.25, 0), (-2.75, 0.25, 0), (-2.75, 2.25, 0), (-4.75, 2.25, 0)]
+        rel material:binding = </World/Looks/UsdImage>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "MtlxColor" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.25, 0.25, 0), (-0.25, 0.25, 0), (-0.25, 2.25, 0), (-2.25, 2.25, 0)]
+        rel material:binding = </World/Mtlx/Emission>
+    }
+
+    def Mesh "MtlxImage" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.25, 0.25, 0), (2.25, 0.25, 0), (2.25, 2.25, 0), (0.25, 2.25, 0)]
+        rel material:binding = </World/Mtlx/Image>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "Preview" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(2.75, 0.25, 0), (4.75, 0.25, 0), (4.75, 2.25, 0), (2.75, 2.25, 0)]
+        rel material:binding = </World/Looks/Preview>
+    }
+
+    def Mesh "Display" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0.25, -2.25, 0), (2.25, -2.25, 0), (2.25, -0.25, 0), (0.25, -0.25, 0)]
+        color3f[] primvars:displayColor = [(0.5, 0.2, 0.1)]
+    }
+
+    def Mesh "DisplayVertex" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(2.75, -2.25, 0), (4.75, -2.25, 0), (4.75, -0.25, 0), (2.75, -0.25, 0)]
+        color3f[] primvars:displayColor = [(0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1)] (
+            interpolation = "vertex"
+        )
+    }
+    # Rect lights emit along their local -Z: turned to face the camera.
+    def RectLight "LightColor"
+    {
+        bool cameraVisibility = 1
+        color3f inputs:color = (0.5, 0.2, 0.1)
+        float inputs:width = 2
+        float inputs:height = 2
+        float inputs:intensity = 1
+        double3 xformOp:translate = (-3.75, -1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def RectLight "LightTexture"
+    {
+        bool cameraVisibility = 1
+        float inputs:width = 2
+        float inputs:height = 2
+        float inputs:intensity = 1
+        asset inputs:texture:file = @./color_patch.ppm@
+        double3 xformOp:translate = (-1.25, -1.25, 0.01)
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Scope "Mtlx" (
+        prepend references = @./untagged_colors/untagged.mtlx@</MaterialX/Materials>
+    )
+    {
+    }
+
+    def Scope "Looks"
+    {
+        def Material "UsdImage"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/UsdImage/Surface.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./color_patch.ppm@
+                color3f outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color.connect = </World/Looks/UsdImage/Image.outputs:out>
+                token outputs:out
+            }
+        }
+
+        def Material "Preview"
+        {
+            token outputs:surface.connect = </World/Looks/Preview/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1)
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 100
+        float verticalAperture = 50
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

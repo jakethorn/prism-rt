@@ -1,0 +1,56 @@
+#pragma once
+
+// Whether a scene renders with the caustic pass (prism:paths:causticPass;
+// shaders/integrator/caustic.h), and the light table's alias table over the
+// lights it traces from. The CPU device's switch; GPU devices render as off.
+
+#include "core/internal_export.h"
+
+class SceneManager;
+
+namespace prism::device {
+
+struct LightTable;
+
+// Some enabled placement's material has smooth lobes (Material::smoothLobes)
+// and none is dispersive and crossed without a vertex (thin-walled
+// transmission or a cutout): light paths do not follow dispersion.
+PRISM_INTERNAL_API bool CausticSceneMaterialsEligible(SceneManager const& scene);
+
+// Why the scene's state keeps the caustic pass out, whatever its setting
+// (null: nothing does): light or shadow linking, light lobes, no light of
+// the table the pass traces from (causticLightEligible) or materials that
+// do not allow it.
+PRISM_INTERNAL_API char const* CausticPassSceneBlocker(SceneManager const& scene, LightTable const* lights);
+
+// The scene's setting is not off and nothing keeps the pass out
+// (CausticPassSceneBlocker). auto and on decide alike; on also warns, once
+// per logger and reason, when the pass is not used.
+PRISM_INTERNAL_API bool CausticPassSceneEnabled(SceneManager const& scene, LightTable const* lights);
+
+// Warns once per logger and reason that the caustic pass is not used, when
+// the scene's setting is on (auto: silent; null reason: nothing to say).
+PRISM_INTERNAL_API void WarnCausticPassUnused(SceneManager const& scene, char const* reason);
+
+// Why a frame of a scene that takes the pass renders without it (null: it
+// renders with it). Light paths add to the colour only, so light AOVs would
+// miss their share of the caustics.
+PRISM_INTERNAL_API char const* CausticFrameBlocker(bool environmentSampling, bool orthographic, bool motionBlur,
+                                                   bool pixelCenters, bool lightAovs);
+
+// PRISM_CAUSTIC_DEBUG (diagnostics): `pt` keeps the caustic pass's paths
+// with the path tracer's hits alone, `lt` with the light paths alone (the
+// other strategy weighs 0; SampleSettings::causticDebug); either renders the
+// same image as both. 0: both.
+PRISM_INTERNAL_API unsigned CausticDebugMode();
+
+// The light paths' seed of a RenderPass call whose first tile starts at
+// pixel `firstPixel`: a sample index may be split between calls over
+// different tiles, which then trace different light paths.
+PRISM_INTERNAL_API unsigned CausticPassSeed(unsigned seed, unsigned firstPixel);
+
+// Fills lights.causticAlias and causticMass from the eligible records; false
+// (and both empty): there are none.
+PRISM_INTERNAL_API bool BuildCausticAlias(LightTable& lights);
+
+} // namespace prism::device

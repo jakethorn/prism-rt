@@ -1,0 +1,25 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [
+        @./thin_glass_shadow.usda@
+    ]
+    upAxis = "Y"
+)
+
+# thin_glass_shadow.usda with the pane's material normal leaning 35 degrees
+# from its face (as a strong normal map does): shadow rays cross the wall by
+# sampling its BSDF under that normal, as a path's vertex samples it.
+over "World"
+{
+    over "Looks"
+    {
+        over "ThinGlass"
+        {
+            over "Surface"
+            {
+                vector3f inputs:geometry_normal = (0.573576, 0.819152, 0)
+            }
+        }
+    }
+}

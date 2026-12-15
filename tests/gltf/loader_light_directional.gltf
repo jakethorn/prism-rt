@@ -1,0 +1,155 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "PrismRT make_loader_fixtures.py"
+ },
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0
+  },
+  {
+   "camera": 0,
+   "translation": [
+    0,
+    0,
+    8
+   ]
+  },
+  {
+   "camera": 1,
+   "translation": [
+    0,
+    0,
+    8
+   ],
+   "name": "ortho node"
+  },
+  {
+   "translation": [
+    0,
+    0,
+    5
+   ],
+   "extensions": {
+    "KHR_lights_punctual": {
+     "light": 0
+    }
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "mode": 4,
+     "indices": 2
+    }
+   ]
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 4,
+   "type": "VEC3",
+   "min": [
+    -5,
+    -5,
+    0.0
+   ],
+   "max": [
+    5,
+    5,
+    0.0
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 4,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5123,
+   "count": 6,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 48,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 48,
+   "byteLength": 48,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 96,
+   "byteLength": 12,
+   "target": 34963
+  }
+ ],
+ "cameras": [
+  {
+   "name": "top",
+   "type": "perspective",
+   "perspective": {
+    "yfov": 0.8,
+    "aspectRatio": 1.0,
+    "znear": 0.1,
+    "zfar": 100.0
+   }
+  },
+  {
+   "name": "ortho",
+   "type": "orthographic",
+   "orthographic": {
+    "xmag": 3.0,
+    "ymag": 3.0,
+    "znear": 0.1,
+    "zfar": 100.0
+   }
+  }
+ ],
+ "extensions": {
+  "KHR_lights_punctual": {
+   "lights": [
+    {
+     "type": "directional",
+     "intensity": 4.0
+    }
+   ]
+  }
+ },
+ "extensionsUsed": [
+  "KHR_lights_punctual"
+ ],
+ "buffers": [
+  {
+   "byteLength": 108,
+   "uri": "data:application/octet-stream;base64,AACgwAAAoMAAAAAAAACgQAAAoMAAAAAAAACgQAAAoEAAAAAAAACgwAAAoEAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAABAAIAAAACAAMA"
+  }
+ ]
+}

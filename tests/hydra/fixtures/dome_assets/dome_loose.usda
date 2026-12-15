@@ -1,0 +1,13 @@
+#usda 1.0
+(
+    defaultPrim = "Dome"
+)
+
+def DomeLight "Dome"
+{
+    float inputs:intensity = 1
+    asset inputs:texture:file = @./sky.hdr@
+    float3 xformOp:rotateXYZ = (0, 40, 0)
+    uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+}
+

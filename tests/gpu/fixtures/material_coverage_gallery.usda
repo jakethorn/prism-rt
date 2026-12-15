@@ -1,0 +1,238 @@
+#usda 1.0
+(
+    doc = """Material coverage gallery: one sphere per material feature. A new feature adds its material
+    under /World/Looks and binds it to a free sphere (or adds a row: spheres are 1.2 apart, the camera
+    frames four columns by two rows)."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Sphere "diffuse" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/diffuse>
+        double3 xformOp:translate = (-1.8, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "metal" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/metal>
+        double3 xformOp:translate = (-0.6, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "coat" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/coat>
+        double3 xformOp:translate = (0.6, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "rough_glass" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/rough_glass>
+        double3 xformOp:translate = (1.8, 0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "emission" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/emission>
+        double3 xformOp:translate = (-1.8, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "glossy" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/glossy>
+        double3 xformOp:translate = (-0.6, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "reserved_0" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/reserved_0>
+        double3 xformOp:translate = (0.6, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "reserved_1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/reserved_1>
+        double3 xformOp:translate = (1.8, -0.6, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "diffuse" (
+            doc = "diffuse only"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/diffuse/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.7, 0.55, 0.4)
+                float inputs:specular_weight = 0
+                token outputs:out
+            }
+        }
+
+        def Material "metal" (
+            doc = "conductor"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/metal/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.95, 0.75, 0.45)
+                float inputs:base_metalness = 1
+                float inputs:specular_roughness = 0.25
+                token outputs:out
+            }
+        }
+
+        def Material "coat" (
+            doc = "coat over a dielectric base"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/coat/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.2, 0.35, 0.7)
+                float inputs:coat_weight = 1
+                float inputs:coat_roughness = 0.05
+                token outputs:out
+            }
+        }
+
+        def Material "rough_glass" (
+            doc = "rough transmission"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/rough_glass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:transmission_weight = 1
+                float inputs:specular_roughness = 0.2
+                token outputs:out
+            }
+        }
+
+        def Material "emission" (
+            doc = "uniform emission"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/emission/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.1, 0.1, 0.1)
+                float inputs:emission_luminance = 4
+                color3f inputs:emission_color = (1, 0.6, 0.3)
+                token outputs:out
+            }
+        }
+
+        def Material "glossy" (
+            doc = "glossy dielectric over diffuse"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/glossy/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.6, 0.1, 0.1)
+                float inputs:specular_roughness = 0.15
+                token outputs:out
+            }
+        }
+
+        def Material "reserved_0" (
+            doc = "reserved for a newly mapped feature"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/reserved_0/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.5, 0.5, 0.5)
+                token outputs:out
+            }
+        }
+
+        def Material "reserved_1" (
+            doc = "reserved for a newly mapped feature"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/reserved_1/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.5, 0.5, 0.5)
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 0.6
+    }
+
+    def DistantLight "Key"
+    {
+        float inputs:angle = 2
+        float inputs:intensity = 2
+        float3 xformOp:rotateXYZ = (-35, 25, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        double3 xformOp:translate = (0, 0, 8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

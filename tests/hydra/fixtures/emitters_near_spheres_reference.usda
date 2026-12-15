@@ -1,0 +1,67 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# emitters_near_spheres.usda with rect lights of the same radiance in place of
+# the emissive quads.
+def Xform "World"
+{
+    def RectLight "Quad"
+    {
+        float inputs:width = 20
+        float inputs:height = 20
+        float inputs:intensity = 10
+        double3 xformOp:translate = (0, 0, 130)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def RectLight "SmallQuad"
+    {
+        float inputs:width = 0.4
+        float inputs:height = 0.4
+        float inputs:intensity = 10
+        double3 xformOp:translate = (0, 120, 81.3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Sphere "Large" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 100
+        rel material:binding = </World/Looks/Grey>
+    }
+    def Sphere "Small" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        double radius = 1
+        double3 xformOp:translate = (0, 120, 80)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Grey>
+    }
+    def Scope "Looks"
+    {
+        def Material "Emitter"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Emitter/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                float inputs:specular_weight = 0
+                color3f inputs:emission_color = (1, 1, 1)
+                float inputs:emission_luminance = 10
+                token outputs:surface
+            }
+        }
+        def Material "Grey"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Grey/Surface.outputs:surface>
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.5, 0.5, 0.5)
+                float inputs:specular_weight = 0
+                token outputs:surface
+            }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [
+        @./caustic_tumbler.usda@
+    ]
+    upAxis = "Y"
+)
+
+# The caustic pass through a thin lens: caustic_tumbler.usda's camera with an
+# aperture, focused near the glass ball.
+over "World"
+{
+    over "Camera"
+    {
+        float fStop = 1.4
+        float focusDistance = 3
+    }
+}

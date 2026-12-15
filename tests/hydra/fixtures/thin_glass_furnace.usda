@@ -1,0 +1,68 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    renderSettingsPrimPath = "/Render/Settings"
+    upAxis = "Y"
+)
+
+# No Russian roulette (its 1 / q weights are noise) and depth for the paths
+# that reflect inside the sphere.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        int2 resolution = (64, 64)
+        int prism:paths:maxDepth = 64
+        int prism:paths:rouletteDepth = 64
+    }
+}
+
+# White furnace for rough thin walls: under a uniform white dome a closed,
+# non-absorbing, thin-walled glass sphere of roughness 0.5 reflects or
+# transmits all the light that reaches it at each wall, so it must look like
+# the dome.
+def Xform "World"
+{
+    def Sphere "Ball" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 1
+        rel material:binding = </World/Looks/ThinGlass>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "ThinGlass"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/ThinGlass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                bool inputs:geometry_thin_walled = 1
+                float inputs:specular_ior = 1.5
+                float inputs:specular_roughness = 0.5
+                float inputs:transmission_weight = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

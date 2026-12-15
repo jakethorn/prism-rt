@@ -1,0 +1,150 @@
+#usda 1.0
+(
+    doc = """Sheen in several layer positions: the Conty-Kulla sheen of
+    standard_surface under a coat, OpenPBR's microflake fuzz over its dielectric layer and over
+    transmission, and glTF's sheen (gltf_pbr)."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Sphere "sheen_coat" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/sheen_coat>
+        double3 xformOp:translate = (-1.8, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "fuzz" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/fuzz>
+        double3 xformOp:translate = (-0.6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "sheen_glass" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/sheen_glass>
+        double3 xformOp:translate = (0.6, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "gltf_sheen" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        rel material:binding = </World/Looks/gltf_sheen>
+        double3 xformOp:translate = (1.8, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "sheen_coat" (
+            doc = "Conty-Kulla sheen under a coat"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/sheen_coat/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                color3f inputs:base_color = (0.15, 0.2, 0.5)
+                float inputs:diffuse_roughness = 0.3
+                float inputs:sheen = 1
+                color3f inputs:sheen_color = (1, 0.8, 0.6)
+                float inputs:sheen_roughness = 0.35
+                float inputs:coat = 0.5
+                float inputs:coat_roughness = 0.1
+                token outputs:out
+            }
+        }
+
+        def Material "fuzz" (
+            doc = "microflake sheen (OpenPBR fuzz) over the dielectric layer"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/fuzz/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.5, 0.1, 0.15)
+                float inputs:specular_roughness = 0.3
+                float inputs:fuzz_weight = 1
+                color3f inputs:fuzz_color = (0.9, 0.9, 1)
+                float inputs:fuzz_roughness = 0.5
+                token outputs:out
+            }
+        }
+
+        def Material "sheen_glass" (
+            doc = "microflake sheen (OpenPBR fuzz) over a transmitting base"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/sheen_glass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:transmission_weight = 1
+                float inputs:specular_roughness = 0.15
+                float inputs:fuzz_weight = 0.6
+                color3f inputs:fuzz_color = (0.6, 0.9, 0.7)
+                float inputs:fuzz_roughness = 0.5
+                token outputs:out
+            }
+        }
+
+        def Material "gltf_sheen" (
+            doc = "glTF sheen (gltf_pbr)"
+        )
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/gltf_sheen/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_gltf_pbr_surfaceshader"
+                color3f inputs:base_color = (0.35, 0.3, 0.1)
+                float inputs:roughness = 0.6
+                color3f inputs:sheen_color = (0.9, 0.7, 0.8)
+                float inputs:sheen_roughness = 0.4
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 0.6
+    }
+
+    def DistantLight "Key"
+    {
+        float inputs:angle = 2
+        float inputs:intensity = 2
+        float3 xformOp:rotateXYZ = (-35, 25, 0)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 12
+        double3 xformOp:translate = (0, 0, 8)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

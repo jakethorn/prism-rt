@@ -1,0 +1,42 @@
+name: CI
+
+# Builds and tests PrismRT on Windows, Linux (manylinux) and macOS on hosted
+# runners, CPU only, and makes the packages and wheels as artifacts
+# (windows.yml, linux.yml, macos.yml). The dependency caches it fills on the
+# default branch serve every later run, the release's included
+# (pypi-release.yml).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs first: CI locations come from the runner, never from literals.
+  paths:
+    name: Check the CI files for hard-coded paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 tools/ci/check_workflow_paths.py
+
+  windows:
+    needs: [paths]
+    uses: ./.github/workflows/windows.yml
+
+  linux:
+    needs: [paths]
+    uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: read
+      packages: write # the layer cache in the registry
+
+  macos:
+    needs: [paths]
+    uses: ./.github/workflows/macos.yml

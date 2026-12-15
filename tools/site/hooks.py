@@ -1,0 +1,378 @@
+"""MkDocs hooks for the PrismRT site (mkdocs.yml, `hooks:`).
+
+The site reuses docs/ in place. Five things need help:
+
+* The full-size images live in a separate repository. tools/docs/fetch_images.py
+  checks it out into docs/images/ at the commit that docs/images.lock pins; the
+  build runs it first and fails if it cannot.
+
+* Site-only pages live in docs/site/ but are published at the top level
+  (docs/site/gallery.md becomes /gallery/, docs/site/cli.md becomes /cli/).
+* Images that live outside docs/ (examples/python, assets/logo) are added to the
+  build where the pages refer to them, without copying them into the repository.
+* Links from the documents to files that the site does not publish (source
+  files, tests, the documents left out of the site) point to the file on GitHub instead.
+* Images get their width and height and a link to the image file (the viewer in
+  prism.js opens it); comparison images (.pr-compare) get their label instead,
+  and long identifiers in tables get break points.
+* The gallery page shows thumbnails (at most THUMB_WIDTH pixels wide, made from
+  the fetched images into build/site-thumbs/ and published under
+  images/thumbs/); the link, and so the viewer, keeps the full image.
+"""
+
+import importlib.util
+import os
+import posixpath
+import re
+import struct
+import subprocess
+
+from mkdocs.structure.files import File
+
+GITHUB = "https://github.com/joaovbs96/prism-rt"
+BRANCH = "main"
+
+_included = set()
+_thumbs = {}  # site URL of a full image -> site URL of its gallery thumbnail
+THUMB_WIDTH = 800
+GALLERY_PAGE = "site/gallery.md"
+_GALLERY_IMAGE = re.compile(r"\]\(\.\./(images/[A-Za-z0-9_./-]+\.(?:jpg|png|webp))\)")
+_tracked = None
+_sources = {}
+_repo_root = ""
+_docs_rel = "docs"
+
+# Paths outside docs/ that pages may embed, as written in the page source (not
+# the copies of examples/python/ in the fetched images, images/examples/python/).
+_OUTSIDE = re.compile(r"(?<!images/)((?:examples/python|assets/logo)/[A-Za-z0-9_./-]+\.(?:png|jpg))")
+# The fetched images (docs/images/), which git does not track: only these file types are published.
+_FETCHED = re.compile(r"images/.+\.(?:png|jpe?g|webp|mp4)$", re.I)
+
+
+def on_config(config):
+    # Fetch the pinned images, or check those already there (no network then).
+    root = os.path.dirname(os.path.abspath(config.config_file_path))
+    path = os.path.join(root, "tools", "docs", "fetch_images.py")
+    spec = importlib.util.spec_from_file_location("prism_fetch_images", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        module.ensure()
+    except module.FetchError as e:
+        from mkdocs.exceptions import PluginError
+        raise PluginError("fetch_images.py: " + str(e))
+    return config
+_INLINE = re.compile(r"(\]\()([^)\s]+)(\))")
+_REFDEF = re.compile(r"^(\s{0,3}\[[^\]]+\]:\s*)(\S+)", re.M)
+
+
+def on_env(env, config, files):
+    # The home page's code samples get the colours of the other pages.
+    from pygments import highlight
+    from pygments.formatters import HtmlFormatter
+    from pygments.lexers import get_lexer_by_name
+
+    def code(text, language):
+        return highlight(text.strip(), get_lexer_by_name(language), HtmlFormatter(nowrap=True)).rstrip()
+
+    env.filters["pr_code"] = code
+    return env
+
+
+def on_files(files, config):
+    global _repo_root, _docs_rel, _included
+    _repo_root = os.path.dirname(os.path.abspath(config.config_file_path))
+    _docs_rel = os.path.relpath(config.docs_dir, _repo_root).replace(os.sep, "/")
+
+    # Only files that git tracks are part of the site: a checkout may hold
+    # untracked documents in docs/ that are not meant to be published.
+    tracked = _tracked_docs()
+    if tracked is not None:
+        docs_dir = os.path.normcase(os.path.abspath(config.docs_dir)) + os.sep
+        # The collection also holds the theme's own files: only docs/ is filtered.
+        skipped = [f for f in files
+                   if f.abs_src_path and os.path.normcase(os.path.abspath(f.abs_src_path)).startswith(docs_dir)
+                   and f.src_uri not in tracked and not _FETCHED.match(f.src_uri)]
+        for f in skipped:
+            files.remove(f)
+        if skipped:
+            print("INFO    -  Left out %d file(s) in %s/ that git does not track" % (len(skipped), _docs_rel))
+
+    # Publish docs/site/<page> at the top level.
+    for f in files:
+        if f.src_uri.startswith("site/") and f.is_documentation_page():
+            name = f.src_uri[len("site/"):]
+            f.dest_uri = _dest(name, config.use_directory_urls)
+            f.abs_dest_path = os.path.normpath(os.path.join(config.site_dir, f.dest_uri))
+            f.url = _url(f.dest_uri, config.use_directory_urls)
+
+    # Images from outside docs/, found by reading the pages and the theme
+    # overrides (the home page template).
+    wanted = set()
+    for f in files:
+        if f.is_documentation_page():
+            with open(f.abs_src_path, encoding="utf-8") as fh:
+                wanted.update(_OUTSIDE.findall(fh.read()))
+    overrides = os.path.join(_repo_root, "overrides")
+    if os.path.isdir(overrides):
+        for name in sorted(os.listdir(overrides)):
+            if name.endswith(".html"):
+                with open(os.path.join(overrides, name), encoding="utf-8") as fh:
+                    wanted.update(_OUTSIDE.findall(fh.read()))
+    # Image paths set in mkdocs.yml (extra.home).
+    with open(config.config_file_path, encoding="utf-8") as fh:
+        wanted.update(_OUTSIDE.findall(fh.read()))
+    for rel in sorted(wanted):
+        src = os.path.join(_repo_root, rel.replace("/", os.sep))
+        if not os.path.exists(src):
+            raise FileNotFoundError("The site refers to " + rel + ", which does not exist")
+        files.append(File(rel, _repo_root, config.site_dir, config.use_directory_urls))
+
+    _add_thumbnails(files, config)
+
+    _included = {f.src_uri for f in files if not f.inclusion.is_excluded()}
+    _sources.clear()
+    _sources.update((f.url, f.abs_src_path) for f in files if f.is_media_file())
+    return files
+
+
+def _add_thumbnails(files, config):
+    """Make (when missing or stale) and publish the gallery page's thumbnails."""
+    from PIL import Image
+
+    _thumbs.clear()
+    page = files.get_file_from_path(GALLERY_PAGE)
+    if page is None:
+        return
+    with open(page.abs_src_path, encoding="utf-8") as fh:
+        wanted = sorted(set(_GALLERY_IMAGE.findall(fh.read())))
+    cache = os.path.join(_repo_root, "build", "site-thumbs")
+    for rel in wanted:
+        full = files.get_file_from_path(rel)
+        if full is None:
+            continue  # the strict build reports the missing image
+        thumb_rel = "images/thumbs/" + posixpath.splitext(rel[len("images/"):])[0] + ".jpg"
+        dest = os.path.join(cache, thumb_rel.replace("/", os.sep))
+        if not os.path.exists(dest) or os.path.getmtime(dest) < os.path.getmtime(full.abs_src_path):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with Image.open(full.abs_src_path) as im:
+                im = im.convert("RGB")
+                if im.width > THUMB_WIDTH:
+                    im = im.resize((THUMB_WIDTH, round(im.height * THUMB_WIDTH / im.width)), Image.LANCZOS)
+                im.save(dest + ".tmp", "JPEG", quality=85, optimize=True, progressive=True)
+            os.replace(dest + ".tmp", dest)
+        files.append(File(thumb_rel, cache, config.site_dir, config.use_directory_urls))
+        _thumbs[full.url] = files.get_file_from_path(thumb_rel).url
+
+
+def _tracked_docs():
+    """The docs-relative paths git tracks, or None outside a git checkout."""
+    global _tracked
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--", _docs_rel], cwd=_repo_root,
+                             capture_output=True, check=True).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        _tracked = None
+        return None
+    prefix = _docs_rel + "/"
+    _tracked = {p[len(prefix):] for p in out.split("\0") if p.startswith(prefix)}
+    return _tracked
+
+
+def _dest(name, directory_urls):
+    if name == "index.md" or name.endswith("/index.md"):
+        return name[:-3] + ".html"
+    base = name[:-3]
+    return base + "/index.html" if directory_urls else base + ".html"
+
+
+def _url(dest_uri, directory_urls):
+    url = dest_uri
+    if url == "index.html":
+        return ""
+    if directory_urls and url.endswith("/index.html"):
+        url = url[: -len("index.html")]
+    return url
+
+
+def _github(page_src, target):
+    """Rewrite one link target, or return it unchanged."""
+    if re.match(r"([a-z][a-z0-9+.-]*:|#|/)", target, re.I):
+        return target
+    path, hash_, anchor = target.partition("#")
+    if not path:
+        return target
+    virtual = posixpath.normpath(posixpath.join(posixpath.dirname(page_src), path))
+    if virtual in _included:
+        return target
+    repo_path = posixpath.normpath(posixpath.join(_docs_rel, virtual))
+    full = os.path.join(_repo_root, repo_path.replace("/", os.sep))
+    if not os.path.exists(full):
+        return target
+    if _tracked is not None and virtual not in _tracked and repo_path.startswith(_docs_rel + "/"):
+        return target  # an untracked document has no page on GitHub
+    kind = "tree" if os.path.isdir(full) else "blob"
+    return "%s/%s/%s/%s%s%s" % (GITHUB, kind, BRANCH, repo_path, hash_, anchor)
+
+
+# Pages that are a file from the repository root (their own source is a stub): its
+# links are written relative to the root, so `docs/x.md` means this site's x.md.
+_ROOT_PAGES = {"site/changelog.md": "CHANGELOG.md"}
+
+
+def _from_root(target):
+    m = re.match(r"docs/([^#]+)(#.*)?$", target)
+    if m and m.group(1) in _included:
+        return "../" + m.group(1) + (m.group(2) or "")
+    if m and os.path.exists(os.path.join(_repo_root, "docs", m.group(1).replace("/", os.sep))):
+        return "%s/blob/%s/docs/%s%s" % (GITHUB, BRANCH, m.group(1), m.group(2) or "")
+    # Any other file of the repository (assets/ATTRIBUTION.md, LICENSE): its page on GitHub.
+    path, hash_, anchor = target.partition("#")
+    if path and not re.match(r"([a-z][a-z0-9+.-]*:|/)", path, re.I):
+        full = os.path.join(_repo_root, path.replace("/", os.sep))
+        if os.path.exists(full):
+            kind = "tree" if os.path.isdir(full) else "blob"
+            return "%s/%s/%s/%s%s%s" % (GITHUB, kind, BRANCH, posixpath.normpath(path), hash_, anchor)
+    return target
+
+
+def on_page_markdown(markdown, page, config, files):
+    base = page.file.src_uri
+    if base in _ROOT_PAGES:
+        # Read the file here, so that its links are rewritten with the page's.
+        with open(os.path.join(_repo_root, _ROOT_PAGES[base]), encoding="utf-8") as fh:
+            markdown = fh.read()
+        markdown =_INLINE.sub(lambda m: m.group(1) + _from_root(m.group(2)) + m.group(3), markdown)
+
+    def inline(m):
+        return m.group(1) + _github(base, m.group(2)) + m.group(3)
+
+    def refdef(m):
+        return m.group(1) + _github(base, m.group(2))
+
+    markdown = _INLINE.sub(inline, markdown)
+    return _REFDEF.sub(refdef, markdown)
+
+
+def _image_size(path):
+    """(width, height) from the header of a PNG, JPEG or WebP file, or None."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", data[16:24])
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        kind = data[12:16]
+        if kind == b"VP8 ":
+            width, height = struct.unpack("<HH", data[26:30])
+            return width & 0x3FFF, height & 0x3FFF
+        if kind == b"VP8L":
+            bits = struct.unpack("<I", data[21:25])[0]
+            return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+        if kind == b"VP8X":
+            return (int.from_bytes(data[24:27], "little") + 1,
+                    int.from_bytes(data[27:30], "little") + 1)
+    if data[:2] == b"\xff\xd8":
+        at = 2
+        while at + 9 < len(data) and data[at] == 0xFF:
+            marker, length = data[at + 1], struct.unpack(">H", data[at + 2:at + 4])[0]
+            # Start of frame; C4, C8 and CC are other segments.
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                height, width = struct.unpack(">HH", data[at + 5:at + 9])
+                return width, height
+            at += 2 + length
+    return None
+
+
+_IMG = re.compile(r"<img\b[^>]*>")
+_VIDEO = re.compile(r"<video\b[^>]*>")
+# An image that is not yet a link: not in a link, not a comparison image (the
+# slider has its own control), and a picture file.
+_LOOSE_IMG = re.compile(r'<a\b[^>]*>.*?</a>|<span class="pr-compare__item"><img\b[^>]*>|<img\b[^>]*>', re.S)
+_FIGURE = re.compile(r"<figure(?P<attrs>[^>]*)>(?P<body>.*?)</figure>", re.S)
+_TABLE = re.compile(r"<table>.*?</table>", re.S)
+_CODE = re.compile(r"(<code>)([^<]+)(</code>)")
+
+
+def _attr(tag, name):
+    m = re.search(r'\s%s="([^"]*)"' % name, tag)
+    return m.group(1) if m else None
+
+
+def _ratio(img):
+    width, height = _attr(img, "width"), _attr(img, "height")
+    return "%.4f" % (int(width) / int(height)) if width and height else "1.7778"
+
+
+def _figure(m, page_url=None):
+    attrs, body = m.group("attrs"), m.group("body")
+    images = _IMG.findall(body)
+    if not images:
+        # A video does not open in the viewer; it only needs its ratio for the row layout.
+        video = _VIDEO.search(body)
+        if video:
+            return '<figure%s style="--pr-r:%s">%s</figure>' % (attrs, _ratio(video.group(0)), body)
+        return m.group(0)
+    if "pr-compare" in attrs:
+        def item(im):
+            return ('<span class="pr-compare__item">%s<span class="pr-compare__label">%s</span></span>'
+                    % (im.group(0), _attr(im.group(0), "data-label") or ""))
+        body = _IMG.sub(item, body)
+    else:
+        def link(im):
+            # The page shows the thumbnail; the link (the viewer) opens the full image.
+            tag, src = im.group(0), _attr(im.group(0), "src")
+            thumb = _thumbs.get(posixpath.normpath(posixpath.join(page_url or ".", src))) if page_url is not None else None
+            if thumb:
+                tag = tag.replace(' src="%s"' % src, ' src="%s"' % posixpath.relpath(thumb, page_url or "."), 1)
+            return '<a class="pr-gallery__open" href="%s">%s</a>' % (src, tag)
+        body = _IMG.sub(link, body)
+    body = re.sub(r"<br />\s*(?=<figcaption)", "", body)  # left by md_in_html
+    return '<figure%s style="--pr-r:%s">%s</figure>' % (attrs, _ratio(images[0]), body)
+
+
+def _flag(m):
+    # Browsers break after any hyphen, "--" included: keep a short flag whole,
+    # and the first word of a long one.
+    flag = m.group(0)
+    end = len(flag) if len(flag) <= 16 else flag.index("-", 2) + 1
+    return '<span class="pr-flag">%s</span>%s' % (flag[:end], flag[end:])
+
+
+def _breakable(m):
+    # A name too long for a narrow column breaks after a separator, not inside a word.
+    text = m.group(2)
+    if max(map(len, text.split()), default=0) > 14:
+        text = re.sub(r"(?<!^prism)(::|[/:_.,=|])(?=[^\s/:_.,=|])", r"\1<wbr>", text)
+        # And between the words of a long camelCase name.
+        text = re.sub(r"\w{18,}", lambda n: re.sub(r"(?<=[a-z])(?=[A-Z])", "<wbr>", n.group(0)), text)
+    text = re.sub(r"(?<![\w-])--[a-z]+(?:-[a-z]+)+", _flag, text)
+    return m.group(1) + text + m.group(3)
+
+
+def _open_link(m):
+    # Every picture in a page opens full size in the viewer (prism.js).
+    tag = m.group(0)
+    src = _attr(tag, "src") if tag.startswith("<img") else None
+    if not src or not re.search(r"\.(?:png|jpe?g|webp)$", src, re.I):
+        return tag
+    return '<a class="pr-gallery__open" href="%s">%s</a>' % (src, tag)
+
+
+def on_page_content(html, page, config, files):
+    def size(m):
+        tag = m.group(0)
+        if _attr(tag, "width") or _attr(tag, "height"):
+            return tag
+        url = posixpath.normpath(posixpath.join(page.url or ".", _attr(tag, "src") or ""))
+        found = _image_size(_sources[url]) if url in _sources else None
+        return tag[:4] + ' width="%d" height="%d"' % found + tag[4:] if found else tag
+
+    html = _IMG.sub(size, html)
+    # md_in_html leaves a line break on each side of a raw video tag in a figure.
+    html = re.sub(r"<br />\s*(?=<video)|(?<=</video>)\s*<br />", "", html)
+    if "pr-gallery" in html:
+        html = _FIGURE.sub(lambda m: _figure(m, page.url), html)
+    else:
+        html = _FIGURE.sub(lambda m: _figure(m) if "pr-compare" in m.group("attrs") else m.group(0), html)
+    html = _LOOSE_IMG.sub(_open_link, html)
+    return _TABLE.sub(lambda m: _CODE.sub(_breakable, m.group(0)), html)

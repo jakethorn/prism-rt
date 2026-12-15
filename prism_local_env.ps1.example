@@ -1,0 +1,30 @@
+# Copy to prism_local_env.ps1 (ignored by git) and edit the roots for your
+# machine; prism_env.ps1, run_usdview.ps1 and tools/package_windows.ps1 load it.
+# To keep several stacks (for example one per Python version), copy it under
+# other names (prism_local_env_py312.ps1; the ignored-file patterns cover them)
+# and select one with `. .\prism_env.ps1 -LocalEnv prism_local_env_py312.ps1` or
+# `$env:PRISM_LOCAL_ENV = "<path>"` (read by prism_env.ps1, run_usdview.ps1 and
+# tools/package_windows.ps1). The matching CMake file is chosen the same way:
+# `cmake -DPRISM_LOCAL_DEPENDENCIES=cmake/PrismLocalDependencies_py312.cmake ...`.
+# The layout below is what tools/build_deps_local.ps1 produces: one versioned
+# prefix per component, named after tools/deps.json.
+$env:PRISM_USD_ROOT = "<deps>\openusd-26.08-ocio2.6.0"
+$env:PRISM_OPENSUBDIV_ROOT = "<deps>\opensubdiv-3.6.1"
+$env:PRISM_MATERIALX_ROOT = "<deps>\materialx-1.39.5"
+$env:PRISM_MATERIALX_LIBRARY_PATH = Join-Path $env:PRISM_MATERIALX_ROOT "libraries"
+$env:PRISM_MATERIALX_MDL = Join-Path $env:PRISM_MATERIALX_LIBRARY_PATH "mdl"
+$env:PRISM_MDL_SDK_ROOT = "<deps>\mdl-sdk-2026.0.2-nocuda"
+$env:PRISM_EMBREE_RUNTIME_DIR = "<deps>\embree-4.4.0\bin"
+$env:PRISM_TBB_REDIST = "<deps>\oneapi-tbb-2022.2.0\redist\intel64\vc14"
+# Optional denoiser, built by tools/ci/build_oidn.ps1.
+$env:PRISM_OIDN_RUNTIME = "<deps>\oidn-2.5.1\bin"
+# Optional pbrt-v4 and Mitsuba 3 scene plugins, built by tools/build_scene_plugins.ps1
+# (docs/scene_plugins.md): their prefixes are added to PXR_PLUGINPATH_NAME.
+# $env:PRISM_USD_PBRT_ROOT = "<deps root>\usd-pbrt-1.0.0-<commit>"
+# $env:PRISM_USD_MITSUBA_ROOT = "<deps root>\usd-mitsuba-1.0.0-<commit>"
+# The image libraries (OpenImageIO, OpenColorIO and what they read; tools/deps.json image_deps).
+$env:PRISM_IMAGE_DEPS_PREFIX = "<deps>\image-deps-oiio<version>-ocio<version>"
+$env:PRISM_IMAGE_DEPS_BIN = Join-Path $env:PRISM_IMAGE_DEPS_PREFIX "bin"
+$env:PRISM_PYTHON_ROOT = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312"
+# build_usd_stack.ps1 copies usdview's entry point into the install.
+$env:PRISM_USDVIEW = Join-Path $env:PRISM_USD_ROOT "lib\python\usdview.py"

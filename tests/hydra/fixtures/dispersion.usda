@@ -1,0 +1,155 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Dispersion: three glass wedges (IOR 1.5, the back face in z = 0, the front
+# face tilted by 20 degrees, thick at +x) in front of an emissive white region
+# x > 1.5 of the plane z = -8, black elsewhere. From (0, 0, 12) each wedge
+# deviates the black-white edge to about the image centre. Top: gltf_pbr with
+# dispersion 5 (KHR_materials_dispersion, Abbe number 20 / 5); middle:
+# open_pbr_surface with transmission_dispersion_scale 1 and Abbe number 4;
+# bottom: the top's gltf_pbr with dispersion 0. Through the dispersive wedges
+# blue deviates more than red and the channels' edges part by a few pixels;
+# through the bottom one they coincide (prism_gltf_material_test
+# --check-dispersion).
+def Xform "World"
+{
+    def Mesh "White" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.5, -6, -8), (12, -6, -8), (12, 6, -8), (1.5, 6, -8)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/White>
+    }
+
+    def Mesh "GltfWedge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 4, 5, 1, 1, 5, 6, 2, 2, 6, 7, 3, 3, 7, 4, 0, 7, 6, 5, 4, 0, 1, 2, 3]
+        normal3f[] normals = [(0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0)] (
+            interpolation = "faceVarying"
+        )
+        point3f[] points = [(-2.5, 0.7, 0), (2.5, 0.7, 0), (2.5, 0.7, 1.869851), (-2.5, 0.7, 0.05), (-2.5, 1.7, 0), (2.5, 1.7, 0), (2.5, 1.7, 1.869851), (-2.5, 1.7, 0.05)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/GltfDispersive>
+    }
+
+    def Mesh "OpenPbrWedge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 4, 5, 1, 1, 5, 6, 2, 2, 6, 7, 3, 3, 7, 4, 0, 7, 6, 5, 4, 0, 1, 2, 3]
+        normal3f[] normals = [(0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0)] (
+            interpolation = "faceVarying"
+        )
+        point3f[] points = [(-2.5, -0.5, 0), (2.5, -0.5, 0), (2.5, -0.5, 1.869851), (-2.5, -0.5, 0.05), (-2.5, 0.5, 0), (2.5, 0.5, 0), (2.5, 0.5, 1.869851), (-2.5, 0.5, 0.05)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/OpenPbrDispersive>
+    }
+
+    def Mesh "ControlWedge" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 4, 5, 1, 1, 5, 6, 2, 2, 6, 7, 3, 3, 7, 4, 0, 7, 6, 5, 4, 0, 1, 2, 3]
+        normal3f[] normals = [(0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-0.34202, 0, 0.939693), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0)] (
+            interpolation = "faceVarying"
+        )
+        point3f[] points = [(-2.5, -1.7, 0), (2.5, -1.7, 0), (2.5, -1.7, 1.869851), (-2.5, -1.7, 0.05), (-2.5, -0.7, 0), (2.5, -0.7, 0), (2.5, -0.7, 1.869851), (-2.5, -0.7, 0.05)]
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/GltfZero>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "White"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/White/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_gltf_pbr_surfaceshader"
+                color3f inputs:base_color = (0, 0, 0)
+                color3f inputs:emissive = (1, 1, 1)
+                float inputs:metallic = 0
+                float inputs:roughness = 1
+                token outputs:out
+            }
+        }
+
+        def Material "GltfDispersive"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/GltfDispersive/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_gltf_pbr_surfaceshader"
+                color3f inputs:base_color = (1, 1, 1)
+                float inputs:dispersion = 5
+                float inputs:metallic = 0
+                float inputs:roughness = 0
+                float inputs:thickness = 1
+                float inputs:transmission = 1
+                token outputs:out
+            }
+        }
+
+        def Material "OpenPbrDispersive"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/OpenPbrDispersive/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                float inputs:specular_ior = 1.5
+                float inputs:specular_roughness = 0
+                float inputs:transmission_dispersion_abbe_number = 4
+                float inputs:transmission_dispersion_scale = 1
+                float inputs:transmission_weight = 1
+                token outputs:out
+            }
+        }
+
+        def Material "GltfZero"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/GltfZero/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_gltf_pbr_surfaceshader"
+                color3f inputs:base_color = (1, 1, 1)
+                float inputs:dispersion = 0
+                float inputs:metallic = 0
+                float inputs:roughness = 0
+                float inputs:thickness = 1
+                float inputs:transmission = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (0, 0, 0)
+        float inputs:intensity = 0
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 35.26540
+        float verticalAperture = 17.63270
+        double3 xformOp:translate = (0, 0, 12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

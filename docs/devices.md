@@ -1,0 +1,157 @@
+# Render devices
+
+PrismRT renders on the CPU, on a Vulkan GPU or on Apple silicon with Metal. All devices run the same path tracer and converge to the same image.
+
+```
+PrismRT --list-devices
+PrismRT --scene scene.usda --device vulkan --output out.png
+```
+
+`--device` takes `auto`, `cpu`, `vulkan` or `metal`. `auto`, the default, uses the GPU when it can and the CPU otherwise.
+
+## Requirements
+
+| Device | Platform | Hardware | Software |
+| --- | --- | --- | --- |
+| `cpu` | Windows, Linux, macOS | Any | None |
+| `vulkan` | Windows, Linux | A GPU with `VK_KHR_ray_query` and `VK_KHR_acceleration_structure`: for example NVIDIA RTX, AMD RX 6000 and newer, Intel Arc | A GPU driver. DXC comes with the packages and the Vulkan SDK |
+| `metal` | macOS | Apple silicon; ray tracing in hardware from M3 | DXC, which comes with the packages. Builds with the converter path only also need [Apple's converter](metal_shader_paths.md) |
+
+The Vulkan device has been tested only on NVIDIA GPUs, and the Metal device only on an M5.
+
+Source builds need the Vulkan SDK or, on macOS, the Metal tools. See [Build PrismRT](building.md).
+
+## Choosing a device
+
+| Where | How |
+| --- | --- |
+| Command line | `--device` |
+| usdview and other Hydra hosts | The `prism:device:type` setting, or set `PRISM_DEVICE` before you start the host |
+| USD file | `prism:device:type` on the `RenderSettings` prim (the command line and Hydra; the SDK and Python through [`ResolveRenderSettings`](sdk.md#render-settings-of-a-usd-file)) |
+| Python | `create_session(device="vulkan")` |
+| C++ | `SessionOptions::device` |
+
+To keep a process off the GPU, set `PRISM_DISABLE_VULKAN=1` or `PRISM_DISABLE_METAL=1` (C++ `RendererOptions::devices`).
+
+### Fallback to the CPU
+
+| Case | Command line, C++, Python | Hydra |
+| --- | --- | --- |
+| `auto`, and no GPU device can be created or its kernel does not compile | CPU, with a warning | CPU, with a warning |
+| A named device cannot be created, or its kernel does not compile | Error | CPU, with a warning |
+| The GPU fails during the render | Error, no image | The render stops, with a warning |
+
+In C++ and Python, `allowFallback` (`allow_fallback=True`) selects the CPU instead of the error. The session's device note gives the reason.
+
+## Differences between devices
+
+<figure class="pr-compare" markdown="span">
+  ![The shaderball with a red car paint, on the CPU](images/gallery/device_shaderball_cpu.jpg){ loading=lazy data-label="CPU" }
+  ![The shaderball with a red car paint, on Vulkan](images/gallery/device_shaderball_vulkan.jpg){ loading=lazy data-label="Vulkan" }
+  ![The shaderball with a red car paint, on Metal](images/gallery/device_shaderball_metal.jpg){ loading=lazy data-label="Metal" }
+  <figcaption markdown="span">The same render on the three devices, with equal sample counts (1024 per pixel on every device), no denoiser and adaptive sampling off: they agree within sampling noise. More in the [gallery](site/gallery.md#devices).
+    <span data-k="Geometry">[Standard Shader Ball](https://github.com/usd-wg/assets/tree/main/full_assets/StandardShaderBall), Chris Rydalch, USD Working Group assets, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
+    <span data-k="Material">`assets/materials/open_pbr_car_paint.mtlx`, PrismRT, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
+  </figcaption>
+</figure>
+
+
+| | `cpu` | `vulkan` | `metal` |
+| --- | --- | --- | --- |
+| Motion blur | Each sample has its own time | All pixels of a pass share one time | All pixels of a pass share one time |
+| Denoiser | Open Image Denoise on the CPU | vk_oidn (Open Image Denoise's network on Vulkan, see [Denoising](denoising.md#devices)), else the CPU | Open Image Denoise on the GPU, else the CPU |
+| Texture streaming | No | Yes | No |
+| Texture filter | PrismRT's own (`PRISM_TEXTURE_SAMPLER=oiio`: OpenImageIO's; both give the same values) | The GPU's sampler | The GPU's sampler |
+
+- Images from different devices agree within the sampling noise, not pixel by pixel.
+- On the CPU, two renders with the same settings and seed are identical. On Metal they can differ where triangles coincide exactly.
+
+To match the CPU's texture filtering more closely, use these options. Both cost speed or memory:
+
+| Option | Effect |
+| --- | --- |
+| `--gpu-texture-filter reference` | Runs the CPU's filter on the GPU |
+| `--gpu-texture-precision 16` | Stores the mip levels of 8-bit textures with 16 bits |
+
+## Shader compilation
+
+A GPU device compiles shaders for each new set of materials, so the first render takes longer. The results are [cached](caches.md). In usdview, the CPU renders a preview meanwhile.
+
+Scenes with many materials use *callables*: each material compiles on its own instead of into one kernel. They compile faster and render slightly slower. `PRISM_VULKAN_CALLABLES` and `PRISM_METAL_CALLABLES` override the choice: `0` never, `1` always, `auto` (the default).
+
+If you change DXC or its flags, run `PrismRT --clear-cache shaders`.
+
+## GPU memory
+
+- **Textures** use at most 45% of the device's memory. Above that they lose resolution, and PrismRT prints how many did. Change the limit with `--gpu-texture-budget-mib`.
+- **Image size.** An image that is too large for the device stops with an error before the render. Render it in parts with `--data-window`, or use `--device cpu`.
+
+## Metal shader paths
+
+The Metal device compiles its shaders in one of two ways: through SPIRV-Cross, or through Apple's Metal shader converter. Both give the same image up to rounding. The release packages and wheels have the SPIRV-Cross path only and need no extra software. The converter path is a source-build option.
+
+| `PRISM_METAL_SHADER_PATH` | Needs |
+| --- | --- |
+| `converter` | A source build with `PRISM_METAL_SHADER_CONVERTER=ON`, and Apple's Metal shader converter installed |
+| `spirv-cross` | A build with SPIRV-Cross (`PRISM_METAL_SPIRV_CROSS`, on when CMake finds it) |
+
+[Metal shader paths](metal_shader_paths.md) describes both paths, how to build with the converter, `PRISM_METAL_IR_CONVERTER`, and how they differ.
+
+## Environment variables
+
+Besides the variables above, these are for tuning and diagnosis. The images stay the same unless noted.
+
+| Variable | Effect |
+| --- | --- |
+| `PRISM_GPU_VERBOSE=1` | Prints the GPU device's setup steps |
+| `PRISM_GPU_TIMEOUT_SECONDS` | Seconds after which an unfinished GPU submission is an error; default 60 |
+| `PRISM_GPU_SAMPLE_BATCH=1` | Traces one sample per dispatch instead of several |
+| `PRISM_GPU_COST_PROFILE=1` or `=<file>.exr` | Writes the cost of each pixel to an EXR file |
+| `PRISM_GPU_MEDIUM_GUIDING=0` | Turns [medium guiding](hydra_settings.md#paths-prismpaths) off on the GPU |
+| `PRISM_GPU_OMIT_MEDIUM_GUIDING=1` | With `PRISM_GPU_MEDIUM_GUIDING=0`, also leaves its code out of the kernels |
+| `PRISM_DXC` | The DXC executable to use |
+| `PRISM_DXC_MEMORY_MIB` | Memory limit of a DXC process in MiB; default a quarter of the RAM, at most 8 GiB. Windows only |
+| `PRISM_VULKAN_RETRY_LARGE=1` | Retries kernels that exceeded `PRISM_DXC_MEMORY_MIB` in an earlier run |
+| `PRISM_VULKAN_SPLIT_CUTOUTS=1` | Separates opaque and cutout triangles of a mesh, for faster shadow rays |
+| `PRISM_VULKAN_HARDWARE_CULLING=0` | Culls back faces in the shader instead of the hardware |
+| `PRISM_VULKAN_PERSISTENT_THREADS=1` | Uses fewer GPU threads that take new pixels as they finish |
+| `PRISM_VULKAN_MAX_GROUP_COUNT_X=<n>` | Lowers the workgroups a dispatch may use in x, so dispatches take several rows (tests) |
+| `PRISM_METAL_MATH_MODE` | SPIRV-Cross path: `safe` (default), `relaxed` or `fast`. The last two change the image |
+| `PRISM_METAL_FP_CONTRACT=on` | SPIRV-Cross path: allows fused multiply-add. Changes the image slightly |
+| `PRISM_METAL_BINARY_ARCHIVE=0` | SPIRV-Cross path: no pipeline archives |
+| `PRISM_METAL_SHADER_SALT=<n>` | Compiles every shader again, to measure a first render |
+
+## Troubleshooting
+
+### The GPU is not used
+
+1. Run `PrismRT --list-devices`. A working GPU prints a line such as `vulkan: <GPU name> (Vulkan) (hardware ray tracing)`.
+2. Check that `PRISM_DISABLE_VULKAN` and `PRISM_DISABLE_METAL` are not set.
+3. Run `vulkaninfo` and check that it lists the two extensions above. If not, update the driver.
+4. On Linux, install the Vulkan loader (`libvulkan.so.1`).
+5. In a source build, load `prism_env.ps1` or `prism_env.sh` first.
+
+### The device is listed, but the scene renders on the CPU
+
+The kernel did not compile, usually because DXC is missing. PrismRT prints the compiler's error once. Set `PRISM_DXC` to a DXC executable; version 1.8 from the Vulkan SDK works.
+
+### A large scene compiles slowly or fails to compile
+
+Use `--device cpu`, or raise `PRISM_DXC_MEMORY_MIB`. PrismRT does not retry a kernel that exceeded the limit; `PRISM_VULKAN_RETRY_LARGE=1` retries it.
+
+### The GPU render fails or hangs
+
+Update the driver. For very long passes, raise `PRISM_GPU_TIMEOUT_SECONDS`. `--device cpu` renders an equivalent image, within the sampling noise.
+
+### Reporting a GPU problem
+
+Run a small render with the Khronos validation layer, which comes with the Vulkan SDK, and attach the output:
+
+```powershell
+$env:VK_INSTANCE_LAYERS = "VK_LAYER_KHRONOS_validation"
+$env:VK_LAYER_GPUAV_ENABLE = "true"
+$env:PRISM_GPU_VERBOSE = "1"
+PrismRT --scene scene.usda --camera /World/Camera --device vulkan --width 64 --height 64 --spp 4 --output out.png
+```
+
+Include the output of `PrismRT --list-devices`, the driver version, and whether `--device cpu` works.

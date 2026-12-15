@@ -1,0 +1,132 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+)
+
+# texcoord_sets.usda with each plane's texture read through a geompropvalue of
+# the primvar its texture coordinate set comes from: both scenes render alike.
+def Xform "World"
+{
+    def Mesh "Set1Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, -0.5, 0), (0, -0.5, 0), (0, 0.5, 0), (-1, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (0.015625, 0), (0.015625, 0.015625), (0, 0.015625)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st1 = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "faceVarying"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Set1>
+    }
+
+    def Mesh "Set2Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(0, -0.5, 0), (1, -0.5, 0), (1, 0.5, 0), (0, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "vertex"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (0.015625, 0), (0.015625, 0.015625), (0, 0.015625)] (
+            interpolation = "vertex"
+        )
+        float2[] primvars:st_2 = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/Set2>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Set1"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Set1/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/Set1/Texture.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./textured_emitter_checker.ppm@ (
+                    colorSpace = "srgb_texture"
+                )
+                float2 inputs:texcoord.connect = </World/Looks/Set1/Coordinates.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "ND_geompropvalue_vector2"
+                string inputs:geomprop = "st1"
+                float2 outputs:out
+            }
+        }
+
+        def Material "Set2"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Set2/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 1
+                color3f inputs:base_color.connect = </World/Looks/Set2/Texture.outputs:out>
+                float inputs:specular = 0
+                token outputs:out
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @./textured_emitter_checker.ppm@ (
+                    colorSpace = "srgb_texture"
+                )
+                float2 inputs:texcoord.connect = </World/Looks/Set2/Coordinates.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "ND_geompropvalue_vector2"
+                string inputs:geomprop = "st_2"
+                float2 outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 50
+        float horizontalAperture = 10
+        float verticalAperture = 5
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

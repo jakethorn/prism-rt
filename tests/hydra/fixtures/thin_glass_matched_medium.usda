@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [
+        @./matched_boundary_medium.usda@
+    ]
+    upAxis = "Y"
+)
+
+# matched_boundary_medium.usda lit through a smooth thin glass pane: the
+# distant light crosses the pane at normal incidence before it reaches the
+# medium, so next-event estimation from the medium's scattering events
+# crosses the pane, and the medium is the pane's transmittance (0.9605)
+# times as bright. The pane lies outside the camera's view.
+over "World"
+{
+    def Mesh "Pane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3, -3, -3), (3, 3, -3), (3, 3, 3), (3, -3, 3)]
+        normal3f[] normals = [(1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0)] (
+            interpolation = "vertex"
+        )
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Materials/ThinGlass>
+    }
+
+    over "Materials"
+    {
+        def Material "ThinGlass"
+        {
+            token outputs:mtlx:surface.connect = </World/Materials/ThinGlass/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 0
+                bool inputs:geometry_thin_walled = 1
+                float inputs:specular_ior = 1.5
+                float inputs:specular_roughness = 0
+                float inputs:transmission_weight = 1
+                token outputs:out
+            }
+        }
+    }
+}

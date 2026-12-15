@@ -1,0 +1,37 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [@./coat_shared_program_weight.usda@]
+    upAxis = "Y"
+)
+
+# coat_shared_program_weight.usda with each material compiled on its own, as
+# coat_shared_program_separate.usda.
+
+over "World"
+{
+    over "Materials"
+    {
+        over "Smooth"
+        {
+            over "Shader"
+            {
+                float inputs:specular_weight = 1
+            }
+        }
+        over "RoughOverRough"
+        {
+            over "Shader"
+            {
+                float inputs:specular_ior = 1.5
+            }
+        }
+        over "OverMetal"
+        {
+            over "Shader"
+            {
+                float inputs:base_weight = 1
+            }
+        }
+    }
+}

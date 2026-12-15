@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<materialx version="1.39" colorspace="lin_rec709">
+  <image name="Tex" type="color3">
+    <input name="file" type="filename" colorspace="srgb_texture" value="../textures/missing.png" />
+  </image>
+  <open_pbr_surface name="shader" type="surfaceshader">
+    <input name="base_color" type="color3" nodename="Tex" />
+  </open_pbr_surface>
+  <surfacematerial name="mat" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="shader" />
+  </surfacematerial>
+</materialx>

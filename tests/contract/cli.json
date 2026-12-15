@@ -1,0 +1,2632 @@
+{
+ "about": "PrismRT's command-line flags (1.x contract). Each probe is an argument list; 'effects' are the CLI options it sets. Written by tools/contract/update_baseline.py; entries are only added.",
+ "entries": {
+  "(defaults: explicit_camera)": {
+   "flag": null,
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0"
+   ],
+   "effects": {
+    "adaptiveMinSamples": 64,
+    "adaptiveThreshold": 0.00999999978,
+    "allLights": true,
+    "backdrop": "none",
+    "backdropAzimuth": 0,
+    "backdropBounds": null,
+    "backdropShape": "cyclorama",
+    "backdropUpAxis": null,
+    "banner": true,
+    "bvhQuality": "auto",
+    "cacheBudgetGiB": null,
+    "cacheDirectory": null,
+    "cacheEnabled": null,
+    "cacheMaxAgeDays": null,
+    "cacheMinFreeGiB": null,
+    "cacheRecentUseHours": null,
+    "camera": "",
+    "cameraPosition": [
+     0,
+     0,
+     5
+    ],
+    "cameraTarget": [
+     0,
+     0,
+     0
+    ],
+    "cameraUp": [
+     0,
+     1,
+     0
+    ],
+    "causticPass": "off",
+    "compileMode": "auto",
+    "dataWindow": null,
+    "debugContributions": 7,
+    "defaultDome": true,
+    "defocusAngle": 0,
+    "denoise": "none",
+    "denoiseHdr": true,
+    "denoisePrefilter": true,
+    "denoiseQuality": "high",
+    "device": "auto",
+    "directClamp": 0,
+    "displacementLevel": 4,
+    "displacementMaxFaces": 262144,
+    "display": "",
+    "domeCameraVisibility": true,
+    "domeFolding": false,
+    "emissiveSphereNee": true,
+    "environment": "",
+    "environmentColor": null,
+    "environmentSampling": "mis",
+    "exportMtlx": "",
+    "exposure": 0,
+    "focusDistance": 10,
+    "gltfLightScale": 1,
+    "gltfVariant": "",
+    "gpuTextureBudgetMiB": 0,
+    "gpuTextureFilter": "hardware",
+    "gpuTexturePrecision": 8,
+    "height": 720,
+    "honorDoubleSided": false,
+    "indirectClamp": 0,
+    "material": "",
+    "materialAovs": [],
+    "materialName": "",
+    "materialxRepairs": "all",
+    "maxDepth": 32,
+    "mediaUnits": "scene",
+    "mediumGuiding": true,
+    "metersPerUnit": 0,
+    "mnee": "auto",
+    "motionBlur": true,
+    "neeFromDepth": 2,
+    "neeProbabilityMin": 0,
+    "ocioConfig": "",
+    "oiioAttributes": [],
+    "output": "output.exr",
+    "outputDirectory": "",
+    "outputSpace": "",
+    "pixelCenters": false,
+    "profile": false,
+    "progress": true,
+    "renderExposure": 0,
+    "renderSettings": "",
+    "renderingColorSpace": "",
+    "rouletteDepth": 4,
+    "rouletteMode": 0,
+    "sampleClamp": 0,
+    "samples": 2048,
+    "scene": "scene.usda",
+    "seed": 0,
+    "separateDome": true,
+    "sessionCacheGiB": null,
+    "shaderCacheBudgetGiB": null,
+    "shaderCacheMaxAgeDays": null,
+    "sharedTangents": "auto",
+    "shutter": null,
+    "sobolGroups": 4,
+    "spatialLights": true,
+    "sssFallback": false,
+    "strict": false,
+    "subdivisionBudgetFaces": 25165824,
+    "subdivisionLevel": 2,
+    "subdivisionMaxFaces": 65536,
+    "textureFiltering": "filtered",
+    "textureStreaming": true,
+    "threads": null,
+    "time": null,
+    "timeLimitSeconds": 0,
+    "untaggedColors": "lin_rec709",
+    "verticalFov": 40,
+    "view": "",
+    "width": 1280,
+    "workingSpace": ""
+   }
+  },
+  "(defaults: material)": {
+   "flag": null,
+   "base": "material",
+   "args": [
+    "--material",
+    "material.mtlx"
+   ],
+   "effects": {
+    "adaptiveMinSamples": 64,
+    "adaptiveThreshold": 0.00999999978,
+    "allLights": true,
+    "backdrop": "none",
+    "backdropAzimuth": 0,
+    "backdropBounds": null,
+    "backdropShape": "cyclorama",
+    "backdropUpAxis": null,
+    "banner": true,
+    "bvhQuality": "auto",
+    "cacheBudgetGiB": null,
+    "cacheDirectory": null,
+    "cacheEnabled": null,
+    "cacheMaxAgeDays": null,
+    "cacheMinFreeGiB": null,
+    "cacheRecentUseHours": null,
+    "camera": "",
+    "cameraPosition": null,
+    "cameraTarget": null,
+    "cameraUp": [
+     0,
+     1,
+     0
+    ],
+    "causticPass": "off",
+    "compileMode": "auto",
+    "dataWindow": null,
+    "debugContributions": 7,
+    "defaultDome": true,
+    "defocusAngle": 0,
+    "denoise": "none",
+    "denoiseHdr": true,
+    "denoisePrefilter": true,
+    "denoiseQuality": "high",
+    "device": "auto",
+    "directClamp": 0,
+    "displacementLevel": 4,
+    "displacementMaxFaces": 262144,
+    "display": "",
+    "domeCameraVisibility": true,
+    "domeFolding": false,
+    "emissiveSphereNee": true,
+    "environment": "",
+    "environmentColor": null,
+    "environmentSampling": "mis",
+    "exportMtlx": "",
+    "exposure": 0,
+    "focusDistance": 10,
+    "gltfLightScale": 1,
+    "gltfVariant": "",
+    "gpuTextureBudgetMiB": 0,
+    "gpuTextureFilter": "hardware",
+    "gpuTexturePrecision": 8,
+    "height": 512,
+    "honorDoubleSided": false,
+    "indirectClamp": 0,
+    "material": "material.mtlx",
+    "materialAovs": [],
+    "materialName": "",
+    "materialxRepairs": "all",
+    "maxDepth": 32,
+    "mediaUnits": "scene",
+    "mediumGuiding": true,
+    "metersPerUnit": 0,
+    "mnee": "auto",
+    "motionBlur": true,
+    "neeFromDepth": 2,
+    "neeProbabilityMin": 0,
+    "ocioConfig": "",
+    "oiioAttributes": [],
+    "output": "output.exr",
+    "outputDirectory": "",
+    "outputSpace": "",
+    "pixelCenters": false,
+    "profile": false,
+    "progress": true,
+    "renderExposure": 0,
+    "renderSettings": "",
+    "renderingColorSpace": "",
+    "rouletteDepth": 4,
+    "rouletteMode": 0,
+    "sampleClamp": 0,
+    "samples": 2048,
+    "scene": "",
+    "seed": 0,
+    "separateDome": true,
+    "sessionCacheGiB": null,
+    "shaderCacheBudgetGiB": null,
+    "shaderCacheMaxAgeDays": null,
+    "sharedTangents": "auto",
+    "shutter": null,
+    "sobolGroups": 4,
+    "spatialLights": true,
+    "sssFallback": false,
+    "strict": false,
+    "subdivisionBudgetFaces": 25165824,
+    "subdivisionLevel": 2,
+    "subdivisionMaxFaces": 65536,
+    "textureFiltering": "filtered",
+    "textureStreaming": true,
+    "threads": null,
+    "time": null,
+    "timeLimitSeconds": 0,
+    "untaggedColors": "lin_rec709",
+    "verticalFov": 40,
+    "view": "",
+    "width": 512,
+    "workingSpace": ""
+   }
+  },
+  "(defaults: scene)": {
+   "flag": null,
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera"
+   ],
+   "effects": {
+    "adaptiveMinSamples": 64,
+    "adaptiveThreshold": 0.00999999978,
+    "allLights": true,
+    "backdrop": "none",
+    "backdropAzimuth": 0,
+    "backdropBounds": null,
+    "backdropShape": "cyclorama",
+    "backdropUpAxis": null,
+    "banner": true,
+    "bvhQuality": "auto",
+    "cacheBudgetGiB": null,
+    "cacheDirectory": null,
+    "cacheEnabled": null,
+    "cacheMaxAgeDays": null,
+    "cacheMinFreeGiB": null,
+    "cacheRecentUseHours": null,
+    "camera": "/Camera",
+    "cameraPosition": null,
+    "cameraTarget": null,
+    "cameraUp": [
+     0,
+     1,
+     0
+    ],
+    "causticPass": "off",
+    "compileMode": "auto",
+    "dataWindow": null,
+    "debugContributions": 7,
+    "defaultDome": true,
+    "defocusAngle": 0,
+    "denoise": "none",
+    "denoiseHdr": true,
+    "denoisePrefilter": true,
+    "denoiseQuality": "high",
+    "device": "auto",
+    "directClamp": 0,
+    "displacementLevel": 4,
+    "displacementMaxFaces": 262144,
+    "display": "",
+    "domeCameraVisibility": true,
+    "domeFolding": false,
+    "emissiveSphereNee": true,
+    "environment": "",
+    "environmentColor": null,
+    "environmentSampling": "mis",
+    "exportMtlx": "",
+    "exposure": 0,
+    "focusDistance": 10,
+    "gltfLightScale": 1,
+    "gltfVariant": "",
+    "gpuTextureBudgetMiB": 0,
+    "gpuTextureFilter": "hardware",
+    "gpuTexturePrecision": 8,
+    "height": 720,
+    "honorDoubleSided": false,
+    "indirectClamp": 0,
+    "material": "",
+    "materialAovs": [],
+    "materialName": "",
+    "materialxRepairs": "all",
+    "maxDepth": 32,
+    "mediaUnits": "scene",
+    "mediumGuiding": true,
+    "metersPerUnit": 0,
+    "mnee": "auto",
+    "motionBlur": true,
+    "neeFromDepth": 2,
+    "neeProbabilityMin": 0,
+    "ocioConfig": "",
+    "oiioAttributes": [],
+    "output": "output.exr",
+    "outputDirectory": "",
+    "outputSpace": "",
+    "pixelCenters": false,
+    "profile": false,
+    "progress": true,
+    "renderExposure": 0,
+    "renderSettings": "",
+    "renderingColorSpace": "",
+    "rouletteDepth": 4,
+    "rouletteMode": 0,
+    "sampleClamp": 0,
+    "samples": 2048,
+    "scene": "scene.usda",
+    "seed": 0,
+    "separateDome": true,
+    "sessionCacheGiB": null,
+    "shaderCacheBudgetGiB": null,
+    "shaderCacheMaxAgeDays": null,
+    "sharedTangents": "auto",
+    "shutter": null,
+    "sobolGroups": 4,
+    "spatialLights": true,
+    "sssFallback": false,
+    "strict": false,
+    "subdivisionBudgetFaces": 25165824,
+    "subdivisionLevel": 2,
+    "subdivisionMaxFaces": 65536,
+    "textureFiltering": "filtered",
+    "textureStreaming": true,
+    "threads": null,
+    "time": null,
+    "timeLimitSeconds": 0,
+    "untaggedColors": "lin_rec709",
+    "verticalFov": 40,
+    "view": "",
+    "width": 1280,
+    "workingSpace": ""
+   }
+  },
+  "--adaptive-min-samples 3": {
+   "flag": "--adaptive-min-samples",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--adaptive-min-samples",
+    "3"
+   ],
+   "effects": {
+    "adaptiveMinSamples": 3
+   }
+  },
+  "--adaptive-threshold 3": {
+   "flag": "--adaptive-threshold",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--adaptive-threshold",
+    "3"
+   ],
+   "effects": {
+    "adaptiveThreshold": 3
+   }
+  },
+  "--backdrop dark": {
+   "flag": "--backdrop",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop",
+    "dark"
+   ],
+   "effects": {
+    "backdrop": "dark"
+   }
+  },
+  "--backdrop light": {
+   "flag": "--backdrop",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop",
+    "light"
+   ],
+   "effects": {
+    "backdrop": "light"
+   }
+  },
+  "--backdrop none": {
+   "flag": "--backdrop",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop",
+    "none"
+   ],
+   "effects": {}
+  },
+  "--backdrop-azimuth 3": {
+   "flag": "--backdrop-azimuth",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-azimuth",
+    "3"
+   ],
+   "effects": {
+    "backdropAzimuth": 3
+   }
+  },
+  "--backdrop-bounds 0,0,0,1,1,1": {
+   "flag": "--backdrop-bounds",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-bounds",
+    "0,0,0,1,1,1"
+   ],
+   "effects": {
+    "backdropBounds": [
+     0,
+     0,
+     0,
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  "--backdrop-shape cyclorama": {
+   "flag": "--backdrop-shape",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-shape",
+    "cyclorama"
+   ],
+   "effects": {}
+  },
+  "--backdrop-shape wall": {
+   "flag": "--backdrop-shape",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-shape",
+    "wall"
+   ],
+   "effects": {
+    "backdropShape": "wall"
+   }
+  },
+  "--backdrop-up-axis y": {
+   "flag": "--backdrop-up-axis",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-up-axis",
+    "y"
+   ],
+   "effects": {
+    "backdropUpAxis": "y"
+   }
+  },
+  "--backdrop-up-axis z": {
+   "flag": "--backdrop-up-axis",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--backdrop-up-axis",
+    "z"
+   ],
+   "effects": {
+    "backdropUpAxis": "z"
+   }
+  },
+  "--bvh-quality auto": {
+   "flag": "--bvh-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--bvh-quality",
+    "auto"
+   ],
+   "effects": {}
+  },
+  "--bvh-quality high": {
+   "flag": "--bvh-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--bvh-quality",
+    "high"
+   ],
+   "effects": {
+    "bvhQuality": "high"
+   }
+  },
+  "--bvh-quality low": {
+   "flag": "--bvh-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--bvh-quality",
+    "low"
+   ],
+   "effects": {
+    "bvhQuality": "low"
+   }
+  },
+  "--bvh-quality medium": {
+   "flag": "--bvh-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--bvh-quality",
+    "medium"
+   ],
+   "effects": {
+    "bvhQuality": "medium"
+   }
+  },
+  "--cache-budget-gb 3": {
+   "flag": "--cache-budget-gb",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--cache-budget-gb",
+    "3"
+   ],
+   "effects": {
+    "cacheBudgetGiB": 3
+   }
+  },
+  "--cache-dir 3": {
+   "flag": "--cache-dir",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--cache-dir",
+    "3"
+   ],
+   "effects": {
+    "cacheDirectory": "3"
+   }
+  },
+  "--cache-max-age-days 3": {
+   "flag": "--cache-max-age-days",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--cache-max-age-days",
+    "3"
+   ],
+   "effects": {
+    "cacheMaxAgeDays": 3
+   }
+  },
+  "--cache-min-free-gb 3": {
+   "flag": "--cache-min-free-gb",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--cache-min-free-gb",
+    "3"
+   ],
+   "effects": {
+    "cacheMinFreeGiB": 3
+   }
+  },
+  "--cache-recent-use-hours 3": {
+   "flag": "--cache-recent-use-hours",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--cache-recent-use-hours",
+    "3"
+   ],
+   "effects": {
+    "cacheRecentUseHours": 3
+   }
+  },
+  "--camera 3": {
+   "flag": "--camera",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--camera",
+    "3"
+   ],
+   "effects": {
+    "camera": "3"
+   }
+  },
+  "--camera-position 1,2,3": {
+   "flag": "--camera-position",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--camera-position",
+    "1,2,3"
+   ],
+   "effects": {
+    "cameraPosition": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "--camera-target 1,2,3": {
+   "flag": "--camera-target",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--camera-target",
+    "1,2,3"
+   ],
+   "effects": {
+    "cameraTarget": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "--camera-up 1,2,3": {
+   "flag": "--camera-up",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--camera-up",
+    "1,2,3"
+   ],
+   "effects": {
+    "cameraUp": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "--caustic-pass auto": {
+   "flag": "--caustic-pass",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--caustic-pass",
+    "auto"
+   ],
+   "effects": {
+    "causticPass": "auto"
+   }
+  },
+  "--caustic-pass off": {
+   "flag": "--caustic-pass",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--caustic-pass",
+    "off"
+   ],
+   "effects": {}
+  },
+  "--caustic-pass on": {
+   "flag": "--caustic-pass",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--caustic-pass",
+    "on"
+   ],
+   "effects": {
+    "causticPass": "on"
+   }
+  },
+  "--caustic-pass true": {
+   "flag": "--caustic-pass",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--caustic-pass",
+    "true"
+   ],
+   "effects": {
+    "causticPass": "on"
+   }
+  },
+  "--compile-mode auto": {
+   "flag": "--compile-mode",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--compile-mode",
+    "auto"
+   ],
+   "effects": {}
+  },
+  "--compile-mode class": {
+   "flag": "--compile-mode",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--compile-mode",
+    "class"
+   ],
+   "effects": {
+    "compileMode": "class"
+   }
+  },
+  "--compile-mode shared": {
+   "flag": "--compile-mode",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--compile-mode",
+    "shared"
+   ],
+   "effects": {
+    "compileMode": "shared"
+   }
+  },
+  "--data-window 0,0,1,1": {
+   "flag": "--data-window",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--data-window",
+    "0,0,1,1"
+   ],
+   "effects": {
+    "dataWindow": [
+     0,
+     0,
+     1,
+     1
+    ]
+   }
+  },
+  "--debug-contributions all": {
+   "flag": "--debug-contributions",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--debug-contributions",
+    "all"
+   ],
+   "effects": {}
+  },
+  "--debug-contributions direct": {
+   "flag": "--debug-contributions",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--debug-contributions",
+    "direct"
+   ],
+   "effects": {
+    "debugContributions": 2
+   }
+  },
+  "--debug-contributions indirect": {
+   "flag": "--debug-contributions",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--debug-contributions",
+    "indirect"
+   ],
+   "effects": {
+    "debugContributions": 4
+   }
+  },
+  "--debug-contributions visible": {
+   "flag": "--debug-contributions",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--debug-contributions",
+    "visible"
+   ],
+   "effects": {
+    "debugContributions": 1
+   }
+  },
+  "--default-dome false": {
+   "flag": "--default-dome",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--default-dome",
+    "false"
+   ],
+   "effects": {
+    "defaultDome": false
+   }
+  },
+  "--default-dome true": {
+   "flag": "--default-dome",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--default-dome",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--defocus-angle 3": {
+   "flag": "--defocus-angle",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--defocus-angle",
+    "3"
+   ],
+   "effects": {
+    "defocusAngle": 3
+   }
+  },
+  "--denoise aov": {
+   "flag": "--denoise",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise",
+    "aov"
+   ],
+   "effects": {
+    "denoise": "aov"
+   }
+  },
+  "--denoise none": {
+   "flag": "--denoise",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise",
+    "none"
+   ],
+   "effects": {}
+  },
+  "--denoise replace": {
+   "flag": "--denoise",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise",
+    "replace"
+   ],
+   "effects": {
+    "denoise": "replace"
+   }
+  },
+  "--denoise-prefilter false": {
+   "flag": "--denoise-prefilter",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise-prefilter",
+    "false"
+   ],
+   "effects": {
+    "denoisePrefilter": false
+   }
+  },
+  "--denoise-prefilter true": {
+   "flag": "--denoise-prefilter",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise-prefilter",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--denoise-quality balanced": {
+   "flag": "--denoise-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise-quality",
+    "balanced"
+   ],
+   "effects": {
+    "denoiseQuality": "balanced"
+   }
+  },
+  "--denoise-quality fast": {
+   "flag": "--denoise-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise-quality",
+    "fast"
+   ],
+   "effects": {
+    "denoiseQuality": "fast"
+   }
+  },
+  "--denoise-quality high": {
+   "flag": "--denoise-quality",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--denoise-quality",
+    "high"
+   ],
+   "effects": {}
+  },
+  "--device auto": {
+   "flag": "--device",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--device",
+    "auto"
+   ],
+   "effects": {}
+  },
+  "--device cpu": {
+   "flag": "--device",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--device",
+    "cpu"
+   ],
+   "effects": {
+    "device": "cpu"
+   }
+  },
+  "--device metal": {
+   "flag": "--device",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--device",
+    "metal"
+   ],
+   "effects": {
+    "device": "metal"
+   }
+  },
+  "--device vulkan": {
+   "flag": "--device",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--device",
+    "vulkan"
+   ],
+   "effects": {
+    "device": "vulkan"
+   }
+  },
+  "--displacement-level 3": {
+   "flag": "--displacement-level",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--displacement-level",
+    "3"
+   ],
+   "effects": {
+    "displacementLevel": 3
+   }
+  },
+  "--displacement-max-faces 3": {
+   "flag": "--displacement-max-faces",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--displacement-max-faces",
+    "3"
+   ],
+   "effects": {
+    "displacementMaxFaces": 3
+   }
+  },
+  "--display 3": {
+   "flag": "--display",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--display",
+    "3"
+   ],
+   "effects": {
+    "display": "3"
+   }
+  },
+  "--dome-camera-visibility false": {
+   "flag": "--dome-camera-visibility",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--dome-camera-visibility",
+    "false"
+   ],
+   "effects": {
+    "domeCameraVisibility": false
+   }
+  },
+  "--dome-camera-visibility true": {
+   "flag": "--dome-camera-visibility",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--dome-camera-visibility",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--dome-folding false": {
+   "flag": "--dome-folding",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--dome-folding",
+    "false"
+   ],
+   "effects": {}
+  },
+  "--dome-folding true": {
+   "flag": "--dome-folding",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--dome-folding",
+    "true"
+   ],
+   "effects": {
+    "domeFolding": true
+   }
+  },
+  "--emissive-sphere-nee false": {
+   "flag": "--emissive-sphere-nee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--emissive-sphere-nee",
+    "false"
+   ],
+   "effects": {
+    "emissiveSphereNee": false
+   }
+  },
+  "--emissive-sphere-nee true": {
+   "flag": "--emissive-sphere-nee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--emissive-sphere-nee",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--env 3": {
+   "flag": "--env",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--env",
+    "3"
+   ],
+   "effects": {
+    "environment": "3"
+   }
+  },
+  "--env-color 1,2,3": {
+   "flag": "--env-color",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--env-color",
+    "1,2,3"
+   ],
+   "effects": {
+    "environmentColor": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "--env-exposure 3": {
+   "flag": "--env-exposure",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--env-exposure",
+    "3"
+   ],
+   "effects": {
+    "exposure": 3
+   }
+  },
+  "--environment-sampling bsdf": {
+   "flag": "--environment-sampling",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--environment-sampling",
+    "bsdf"
+   ],
+   "effects": {
+    "environmentSampling": "bsdf"
+   }
+  },
+  "--environment-sampling mis": {
+   "flag": "--environment-sampling",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--environment-sampling",
+    "mis"
+   ],
+   "effects": {}
+  },
+  "--export-mtlx 3": {
+   "flag": "--export-mtlx",
+   "base": "material",
+   "args": [
+    "--material",
+    "material.mtlx",
+    "--export-mtlx",
+    "3"
+   ],
+   "effects": {
+    "exportMtlx": "3"
+   }
+  },
+  "--exposure 3": {
+   "flag": "--exposure",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--exposure",
+    "3"
+   ],
+   "effects": {
+    "renderExposure": 3
+   }
+  },
+  "--focus-distance 3": {
+   "flag": "--focus-distance",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--focus-distance",
+    "3"
+   ],
+   "effects": {
+    "focusDistance": 3
+   }
+  },
+  "--gltf-light-scale 3": {
+   "flag": "--gltf-light-scale",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gltf-light-scale",
+    "3"
+   ],
+   "effects": {
+    "gltfLightScale": 3
+   }
+  },
+  "--gltf-variant 3": {
+   "flag": "--gltf-variant",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gltf-variant",
+    "3"
+   ],
+   "effects": {
+    "gltfVariant": "3"
+   }
+  },
+  "--gpu-texture-budget-mib 3": {
+   "flag": "--gpu-texture-budget-mib",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gpu-texture-budget-mib",
+    "3"
+   ],
+   "effects": {
+    "gpuTextureBudgetMiB": 3
+   }
+  },
+  "--gpu-texture-filter hardware": {
+   "flag": "--gpu-texture-filter",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gpu-texture-filter",
+    "hardware"
+   ],
+   "effects": {}
+  },
+  "--gpu-texture-filter reference": {
+   "flag": "--gpu-texture-filter",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gpu-texture-filter",
+    "reference"
+   ],
+   "effects": {
+    "gpuTextureFilter": "reference"
+   }
+  },
+  "--gpu-texture-precision 16": {
+   "flag": "--gpu-texture-precision",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gpu-texture-precision",
+    "16"
+   ],
+   "effects": {
+    "gpuTexturePrecision": 16
+   }
+  },
+  "--gpu-texture-precision 8": {
+   "flag": "--gpu-texture-precision",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--gpu-texture-precision",
+    "8"
+   ],
+   "effects": {}
+  },
+  "--height 3": {
+   "flag": "--height",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--height",
+    "3"
+   ],
+   "effects": {
+    "height": 3
+   }
+  },
+  "--honor-double-sided false": {
+   "flag": "--honor-double-sided",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--honor-double-sided",
+    "false"
+   ],
+   "effects": {}
+  },
+  "--honor-double-sided true": {
+   "flag": "--honor-double-sided",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--honor-double-sided",
+    "true"
+   ],
+   "effects": {
+    "honorDoubleSided": true
+   }
+  },
+  "--light-selection all": {
+   "flag": "--light-selection",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--light-selection",
+    "all"
+   ],
+   "effects": {}
+  },
+  "--light-selection power": {
+   "flag": "--light-selection",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--light-selection",
+    "power"
+   ],
+   "effects": {
+    "allLights": false,
+    "spatialLights": false
+   }
+  },
+  "--light-selection spatial": {
+   "flag": "--light-selection",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--light-selection",
+    "spatial"
+   ],
+   "effects": {
+    "allLights": false
+   }
+  },
+  "--material 3": {
+   "flag": "--material",
+   "base": "material",
+   "args": [
+    "--material",
+    "material.mtlx",
+    "--material",
+    "3"
+   ],
+   "effects": {
+    "material": "3"
+   }
+  },
+  "--material-aov 3": {
+   "flag": "--material-aov",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--material-aov",
+    "3"
+   ],
+   "effects": {
+    "materialAovs": [
+     [
+      "3",
+      ""
+     ]
+    ]
+   }
+  },
+  "--material-name 3": {
+   "flag": "--material-name",
+   "base": "material",
+   "args": [
+    "--material",
+    "material.mtlx",
+    "--material-name",
+    "3"
+   ],
+   "effects": {
+    "materialName": "3"
+   }
+  },
+  "--materialx-repairs 3": {
+   "flag": "--materialx-repairs",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--materialx-repairs",
+    "3"
+   ],
+   "effects": {
+    "materialxRepairs": "3"
+   }
+  },
+  "--materialx-repairs all": {
+   "flag": "--materialx-repairs",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--materialx-repairs",
+    "all"
+   ],
+   "effects": {}
+  },
+  "--materialx-repairs none": {
+   "flag": "--materialx-repairs",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--materialx-repairs",
+    "none"
+   ],
+   "effects": {
+    "materialxRepairs": "none"
+   }
+  },
+  "--max-depth 3": {
+   "flag": "--max-depth",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--max-depth",
+    "3"
+   ],
+   "effects": {
+    "maxDepth": 3
+   }
+  },
+  "--max-direct-radiance 3": {
+   "flag": "--max-direct-radiance",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--max-direct-radiance",
+    "3"
+   ],
+   "effects": {
+    "directClamp": 3
+   }
+  },
+  "--max-indirect-radiance 3": {
+   "flag": "--max-indirect-radiance",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--max-indirect-radiance",
+    "3"
+   ],
+   "effects": {
+    "indirectClamp": 3
+   }
+  },
+  "--max-sample-radiance 3": {
+   "flag": "--max-sample-radiance",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--max-sample-radiance",
+    "3"
+   ],
+   "effects": {
+    "sampleClamp": 3
+   }
+  },
+  "--media-units auto": {
+   "flag": "--media-units",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--media-units",
+    "auto"
+   ],
+   "effects": {
+    "mediaUnits": "auto"
+   }
+  },
+  "--media-units scene": {
+   "flag": "--media-units",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--media-units",
+    "scene"
+   ],
+   "effects": {}
+  },
+  "--medium-guiding false": {
+   "flag": "--medium-guiding",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--medium-guiding",
+    "false"
+   ],
+   "effects": {
+    "mediumGuiding": false
+   }
+  },
+  "--medium-guiding true": {
+   "flag": "--medium-guiding",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--medium-guiding",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--meters-per-unit 3": {
+   "flag": "--meters-per-unit",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--meters-per-unit",
+    "3"
+   ],
+   "effects": {
+    "metersPerUnit": 3
+   }
+  },
+  "--mnee auto": {
+   "flag": "--mnee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--mnee",
+    "auto"
+   ],
+   "effects": {}
+  },
+  "--mnee off": {
+   "flag": "--mnee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--mnee",
+    "off"
+   ],
+   "effects": {
+    "mnee": "off"
+   }
+  },
+  "--mnee on": {
+   "flag": "--mnee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--mnee",
+    "on"
+   ],
+   "effects": {
+    "mnee": "on"
+   }
+  },
+  "--mnee true": {
+   "flag": "--mnee",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--mnee",
+    "true"
+   ],
+   "effects": {
+    "mnee": "on"
+   }
+  },
+  "--motion-blur false": {
+   "flag": "--motion-blur",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--motion-blur",
+    "false"
+   ],
+   "effects": {
+    "motionBlur": false
+   }
+  },
+  "--motion-blur true": {
+   "flag": "--motion-blur",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--motion-blur",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--nee-from-depth 3": {
+   "flag": "--nee-from-depth",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--nee-from-depth",
+    "3"
+   ],
+   "effects": {
+    "neeFromDepth": 3
+   }
+  },
+  "--nee-probability-min 0.5": {
+   "flag": "--nee-probability-min",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--nee-probability-min",
+    "0.5"
+   ],
+   "effects": {
+    "neeProbabilityMin": 0.5
+   }
+  },
+  "--no-banner": {
+   "flag": "--no-banner",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--no-banner"
+   ],
+   "effects": {
+    "banner": false
+   }
+  },
+  "--no-cache": {
+   "flag": "--no-cache",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--no-cache"
+   ],
+   "effects": {
+    "cacheEnabled": false
+   }
+  },
+  "--no-progress": {
+   "flag": "--no-progress",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--no-progress"
+   ],
+   "effects": {
+    "progress": false
+   }
+  },
+  "--ocio-config 3": {
+   "flag": "--ocio-config",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--ocio-config",
+    "3"
+   ],
+   "effects": {
+    "ocioConfig": "3"
+   }
+  },
+  "--output 3": {
+   "flag": "--output",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--output",
+    "3"
+   ],
+   "effects": {
+    "output": "3"
+   }
+  },
+  "--output-dir 3": {
+   "flag": "--output-dir",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--output-dir",
+    "3"
+   ],
+   "effects": {
+    "outputDirectory": "3"
+   }
+  },
+  "--output-oiio-attrib name=source": {
+   "flag": "--output-oiio-attrib",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--output-oiio-attrib",
+    "name=source"
+   ],
+   "effects": {
+    "oiioAttributes": [
+     [
+      "name",
+      "source"
+     ]
+    ]
+   }
+  },
+  "--output-space 3": {
+   "flag": "--output-space",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--output-space",
+    "3"
+   ],
+   "effects": {
+    "outputSpace": "3"
+   }
+  },
+  "--pixel-centers false": {
+   "flag": "--pixel-centers",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--pixel-centers",
+    "false"
+   ],
+   "effects": {}
+  },
+  "--pixel-centers true": {
+   "flag": "--pixel-centers",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--pixel-centers",
+    "true"
+   ],
+   "effects": {
+    "pixelCenters": true
+   }
+  },
+  "--profile": {
+   "flag": "--profile",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--profile"
+   ],
+   "effects": {
+    "profile": true
+   }
+  },
+  "--render-settings 3": {
+   "flag": "--render-settings",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--render-settings",
+    "3"
+   ],
+   "effects": {
+    "renderSettings": "3"
+   }
+  },
+  "--roulette-mode clamped": {
+   "flag": "--roulette-mode",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--roulette-mode",
+    "clamped"
+   ],
+   "effects": {}
+  },
+  "--roulette-mode unclamped": {
+   "flag": "--roulette-mode",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--roulette-mode",
+    "unclamped"
+   ],
+   "effects": {
+    "rouletteMode": 1
+   }
+  },
+  "--rr-min-depth 3": {
+   "flag": "--rr-min-depth",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--rr-min-depth",
+    "3"
+   ],
+   "effects": {
+    "rouletteDepth": 3
+   }
+  },
+  "--scene 3": {
+   "flag": "--scene",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--scene",
+    "3"
+   ],
+   "effects": {
+    "scene": "3"
+   }
+  },
+  "--seed 3": {
+   "flag": "--seed",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--seed",
+    "3"
+   ],
+   "effects": {
+    "seed": 3
+   }
+  },
+  "--separate-dome false": {
+   "flag": "--separate-dome",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--separate-dome",
+    "false"
+   ],
+   "effects": {
+    "separateDome": false
+   }
+  },
+  "--separate-dome true": {
+   "flag": "--separate-dome",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--separate-dome",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--session-cache-gb 3": {
+   "flag": "--session-cache-gb",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--session-cache-gb",
+    "3"
+   ],
+   "effects": {
+    "sessionCacheGiB": 3
+   }
+  },
+  "--shader-cache-budget-gb 3": {
+   "flag": "--shader-cache-budget-gb",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shader-cache-budget-gb",
+    "3"
+   ],
+   "effects": {
+    "shaderCacheBudgetGiB": 3
+   }
+  },
+  "--shader-cache-max-age-days 3": {
+   "flag": "--shader-cache-max-age-days",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shader-cache-max-age-days",
+    "3"
+   ],
+   "effects": {
+    "shaderCacheMaxAgeDays": 3
+   }
+  },
+  "--shared-tangents auto": {
+   "flag": "--shared-tangents",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shared-tangents",
+    "auto"
+   ],
+   "effects": {}
+  },
+  "--shared-tangents off": {
+   "flag": "--shared-tangents",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shared-tangents",
+    "off"
+   ],
+   "effects": {
+    "sharedTangents": "off"
+   }
+  },
+  "--shared-tangents on": {
+   "flag": "--shared-tangents",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shared-tangents",
+    "on"
+   ],
+   "effects": {
+    "sharedTangents": "on"
+   }
+  },
+  "--shared-tangents true": {
+   "flag": "--shared-tangents",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shared-tangents",
+    "true"
+   ],
+   "effects": {
+    "sharedTangents": "on"
+   }
+  },
+  "--shutter 2,4": {
+   "flag": "--shutter",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--shutter",
+    "2,4"
+   ],
+   "effects": {
+    "shutter": [
+     2,
+     4
+    ]
+   }
+  },
+  "--sobol-groups 16": {
+   "flag": "--sobol-groups",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--sobol-groups",
+    "16"
+   ],
+   "effects": {
+    "sobolGroups": 16
+   }
+  },
+  "--spp 3": {
+   "flag": "--spp",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--spp",
+    "3"
+   ],
+   "effects": {
+    "samples": 3
+   }
+  },
+  "--sss-fallback false": {
+   "flag": "--sss-fallback",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--sss-fallback",
+    "false"
+   ],
+   "effects": {}
+  },
+  "--sss-fallback true": {
+   "flag": "--sss-fallback",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--sss-fallback",
+    "true"
+   ],
+   "effects": {
+    "sssFallback": true
+   }
+  },
+  "--strict": {
+   "flag": "--strict",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--strict"
+   ],
+   "effects": {
+    "strict": true
+   }
+  },
+  "--subdivision-budget-faces 3": {
+   "flag": "--subdivision-budget-faces",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--subdivision-budget-faces",
+    "3"
+   ],
+   "effects": {
+    "subdivisionBudgetFaces": 3
+   }
+  },
+  "--subdivision-level 3": {
+   "flag": "--subdivision-level",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--subdivision-level",
+    "3"
+   ],
+   "effects": {
+    "subdivisionLevel": 3
+   }
+  },
+  "--subdivision-max-faces 3": {
+   "flag": "--subdivision-max-faces",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--subdivision-max-faces",
+    "3"
+   ],
+   "effects": {
+    "subdivisionMaxFaces": 3
+   }
+  },
+  "--texture-filtering bilinear": {
+   "flag": "--texture-filtering",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--texture-filtering",
+    "bilinear"
+   ],
+   "effects": {
+    "textureFiltering": "bilinear"
+   }
+  },
+  "--texture-filtering filtered": {
+   "flag": "--texture-filtering",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--texture-filtering",
+    "filtered"
+   ],
+   "effects": {}
+  },
+  "--texture-streaming false": {
+   "flag": "--texture-streaming",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--texture-streaming",
+    "false"
+   ],
+   "effects": {
+    "textureStreaming": false
+   }
+  },
+  "--texture-streaming true": {
+   "flag": "--texture-streaming",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--texture-streaming",
+    "true"
+   ],
+   "effects": {}
+  },
+  "--threads 3": {
+   "flag": "--threads",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--threads",
+    "3"
+   ],
+   "effects": {
+    "threads": 3
+   }
+  },
+  "--time 3": {
+   "flag": "--time",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--time",
+    "3"
+   ],
+   "effects": {
+    "time": 3
+   }
+  },
+  "--time-limit 3": {
+   "flag": "--time-limit",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--time-limit",
+    "3"
+   ],
+   "effects": {
+    "timeLimitSeconds": 3
+   }
+  },
+  "--untagged-colors lin_rec709": {
+   "flag": "--untagged-colors",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--untagged-colors",
+    "lin_rec709"
+   ],
+   "effects": {}
+  },
+  "--untagged-colors working": {
+   "flag": "--untagged-colors",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--untagged-colors",
+    "working"
+   ],
+   "effects": {
+    "untaggedColors": "working"
+   }
+  },
+  "--vfov 3": {
+   "flag": "--vfov",
+   "base": "explicit_camera",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera-position",
+    "0,0,5",
+    "--camera-target",
+    "0,0,0",
+    "--vfov",
+    "3"
+   ],
+   "effects": {
+    "verticalFov": 3
+   }
+  },
+  "--view 3": {
+   "flag": "--view",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--view",
+    "3"
+   ],
+   "effects": {
+    "view": "3"
+   }
+  },
+  "--width 3": {
+   "flag": "--width",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--width",
+    "3"
+   ],
+   "effects": {
+    "width": 3
+   }
+  },
+  "--working-space 3": {
+   "flag": "--working-space",
+   "base": "scene",
+   "args": [
+    "--scene",
+    "scene.usda",
+    "--camera",
+    "/Camera",
+    "--working-space",
+    "3"
+   ],
+   "effects": {
+    "workingSpace": "3"
+   }
+  }
+ }
+}

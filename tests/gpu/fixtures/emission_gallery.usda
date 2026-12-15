@@ -1,0 +1,188 @@
+#usda 1.0
+(
+    doc = """Emission materials: coated emission, EDF trees, surface_unlit. Quads are turned 40 degrees so the directional factor shows."""
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Mesh "open_pbr_coat_half" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/open_pbr_coat_half>
+        double3 xformOp:translate = (-2.25, 0.6, 0)
+        float3 xformOp:rotateXYZ = (0, 40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "open_pbr_coat_full" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/open_pbr_coat_full>
+        double3 xformOp:translate = (-0.75, 0.6, 0)
+        float3 xformOp:rotateXYZ = (0, -40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "standard_coat_half" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/standard_coat_half>
+        double3 xformOp:translate = (0.75, 0.6, 0)
+        float3 xformOp:rotateXYZ = (0, 40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "standard_coat_full" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/standard_coat_full>
+        double3 xformOp:translate = (2.25, 0.6, 0)
+        float3 xformOp:rotateXYZ = (0, -40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "schlick_unequal" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/schlick_unequal>
+        double3 xformOp:translate = (-2.25, -0.7, 0)
+        float3 xformOp:rotateXYZ = (0, 40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "edf_mix" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/edf_mix>
+        double3 xformOp:translate = (-0.75, -0.7, 0)
+        float3 xformOp:rotateXYZ = (0, -40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "edf_add" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/edf_add>
+        double3 xformOp:translate = (0.75, -0.7, 0)
+        float3 xformOp:rotateXYZ = (0, 40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+    def Mesh "unlit" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        uniform token subdivisionScheme = "none"
+        rel material:binding = </World/Looks/unlit>
+        double3 xformOp:translate = (2.25, -0.7, 0)
+        float3 xformOp:rotateXYZ = (0, -40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "open_pbr_coat_half" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/open_pbr_coat_half>
+        )
+        {
+        }
+
+        def Material "open_pbr_coat_full" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/open_pbr_coat_full>
+        )
+        {
+        }
+
+        def Material "standard_coat_half" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/standard_coat_half>
+        )
+        {
+        }
+
+        def Material "standard_coat_full" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/standard_coat_full>
+        )
+        {
+        }
+
+        def Material "schlick_unequal" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/schlick_unequal>
+        )
+        {
+        }
+
+        def Material "edf_mix" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/edf_mix>
+        )
+        {
+        }
+
+        def Material "edf_add" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/edf_add>
+        )
+        {
+        }
+
+        def Material "unlit" (
+            prepend references = @./emission/emission.mtlx@</MaterialX/Materials/unlit>
+        )
+        {
+        }
+    }
+
+    def DomeLight "Environment"
+    {
+        float inputs:intensity = 0.3
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 35
+        float horizontalAperture = 36
+        float verticalAperture = 24
+        double3 xformOp:translate = (0, 0, 6.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

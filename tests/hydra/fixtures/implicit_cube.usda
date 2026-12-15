@@ -1,0 +1,60 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# A cube under a non-uniform scale and a rotation, lit by a disk light: its faces are flat.
+def Xform "World"
+{
+    def Cube "Box" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double size = 1
+        rel material:binding = </World/Looks/M>
+        float3 xformOp:rotateXYZ = (25, 35, 0)
+        float3 xformOp:scale = (1.2, 0.8, 0.6)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ", "xformOp:scale"]
+    }
+
+    def Scope "Looks"
+    {
+        def Material "M"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/M/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                color3f inputs:base_color = (0.8, 0.8, 0.8)
+                float inputs:specular_weight = 0
+                token outputs:out
+            }
+        }
+    }
+
+    def DiskLight "Light"
+    {
+        float inputs:radius = 0.3
+        float inputs:intensity = 600
+        double3 xformOp:translate = (-4, 6, 8)
+        float3 xformOp:rotateXYZ = (-36, -25, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (0.5, 0.6, 0.8)
+        float inputs:intensity = 0.1
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 50
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 0, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

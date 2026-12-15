@@ -1,0 +1,166 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+# medium_units_cm.usda in metres: the same spheres and the same material
+# values (OpenPBR's lengths in centimetres, the raw volume's coefficients per
+# metre), so the same image with auto media units.
+def Xform "World"
+{
+    def Sphere "Skin" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (-0.55, 0.55, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Skin>
+    }
+
+    def Sphere "Amber" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (0.55, 0.55, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Amber>
+    }
+
+    def Sphere "Teal" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (-0.55, -0.55, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Teal>
+    }
+
+    def Sphere "Smoke" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.5
+        double3 xformOp:translate = (0.55, -0.55, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        rel material:binding = </World/Looks/Smoke>
+    }
+
+    def Scope "Looks"
+    {
+        def Material "Skin"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Skin/Surface.outputs:out>
+
+            def Shader "Radius"
+            {
+                uniform token info:id = "ND_constant_float"
+                float inputs:value = 10
+                float outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:base_weight = 1
+                float inputs:specular_weight = 0
+                float inputs:subsurface_weight = 1
+                color3f inputs:subsurface_color = (0.8, 0.5, 0.3)
+                float inputs:subsurface_radius.connect = </World/Looks/Skin/Radius.outputs:out>
+                color3f inputs:subsurface_radius_scale = (1, 0.5, 0.25)
+                token outputs:out
+            }
+        }
+
+        def Material "Amber"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Amber/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:specular_ior = 1.5
+                float inputs:transmission_weight = 1
+                color3f inputs:transmission_color = (0.9, 0.6, 0.3)
+                float inputs:transmission_depth = 50
+                token outputs:out
+            }
+        }
+
+        def Material "Teal"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Teal/Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+                float inputs:specular_ior = 1.5
+                float inputs:transmission_weight = 1
+                color3f inputs:transmission_color = (0.3, 0.6, 0.9)
+                float inputs:transmission_depth = 20
+                token outputs:out
+            }
+        }
+
+        def Material "Smoke"
+        {
+            token outputs:mtlx:surface.connect = </World/Looks/Smoke/Surface.outputs:out>
+
+            def Shader "Dielectric"
+            {
+                uniform token info:id = "ND_dielectric_bsdf"
+                float inputs:weight = 1
+                color3f inputs:tint = (1, 1, 1)
+                float inputs:ior = 1.5
+                vector2f inputs:roughness = (0, 0)
+                uniform string inputs:scatter_mode = "RT"
+                token outputs:out
+            }
+
+            def Shader "Volume"
+            {
+                uniform token info:id = "ND_anisotropic_vdf"
+                vector3f inputs:absorption = (1, 2, 4)
+                vector3f inputs:scattering = (1.5, 1.5, 1.5)
+                float inputs:anisotropy = 0
+                token outputs:out
+            }
+
+            def Shader "Layer"
+            {
+                uniform token info:id = "ND_layer_vdf"
+                token inputs:top.connect = </World/Looks/Smoke/Dielectric.outputs:out>
+                token inputs:base.connect = </World/Looks/Smoke/Volume.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_surface"
+                token inputs:bsdf.connect = </World/Looks/Smoke/Layer.outputs:out>
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float2 clippingRange = (0.01, 1000)
+        float focalLength = 50
+        float horizontalAperture = 36
+        float verticalAperture = 36
+        double3 xformOp:translate = (0, 0, 4.2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

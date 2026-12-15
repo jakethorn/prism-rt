@@ -1,0 +1,618 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# Untagged and tagged colours side by side (src/color/untagged_color.h;
+# prism_color_management_test --check-tags), in front of a white dome, ACEScg
+# working space. Every patch holds (0.5, 0.2, 0.1) or color_patch.ppm's
+# (128, 51, 26), authored with or without a colour space; tags always win, and
+# untagged colours follow the untagged colour policy (lin_rec709 by default,
+# --untagged-colors working). Columns x = -4, -2, 0, 2, 4:
+#   row A (y =  3), MaterialX standard_surface emission_color:
+#     untagged | colorSpace lin_rec709 | colorSpace acescg |
+#     untagged under a ColorSpaceAPI scope (lin_ap1_scene) |
+#     colorSpace lin_rec709 under that scope (the attribute wins)
+#   row B (y =  1), UsdPreviewSurface emissiveColor:
+#     untagged | lin_rec709 | acescg | under the ColorSpaceAPI scope |
+#     ColorSpaceAPI (lin_ap1_scene) on the shader prim itself
+#   row C (y = -1), UsdUVTexture into emissiveColor, sourceColorSpace:
+#     raw | sRGB | auto | none (UsdPreviewSurface's auto by default) |
+#     none on a 16-bit file (auto: raw)
+#   row D (y = -3), displayColor (no material, lit by the dome):
+#     constant untagged | constant, colorSpace lin_ap1_scene |
+#     constant under a ColorSpaceAPI Xform (lin_ap1_scene) |
+#     vertex untagged | vertex under that Xform
+def Xform "World"
+{
+    def Mesh "A1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, 2.2, 0), (-3.2, 2.2, 0), (-3.2, 3.8, 0), (-4.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A1>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "A2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, 2.2, 0), (-1.2, 2.2, 0), (-1.2, 3.8, 0), (-2.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A2>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "A3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.8, 2.2, 0), (0.8, 2.2, 0), (0.8, 3.8, 0), (-0.8, 3.8, 0)]
+        rel material:binding = </World/Looks/A3>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "A4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, 2.2, 0), (2.8, 2.2, 0), (2.8, 3.8, 0), (1.2, 3.8, 0)]
+        rel material:binding = </World/AcesLooks/A4>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "A5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3.2, 2.2, 0), (4.8, 2.2, 0), (4.8, 3.8, 0), (3.2, 3.8, 0)]
+        rel material:binding = </World/AcesLooks/A5>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "B1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, 0.2, 0), (-3.2, 0.2, 0), (-3.2, 1.8, 0), (-4.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B1>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "B2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, 0.2, 0), (-1.2, 0.2, 0), (-1.2, 1.8, 0), (-2.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B2>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "B3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.8, 0.2, 0), (0.8, 0.2, 0), (0.8, 1.8, 0), (-0.8, 1.8, 0)]
+        rel material:binding = </World/Looks/B3>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "B4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, 0.2, 0), (2.8, 0.2, 0), (2.8, 1.8, 0), (1.2, 1.8, 0)]
+        rel material:binding = </World/AcesLooks/B4>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "B5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3.2, 0.2, 0), (4.8, 0.2, 0), (4.8, 1.8, 0), (3.2, 1.8, 0)]
+        rel material:binding = </World/Looks/B5>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "C1" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, -1.8, 0), (-3.2, -1.8, 0), (-3.2, -0.2, 0), (-4.8, -0.2, 0)]
+        rel material:binding = </World/Looks/C1>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "C2" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, -1.8, 0), (-1.2, -1.8, 0), (-1.2, -0.2, 0), (-2.8, -0.2, 0)]
+        rel material:binding = </World/Looks/C2>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "C3" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.8, -1.8, 0), (0.8, -1.8, 0), (0.8, -0.2, 0), (-0.8, -0.2, 0)]
+        rel material:binding = </World/Looks/C3>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "C4" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, -1.8, 0), (2.8, -1.8, 0), (2.8, -0.2, 0), (1.2, -0.2, 0)]
+        rel material:binding = </World/Looks/C4>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "C5" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(3.2, -1.8, 0), (4.8, -1.8, 0), (4.8, -0.2, 0), (3.2, -0.2, 0)]
+        rel material:binding = </World/Looks/C5>
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "D1"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-4.8, -3.8, 0), (-3.2, -3.8, 0), (-3.2, -2.2, 0), (-4.8, -2.2, 0)]
+        color3f[] primvars:displayColor = [(0.5, 0.2, 0.1)]
+    }
+
+    def Mesh "D2"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-2.8, -3.8, 0), (-1.2, -3.8, 0), (-1.2, -2.2, 0), (-2.8, -2.2, 0)]
+        color3f[] primvars:displayColor = [(0.5, 0.2, 0.1)] (
+            colorSpace = "lin_ap1_scene"
+        )
+    }
+
+    def Mesh "D4"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(1.2, -3.8, 0), (2.8, -3.8, 0), (2.8, -2.2, 0), (1.2, -2.2, 0)]
+        color3f[] primvars:displayColor = [(0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1)] (
+            interpolation = "vertex"
+        )
+    }
+
+    def Xform "AcesGeo" (
+        prepend apiSchemas = ["ColorSpaceAPI"]
+    )
+    {
+        uniform token colorSpace:name = "lin_ap1_scene"
+
+        def Mesh "D3"
+        {
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            point3f[] points = [(-0.8, -3.8, 0), (0.8, -3.8, 0), (0.8, -2.2, 0), (-0.8, -2.2, 0)]
+            color3f[] primvars:displayColor = [(0.5, 0.2, 0.1)]
+        }
+
+        def Mesh "D5"
+        {
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            point3f[] points = [(3.2, -3.8, 0), (4.8, -3.8, 0), (4.8, -2.2, 0), (3.2, -2.2, 0)]
+            color3f[] primvars:displayColor = [(0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1), (0.5, 0.2, 0.1)] (
+                interpolation = "vertex"
+            )
+        }
+    }
+
+    def DomeLight "Dome"
+    {
+        color3f inputs:color = (1, 1, 1)
+        float inputs:intensity = 1
+    }
+
+    def Scope "Looks"
+    {
+        def Material "A1"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1)
+                token outputs:out
+            }
+        }
+
+        def Material "A2"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_rec709"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "A3"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "acescg"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "B1"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1)
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "B2"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_rec709"
+                )
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "B3"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1) (
+                    colorSpace = "acescg"
+                )
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "B5"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface" (
+                prepend apiSchemas = ["ColorSpaceAPI"]
+            )
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                uniform token colorSpace:name = "lin_ap1_scene"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1)
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "C1"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./color_patch.ppm@
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = <../Coordinates.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = <../Texture.outputs:rgb>
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "C2"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./color_patch.ppm@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = <../Coordinates.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = <../Texture.outputs:rgb>
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "C3"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./color_patch.ppm@
+                token inputs:sourceColorSpace = "auto"
+                float2 inputs:st.connect = <../Coordinates.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = <../Texture.outputs:rgb>
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "C4"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./color_patch.ppm@
+                float2 inputs:st.connect = <../Coordinates.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = <../Texture.outputs:rgb>
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+
+        def Material "C5"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./untagged_tags/patch16.ppm@
+                float2 inputs:st.connect = <../Coordinates.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Coordinates"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor.connect = <../Texture.outputs:rgb>
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+    }
+
+    def Scope "AcesLooks" (
+        prepend apiSchemas = ["ColorSpaceAPI"]
+    )
+    {
+        uniform token colorSpace:name = "lin_ap1_scene"
+
+        def Material "A4"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1)
+                token outputs:out
+            }
+        }
+
+        def Material "A5"
+        {
+            token outputs:mtlx:surface.connect = <Surface.outputs:out>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:specular = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.5, 0.2, 0.1) (
+                    colorSpace = "lin_rec709"
+                )
+                token outputs:out
+            }
+        }
+
+        def Material "B4"
+        {
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0, 0, 0)
+                color3f inputs:emissiveColor = (0.5, 0.2, 0.1)
+                int inputs:useSpecularWorkflow = 1
+                color3f inputs:specularColor = (0, 0, 0)
+                token outputs:surface
+            }
+        }
+    }
+
+    def Camera "Camera"
+    {
+        token projection = "orthographic"
+        float horizontalAperture = 100
+        float verticalAperture = 80
+        float2 clippingRange = (0.1, 100)
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

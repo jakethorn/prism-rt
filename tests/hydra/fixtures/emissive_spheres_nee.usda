@@ -1,0 +1,20 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    metersPerUnit = 1
+    subLayers = [
+        @./emissive_spheres.usda@
+    ]
+)
+
+# emissive_spheres.usda with its spheres sampled as lights, set on the
+# RenderSettings prim both front ends read.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        bool prism:paths:emissiveSphereNee = 1
+    }
+}

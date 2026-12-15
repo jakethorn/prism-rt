@@ -1,0 +1,459 @@
+name: Windows
+
+# Builds PrismRT with the Vulkan device on Windows, runs the CPU tests, makes
+# the relocatable package and the four split wheels, and tests both from a
+# clean environment (docs/deployment.md, docs/python_build.md). Hosted runners
+# have no GPU: the GPU tests run on machines with one.
+#
+# Called by ci.yml and pypi-release.yml, or started by hand. Every dependency
+# version comes from tools/deps.json; each job's first step
+# (tools/ci/export_deps.ps1) exports the versions and the cache keys. The
+# dependency caches are written by runs on the default branch, which every
+# branch and tag can read.
+
+on:
+  workflow_call:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+  workflow_dispatch:
+    inputs:
+      test-jobs:
+        description: Parallel CTest jobs (some tests share temporary files; 1 is the safe value)
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  # OpenImageIO, OpenColorIO, libktx and the libraries they read, built from
+  # stock sources into one prefix (tools/build_image_deps_windows.ps1). The
+  # OpenUSD stack, the MDL SDK's image plugin and PrismRT all link it, so they
+  # share one OpenColorIO and one OpenImageIO.
+  images:
+    name: Image libraries
+    runs-on: windows-2022
+    timeout-minutes: 300
+    outputs:
+      key: ${{ steps.deps.outputs.images_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+      - name: Versions and cache keys from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ steps.deps.outputs.images_key }}
+          lookup-only: true
+      - name: Build the image libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./tools/build_image_deps_windows.ps1 -WorkDir "$env:WORK\image" -Root $env:IMAGE_DEPS -Jobs 4
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ steps.deps.outputs.images_key }}
+
+  # OpenSubdiv + MaterialX + OpenUSD: the longest build, so its own job and
+  # cache. A failing PrismRT build never loses them, and a cache hit costs only
+  # the lookup.
+  usd:
+    name: OpenUSD stack
+    needs: [images]
+    runs-on: windows-2022
+    timeout-minutes: 340
+    outputs:
+      key: ${{ steps.deps.outputs.usd_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+      - name: Versions and cache keys from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}\deps\osd
+            ${{ runner.temp }}\deps\mtlx
+            ${{ runner.temp }}\deps\usd
+          key: ${{ steps.deps.outputs.usd_key }}
+          lookup-only: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: ${{ steps.deps.outputs.python }}
+      - name: Fetch oneTBB
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./tools/ci/fetch_prebuilt.ps1 -Prefix $env:DEPS -Components tbb
+      # OpenUSD's OpenColorIO support links the image libraries' OpenColorIO,
+      # so PrismRT and usdview share one DLL.
+      - name: Restore the image libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ needs.images.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Build OpenSubdiv, MaterialX and OpenUSD
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./tools/ci/build_usd_stack.ps1 -Prefix $env:DEPS `
+            -TbbRoot "$env:DEPS\tbb\oneapi-tbb-$env:PRISM_DEP_ONETBB" `
+            -OcioRoot "$env:IMAGE_DEPS\image-deps-oiio$env:PRISM_DEP_OPENIMAGEIO-ocio$env:PRISM_DEP_OPENCOLORIO" -SourceDir "$env:WORK\usd-stack"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}\deps\osd
+            ${{ runner.temp }}\deps\mtlx
+            ${{ runner.temp }}\deps\usd
+          key: ${{ steps.deps.outputs.usd_key }}
+
+  # The MDL SDK (vendored LLVM): its own job and cache, keyed on the SDK
+  # version and the build script, in parallel with the usd job.
+  mdl:
+    name: MDL SDK (no CUDA)
+    needs: [images]
+    runs-on: windows-2022
+    timeout-minutes: 300
+    outputs:
+      key: ${{ steps.deps.outputs.mdl_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+      - name: Versions and cache keys from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\mdl
+          key: ${{ steps.deps.outputs.mdl_key }}
+          lookup-only: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: ${{ steps.deps.outputs.python }}
+      - name: Restore the image libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ needs.images.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Build the MDL SDK without CUDA
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./tools/ci/build_mdl_sdk.ps1 -Prefix "$env:DEPS\mdl" -WorkDir "$env:WORK\mdl" `
+            -ImageDepsPrefix "$env:IMAGE_DEPS\image-deps-oiio$env:PRISM_DEP_OPENIMAGEIO-ocio$env:PRISM_DEP_OPENCOLORIO"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\mdl
+          key: ${{ steps.deps.outputs.mdl_key }}
+
+  # Open Image Denoise (the denoiser): built from source with only its CPU
+  # device against deps.json's oneTBB (tools/ci/build_oidn.ps1).
+  oidn:
+    name: Open Image Denoise (CPU)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.deps.outputs.oidn_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+      - name: Versions and cache keys from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\oidn
+          key: ${{ steps.deps.outputs.oidn_key }}
+          lookup-only: true
+      - name: Fetch oneTBB
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./tools/ci/fetch_prebuilt.ps1 -Prefix $env:DEPS -Components tbb
+      - name: Build Open Image Denoise
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./tools/ci/build_oidn.ps1 -TbbRoot "$env:DEPS\tbb\oneapi-tbb-$env:PRISM_DEP_ONETBB" `
+            -WorkDir "$env:WORK\oidn" -Prefix "$env:DEPS\oidn"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\oidn
+          key: ${{ steps.deps.outputs.oidn_key }}
+
+  build:
+    name: Build, test and package
+    needs: [images, usd, mdl, oidn]
+    runs-on: windows-2022
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+
+      - name: Versions from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: ${{ steps.deps.outputs.python }}
+
+      - name: Check the docs against tools/deps.json
+        run: |
+          python tools/check_deps.py
+          if ($LASTEXITCODE) { throw "the repository disagrees with tools/deps.json" }
+
+      - name: Restore the OpenUSD stack
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}\deps\osd
+            ${{ runner.temp }}\deps\mtlx
+            ${{ runner.temp }}\deps\usd
+          key: ${{ needs.usd.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Restore the MDL SDK
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\mdl
+          key: ${{ needs.mdl.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Restore Open Image Denoise
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\oidn
+          key: ${{ needs.oidn.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Restore the image libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ needs.images.outputs.key }}
+          fail-on-cache-miss: true
+
+      # The Vulkan denoiser: vk_oidn's prebuilt package and OIDN's prefilter
+      # networks packed for it (a download and a few seconds of Python).
+      - name: Fetch vk_oidn
+        run: ./tools/ci/fetch_vk_oidn.ps1 -WorkDir "$env:WORK\vk-oidn" -Prefix "$env:DEPS\vk_oidn"
+
+      - name: Fetch oneTBB and Embree
+        run: ./tools/ci/fetch_prebuilt.ps1 -Prefix $env:DEPS -Components tbb,embree
+
+      - name: Install the Vulkan SDK
+        run: |
+          $version = $env:PRISM_DEP_VULKAN_SDK
+          $installer = "$env:RUNNER_TEMP\vulkan-sdk.exe"
+          $ProgressPreference = "SilentlyContinue"
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" `
+            -OutFile $installer -MaximumRetryCount 3 -RetryIntervalSec 5
+          Start-Process -FilePath $installer -Wait -ArgumentList `
+            "--root", "$env:RUNNER_TEMP\VulkanSDK\$version", "--accept-licenses", "--default-answer", "--confirm-command", "install"
+          if (-not (Test-Path "$env:RUNNER_TEMP\VulkanSDK\$version\Bin\dxc.exe")) { throw "Vulkan SDK install failed" }
+          "VULKAN_SDK=$env:RUNNER_TEMP\VulkanSDK\$version" >> $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\VulkanSDK\$version\Bin" >> $env:GITHUB_PATH
+          # The SDK has no vulkan-1.dll, which PrismRT.exe imports and a hosted
+          # runner (no GPU driver) lacks. The LunarG runtime provides the loader
+          # for the tests and for the package.
+          $rt = "$env:RUNNER_TEMP\VulkanRT.zip"
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/VulkanRT-X64-$version-Components.zip" `
+            -OutFile $rt -MaximumRetryCount 3 -RetryIntervalSec 5
+          Expand-Archive $rt -DestinationPath $env:RUNNER_TEMP\vulkan-rt -Force
+          $loaderDir = "$env:RUNNER_TEMP\vulkan-rt\VulkanRT-X64-$version-Components\x64"
+          if (-not (Test-Path "$loaderDir\vulkan-1.dll")) { throw "Vulkan loader missing" }
+          "PRISM_VULKAN_LOADER=$loaderDir\vulkan-1.dll" >> $env:GITHUB_ENV
+          "PRISM_DXC=$env:RUNNER_TEMP\VulkanSDK\$version\Bin\dxc.exe" >> $env:GITHUB_ENV
+          $loaderDir >> $env:GITHUB_PATH
+
+      # The pip packages of tools/deps.json (usdview's PySide6 and PyOpenGL,
+      # numpy, PyOpenColorIO, pytest for the Python tests) and nanobind for the
+      # bindings.
+      - name: Python packages and nanobind
+        run: |
+          Import-Module ./tools/deps.psm1
+          python -m pip install --disable-pip-version-check @(Get-PrismPipRequirements)
+          if ($LASTEXITCODE) { throw "pip install failed" }
+          python -m pip install --disable-pip-version-check --no-deps --target "$env:DEPS\nanobind" "nanobind==$env:PRISM_DEP_NANOBIND"
+          if ($LASTEXITCODE) { throw "nanobind install failed" }
+
+      - name: Dependency roots
+        run: |
+          $deps = $env:DEPS.Replace('\', '/')
+          $images = "$env:IMAGE_DEPS\image-deps-oiio$env:PRISM_DEP_OPENIMAGEIO-ocio$env:PRISM_DEP_OPENCOLORIO"
+          $tbb = "$deps/tbb/oneapi-tbb-$env:PRISM_DEP_ONETBB"
+          @(
+            "PRISM_OPENUSD_ROOT=$deps/usd"
+            "PRISM_USD_ROOT=$deps/usd"
+            "PRISM_OPENSUBDIV_ROOT=$deps/osd"
+            "PRISM_MATERIALX_ROOT=$deps/mtlx"
+            "PRISM_TBB_ROOT=$tbb"
+            "PRISM_TBB_REDIST=$tbb/redist/intel64/vc14"
+            "PRISM_EMBREE_ROOT=$deps/embree"
+            "PRISM_EMBREE_RUNTIME_DIR=$deps/embree/bin"
+            "PRISM_MDL_SDK_ROOT=$deps/mdl"
+            "PRISM_OIDN_ROOT=$deps/oidn"
+            "PRISM_VK_OIDN_ROOT=$deps/vk_oidn"
+            "PRISM_NANOBIND_ROOT=$deps/nanobind"
+            "PRISM_IMAGE_DEPS_PREFIX=$($images.Replace('\', '/'))"
+            "PRISM_IMAGE_DEPS_BIN=$images\bin"
+            "PRISM_PYTHON_ROOT=$env:pythonLocation"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The pbrt-v4 and Mitsuba 3 scene plugins at the commits tools/deps.json
+      # pins, against this OpenUSD; the package and the wheels carry them.
+      - name: Build the scene plugins
+        run: |
+          python tools/build_scene_plugins.py --fetch --root $env:DEPS --work-dir "$env:OUT\plugins-work" --jobs 4
+          if ($LASTEXITCODE) { throw "scene plugin build failed" }
+          $pbrt = Get-ChildItem $env:DEPS -Directory -Filter "usd-pbrt-*" | Select-Object -First 1
+          $mitsuba = Get-ChildItem $env:DEPS -Directory -Filter "usd-mitsuba-*" | Select-Object -First 1
+          if (-not $pbrt -or -not $mitsuba) { throw "scene plugin prefixes missing" }
+          "PRISM_USD_PBRT_ROOT=$($pbrt.FullName.Replace('\', '/'))" >> $env:GITHUB_ENV
+          "PRISM_USD_MITSUBA_ROOT=$($mitsuba.FullName.Replace('\', '/'))" >> $env:GITHUB_ENV
+
+      # PRISM_EMBED_BUILD_PATHS=OFF: the configuration of the release packages
+      # and wheels (no build path in the binaries); the tests find DXC through
+      # PRISM_DXC.
+      - name: Configure
+        run: |
+          Copy-Item cmake\PrismLocalDependencies.cmake.example cmake\PrismLocalDependencies.cmake
+          cmake --preset prism-hydra -DPRISM_ENABLE_VULKAN=ON -DPRISM_EMBED_BUILD_PATHS=OFF `
+            -DPRISM_PYTHON_WHEEL_SPLIT=ON "-DMDL_SDK_DIR=$env:PRISM_MDL_SDK_ROOT" `
+            "-DPython3_ROOT_DIR=$($env:pythonLocation.Replace('\', '/'))"
+          if ($LASTEXITCODE) { throw "configure failed" }
+
+      - name: Build
+        run: |
+          cmake --build --preset prism-hydra --parallel
+          if ($LASTEXITCODE) { throw "build failed" }
+
+      - name: Test (CPU only)
+        run: |
+          . ./prism_env.ps1
+          $env:PRISM_DISABLE_VULKAN = "1"
+          ctest --test-dir build -C RelWithDebInfo --output-on-failure --timeout 1800 `
+            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+          if ($LASTEXITCODE) { throw "ctest failed" }
+
+      - name: Wheels
+        run: |
+          cmake --build build --config RelWithDebInfo --target prismrt_wheel
+          if ($LASTEXITCODE) { throw "wheel build failed" }
+          New-Item -ItemType Directory -Force "$env:OUT\wheels" | Out-Null
+          Copy-Item build\python_wheel\dist\*.whl "$env:OUT\wheels"
+          python tools/ci/check_dists.py "$env:OUT\wheels" --platform win_amd64
+          if ($LASTEXITCODE) { throw "wheel check failed" }
+
+      # The wheels just built, installed into a clean venv and rendered with a
+      # sanitized environment, against the build tree's images.
+      - name: Test the wheels
+        run: |
+          python tests/python/wheel_install_test.py --wheel-dir "$env:OUT\wheels" --build-dir build `
+            --compare build\RelWithDebInfo\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
+          if ($LASTEXITCODE) { throw "wheel install test failed" }
+
+      - name: Package
+        run: |
+          # The package script reads the dependency roots from build\prism-runtime.json.
+          ./tools/package_windows.ps1 -OutputDir "$env:OUT\package"
+          if ($LASTEXITCODE) { throw "packaging failed" }
+          $zip = Get-ChildItem "$env:OUT\package" -Filter "PrismRT-windows-x64-*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "no zip" }
+          "ZIP=$($zip.FullName)" >> $env:GITHUB_ENV
+
+      - name: Smoke-test the package from a clean environment
+        run: |
+          $dir = "$env:RUNNER_TEMP\package test"
+          New-Item -ItemType Directory $dir | Out-Null
+          tar -xf $env:ZIP -C $dir
+          $pkg = "$dir\PrismRT"
+          # The launchers must not rely on this runner: a minimal PATH and no
+          # developer variables, run on the CPU device.
+          $env:PRISM_DEVICE = "cpu"
+          $env:PRISM_CACHE_DIR = "$env:RUNNER_TEMP\package test cache"
+          $smoke = "$env:RUNNER_TEMP\smoke.cmd"
+          @"
+          @echo off
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          cd /d "$dir"
+          call "$pkg\list_devices.bat" || exit /b 1
+          call "$pkg\prism_render.bat" --scene "$pkg\bin\assets\scenes\CornellBox.usda" --camera /World/Camera --spp 4 --adaptive-threshold 0 --width 128 --height 128 --output smoke.png || exit /b 1
+          "@ | Set-Content $smoke -Encoding ascii
+          cmd /c $smoke
+          if ($LASTEXITCODE) { throw "package smoke test failed" }
+          if (-not (Test-Path "$dir\smoke.png")) { throw "no image rendered" }
+
+      - name: Smoke-test usdview startup
+        # Qt needs an OpenGL implementation; hosted runners may not have one.
+        continue-on-error: true
+        run: |
+          $pkg = "$env:RUNNER_TEMP\package test\PrismRT"
+          $env:PRISM_DEVICE = "cpu"
+          $smoke = "$env:RUNNER_TEMP\usdview.cmd"
+          @"
+          @echo off
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          call "$pkg\usdview.bat" --quitAfterStartup
+          "@ | Set-Content $smoke -Encoding ascii
+          cmd /c $smoke
+          if ($LASTEXITCODE) { throw "usdview startup failed: $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows
+          path: ${{ env.ZIP }}
+          retention-days: 14
+          compression-level: 0 # the zip is already compressed
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-windows
+          path: ${{ env.OUT }}\wheels\*.whl
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Logs of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-windows
+          path: build\Testing\Temporary\LastTest*.log
+          retention-days: 7
+          if-no-files-found: ignore

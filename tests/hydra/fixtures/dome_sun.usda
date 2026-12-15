@@ -1,0 +1,43 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# A diffuse ground under a dome with a one-texel sun (dome_sun.hdr, 64x32:
+# sky (0.4, 0.5, 0.7) above the horizon, its top row black, 0.1 below, and a
+# texel of ~4000, 42 degrees up). The camera sees only the ground. Lookups interpolate
+# bilinearly, so the sun's radiance reaches into its eight neighbours; the
+# dome's importance sampling must follow, or BSDF samples near the sun
+# light the ground with speckles (prism_scene_features_test dome_sun_noise).
+def Xform "World"
+{
+    def Mesh "Ground"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-20, 0, 20), (20, 0, 20), (20, 0, -20), (-20, 0, -20)]
+        normal3f[] normals = [(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)] (
+            interpolation = "vertex"
+        )
+        color3f[] primvars:displayColor = [(0.5, 0.5, 0.5)]
+        uniform token subdivisionScheme = "none"
+    }
+
+    def DomeLight "Dome"
+    {
+        asset inputs:texture:file = @./dome_sun.hdr@
+        token inputs:texture:format = "latlong"
+        float inputs:intensity = 1
+    }
+
+    def Camera "Camera"
+    {
+        float focalLength = 18
+        float horizontalAperture = 20.955
+        float verticalAperture = 20.955
+        double3 xformOp:translate = (0, 3, 3)
+        float xformOp:rotateX = -60
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+    }
+}

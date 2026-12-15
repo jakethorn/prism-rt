@@ -1,0 +1,19 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+    subLayers = [
+        @./caustic_mirror.usda@
+    ]
+)
+
+# caustic_mirror.usda with the caustic pass on, set on the RenderSettings
+# prim both front ends read.
+def Scope "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </World/Camera>
+        token prism:paths:causticPass = "on"
+    }
+}

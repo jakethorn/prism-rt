@@ -1,0 +1,205 @@
+site_name: PrismRT
+site_description: A physically based path tracer for OpenUSD, glTF and OBJ scenes with MaterialX materials, on the CPU, Vulkan and Metal.
+# GitHub Pages' address for the repository.
+site_url: https://joaovbs96.github.io/prism-rt/
+repo_url: https://github.com/joaovbs96/prism-rt
+repo_name: joaovbs96/prism-rt
+edit_uri: ""
+
+docs_dir: docs
+site_dir: site
+# docs/images/ is a checkout of the images repository (tools/docs/fetch_images.py,
+# run by the hooks before each build); its own README and notes are not pages.
+exclude_docs: |
+  /images/*.md
+  /images/LICENSE
+  /readme/
+
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  logo: assets/prism-logo-white.png
+  favicon: assets/favicon.ico
+  # No media queries: the first entry is what a first visit gets, so the site
+  # opens dark whatever the system setting is. The toggle switches and
+  # remembers the choice.
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.indexes
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+    - toc.follow
+
+# Images on the home page. Change a path, alt text, label or credit here; the
+# template (overrides/home.html) reads nothing else. Paths are relative to
+# docs/, or to the repository root for examples/python/ and assets/.
+extra:
+  home:
+    hero:
+      src: images/materialeggs_countertop.webp
+      alt: "A tray of eggs with different materials (gold, crystal, marble, lava rock, glass) on an orange tiled countertop, rendered by PrismRT"
+      title: '<a href="https://github.com/stehrani3d/MaterialEggs">MaterialEggs</a>'
+      credit: 'by stehrani3d (MIT licence)'
+    # Two or more images of one size; with three, each side gets a menu.
+    compare:
+      width: 1920
+      height: 1080
+      title: In One Weekend
+      credit: 'after <a href="https://raytracing.github.io/"><em>Ray Tracing in One Weekend</em></a> by Peter Shirley'
+      images:
+        - src: images/InOneWeekend_cpu.jpg
+          alt: The In One Weekend spheres, rendered on the CPU
+          label: CPU
+        - src: images/InOneWeekend_metal.jpg
+          alt: The In One Weekend spheres, rendered on Metal
+          label: Metal
+    gallery:
+      - src: images/gallery/glass_of_water.jpg
+        width: 1920
+        height: 1080
+        alt: Water poured into a glass, with ice cubes beside it
+        title: Glass of Water
+        credit: 'Scene by aXel (CC0), <a href="https://benedikt-bitterli.me/resources/">source</a>'
+      - src: images/gallery/country_kitchen.jpg
+        width: 1920
+        height: 1080
+        alt: A kitchen with a window, a pendant lamp and a dining table
+        title: Country Kitchen
+        credit: 'Rendered with PrismRT, converted to USD. Scene by Jay-Artist (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>), <a href="http://www.blendswap.com/blends/view/42851">source</a>'
+      - src: images/gallery/veach_mis.jpg
+        width: 1920
+        height: 1080
+        alt: Four plates reflecting three spherical lights of different sizes
+        title: Veach, MIS
+        credit: 'Scene by Benedikt Bitterli (CC0), <a href="https://benedikt-bitterli.me/resources/">source</a>'
+      - src: images/gallery/lion_dark.jpg
+        width: 1920
+        height: 1200
+        alt: A ceramic and gold lion statue on a dark backdrop with a warm key light
+        title: MaterialX Lion
+        credit: 'By Alex Liu, Zhelong Xu and Andrea Weidlich (ASWF Digital Assets License v1.1). MaterialX Teapot and Lion Copyright 2026 NVIDIA Corporation'
+      - src: images/gallery/sportscar.jpg
+        width: 1920
+        height: 1080
+        alt: A red sports car on a grey ground
+        title: Sportscar
+        credit: 'Model and pbrt conversion by Yasutoshi Mori (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>), <a href="https://github.com/mmp/pbrt-v4-scenes">source</a>'
+      - src: images/gallery/lantern_front.jpg
+        width: 1920
+        height: 1200
+        alt: An old oil lantern seen from the front, throwing caustics on the wall and floor
+        title: Lantern
+        credit: 'Lantern 01 from <a href="https://polyhaven.com/">Poly Haven</a> (CC0)'
+
+extra_css:
+  - assets/stylesheets/prism.css
+extra_javascript:
+  - assets/javascripts/prism.js
+
+copyright: >-
+  Code: <a href="https://github.com/joaovbs96/prism-rt/blob/main/LICENSE">Apache License 2.0</a>.
+  Images rendered by PrismRT for this site: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, unless a caption says otherwise.
+  Copyright 2025-2026 João Vítor Silva
+  &middot; <a href="https://github.com/joaovbs96/prism-rt/blob/main/NOTICE">Notice</a>
+
+plugins:
+  - search
+
+# The hook (tools/site/hooks.py) turns links from the documents to files the
+# site does not publish into links to their GitHub pages.
+hooks:
+  - tools/site/hooks.py
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+
+nav:
+  - Home: site/index.md
+  - Get started:
+      - Install: site/get-started/install.md
+      - Quickstart: site/quickstart.md
+      - Concepts: site/tutorials/concepts.md
+      - FAQ: site/faq.md
+      - Known limitations: site/roadmap.md
+  - Guides:
+      - Rendering:
+          - Hydra render delegate: hydra.md
+          - Faster renders: performance_tuning.md
+          - Denoising: denoising.md
+          - Motion blur: motion_blur.md
+          - Studio backdrop: backdrop.md
+          - Colour management: color_management.md
+          - pbrt and Mitsuba scenes: scene_plugins.md
+      - Materials:
+          - Author a material: materials_tutorial.md
+          - Preview a material: material_preview.md
+          - Units of media: site/media_units.md
+      - Programming:
+          - Python package: python.md
+          - Python examples: site/python-examples.md
+          - C++ starter: site/tutorials/cpp-starter.md
+          - In-memory textures: in_memory_textures.md
+  - Reference:
+      - Interfaces:
+          - Command line: site/cli.md
+          - Render settings: hydra_settings.md
+          - Environment variables: environment.md
+          - Settings by front end: settings_reference.md
+          - C++ SDK: sdk.md
+      - Scenes and materials:
+          - USD: site/usd_support.md
+          - glTF: gltf.md
+          - OBJ: obj.md
+          - Material support: site/materials/support.md
+          - MaterialX compatibility: materialx_compatibility.md
+      - System:
+          - Render devices: devices.md
+          - Parity: parity.md
+          - Metal shader paths: metal_shader_paths.md
+          - Caches: caches.md
+          - Versioning: site/versioning.md
+          - Supported versions: site/supported-versions.md
+          - Changelog: site/changelog.md
+  - Build and develop:
+      - Build:
+          - Build PrismRT: building.md
+          - Vulkan on Windows: windows_vulkan.md
+          - Build the Python package: python_build.md
+          - Dependency options: dependencies.md
+          - Packages and dependencies: deployment.md
+      - Develop:
+          - Contribute and test: site/development.md
+          - Hydra internals: hydra_internals.md
+          - Material service: hydra_materials.md
+          - MaterialX repair details: materialx_compatibility_details.md
+          - Cache internals: cache_internals.md
+  - Gallery: site/gallery.md

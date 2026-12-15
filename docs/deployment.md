@@ -1,0 +1,196 @@
+# Packages and dependencies
+
+How to make the PrismRT packages, change a dependency version, and build with older dependencies. To use a release, see [Install](site/get-started/install.md). The wheels are on [Build the Python package](python_build.md).
+
+| Package | Command |
+| --- | --- |
+| Windows | `.\tools\package_windows.ps1 -OutputDir <folder>` |
+| macOS | `python3 tools/package_macos.py --build-dir build-mac --out <folder> --site-packages <folder>` |
+| Linux | `python3 tools/package_linux.py --build-dir build-linux --out <folder>` |
+| Linux, for glibc 2.28 and later | `tools/build_wheels_manylinux.sh --package --pbrt-source ... <folder>` ([below](#command-line-package-manylinux)) |
+
+Each script makes one archive from a finished build.
+
+## Redistributing PrismRT
+
+- PrismRT has the Apache 2.0 licence. Keep the `licenses` folder, `THIRD_PARTY_NOTICES.md` and `README.txt` of the package.
+- Qt and PySide6 have the LGPL 3.0 licence. Their files are unmodified and can be replaced.
+- Apple's Metal shader converter cannot be redistributed. The release packages are built without it and render on Metal with SPIRV-Cross. See [Metal shader paths](metal_shader_paths.md).
+- The macOS programs have an ad hoc signature and are not notarized. The Windows programs are not signed.
+- The packages can be moved to another folder. On Windows, the path must be [short](#path-length).
+- Set `PRISM_CACHE=off` if a deployment must not write to the user's [cache](caches.md).
+
+## Installing a build
+
+```
+cmake --install <build folder> --config RelWithDebInfo --prefix <prefix>
+```
+
+| Installed files | Location |
+| --- | --- |
+| Programs, `prism_env`, `prism-runtime.json` | `bin` |
+| Hydra delegate | `lib/usd/plugins/prism`. Add its `resources` folder to `PXR_PLUGINPATH_NAME` |
+| PrismRT's usdview plugin (`prismUsdview`) | `usdview_plugins`, beside the delegate |
+| C++ headers and CMake package | `include/prism`, `lib/cmake/Prism` ([C++ SDK](sdk.md)) |
+
+- An install does not contain OpenUSD or the other libraries. `prism_env` in its `bin` folder reads `prism-runtime.json`, which records the dependency folders of the build: run it before the programs.
+- On Windows, the folders of those libraries must be on `PATH` and in `PXR_USD_WINDOWS_DLL_PATH`.
+- `PRISM_INSTALL_ASSETS=ON` also installs the environment, material and texture folders.
+- Configure packages with `-DPRISM_EMBED_BUILD_PATHS=OFF`, so that the library does not contain the path of your DXC. `prism_binary_build_paths_test` looks for build paths in the binaries.
+
+`tools/validate_install.ps1` builds in a clean folder, runs the tests, installs, moves the install and runs it again. `-SkipUsdview`, `-BuildDirectory <folder>` and `-Resume` shorten a run.
+
+## Windows package
+
+```powershell
+.\tools\package_windows.ps1 -OutputDir <folder>
+```
+
+- The script finds the dependencies through the `PRISM_*` variables, `prism_local_env.ps1` and `build\prism-runtime.json`. Parameters such as `-UsdRoot` and `-MdlSdkRoot` replace them.
+- `-Commit` sets the revision in the file name. `-SkipPip` and `-SkipZip` save time while you test.
+- The build must use the Python version of `tools/deps.json`.
+- The package contains a private Python with PySide6, PyOpenGL, numpy, PyOpenColorIO and `prismrt`, and DXC for the GPU kernels.
+
+To check a package, extract it to a folder with a space in its name. Run `list_devices.bat`, `prism_render.bat` and `usdview.bat --quitAfterStartup` with a minimal `PATH`.
+
+### Path length
+
+Windows limits paths to 260 characters unless long paths are on. [Install](site/get-started/install.md#keep-the-path-short) has the limits for users.
+
+- `PrismRT.exe`, `import prismrt` and the Hydra delegate read `bin\prism_paths.txt` at start. If the install path is too long, they stop with a message. `PRISM_SKIP_PATH_CHECK=1` turns this off.
+- The package scripts write that file. Build folders and plain installs do not have it.
+- `PrismRT.exe` and `prism_hydra_render.exe` have a `longPathAware` manifest (`cmake/PrismLongPaths.cmake`).
+
+## macOS package
+
+```sh
+python3 tools/package_macos.py --build-dir build-mac --out <folder> \
+    --site-packages <folder with PySide6, PyOpenGL, numpy, opencolorio>
+```
+
+- `--python` selects the private Python. It must be relocatable, such as python-build-standalone.
+- `--commit` sets the revision in the file name. `--skip-archive` writes only the folder.
+- The script makes all libraries relative to the package, strips and signs them, and renders the Cornell box. It stops if a library loads a file from outside the package or the system.
+
+To check a package, run `list_devices.sh`, `prism_render.sh` and `usdview.sh --quitAfterStartup` with `env -i HOME=$HOME PATH=/usr/bin:/bin`.
+
+## Linux package
+
+```sh
+python3 tools/package_linux.py --build-dir build-linux --out <folder>
+```
+
+- Run it with the Python of the build, which must have a shared `libpython`, PySide6, PyOpenGL and numpy. Add `opencolorio` to fill usdview's OCIO menu.
+- It needs `patchelf`, `readelf` and `strip`.
+- `--python`, `--commit` and `--skip-archive` work as on macOS.
+- The C and C++ runtimes, the Vulkan loader and the graphics libraries that Qt loads come from the system.
+
+Check a package as on macOS.
+
+### Command-line package (manylinux)
+
+```sh
+tools/build_wheels_manylinux.sh --package --pbrt-source <usd-pbrt> --mitsuba-source <usd-mitsuba> \
+    --core-source <usd-scene-import-core> <folder>
+```
+
+This builds the package without usdview in a container, for glibc 2.28 and later. It calls `package_linux.py --no-usdview`. The package has no private Python: `prism_python.sh` uses Python 3.12 or later of the system.
+
+The build then tests the package in a clean image without OpenGL, X11 or a Vulkan loader (`tools/ci/package_no_gpu_test.sh`): every library resolves, the Cornell box renders the same pixels twice on the CPU fallback, `--device vulkan` fails with the loader's message, and a program built against the public headers and `lib/` renders through the API. The script also runs outside the container, on a package archive.
+
+### Package with usdview (manylinux)
+
+Add `--usdview` to the command above. The container also builds Python, OpenUSD with usdview and the Hydra delegate. The test runs on its command line only; outside the command line's path, only the graphics and windowing libraries may be missing. The private Python of this package has no `ssl`, `sqlite3`, `readline`, `curses` or `dbm` modules, and the OCIO menu of its usdview is empty.
+
+## Dependency versions
+
+`tools/deps.json` is the only list of versions. These tools read it:
+
+| Tool | Use |
+| --- | --- |
+| The scripts in `tools/` and `tools/ci/` | Download and build the dependencies |
+| `cmake/PrismDeps.cmake` | Checks the versions that CMake finds |
+| `tools/check_deps.py` (`prism_deps_consistency_test`) | Checks the file and the versions in the documentation |
+
+### How to upgrade a dependency
+
+1. Change the version and tag in `tools/deps.json`. For an image library, also change its `sha512`.
+2. Run `python tools/check_deps.py` and correct the documentation lines that it lists.
+3. Build the dependency again, into a new folder. After a new OpenColorIO, also build OpenUSD (`tools/build_deps_local.ps1 -UsdOnly` on Windows, `tools/ci/build_usd_stack_linux.sh` or `tools/ci/build_usd_stack_macos.sh`).
+4. Change `cmake/PrismLocalDependencies.cmake` and `prism_local_env.ps1` to the new folders.
+5. Configure, build and run all the tests.
+6. After a MaterialX or MDL SDK update, look at the `prism_repair_probe_*` tests. A failure means that a [repair](materialx_compatibility_details.md#regression-checks) is perhaps no longer needed. Set `materialx.library_digest` in `tools/deps.json` to the value that `prism_repair_probe_library_pin` prints.
+
+To build the CI caches again without a version change, raise `stack_revision` in `tools/deps.json`.
+
+### Local dependency stack
+
+```powershell
+.\tools\build_deps_local.ps1 -TbbRoot <oneTBB> -WorkDir <work> -OcioRoot <image libraries>
+```
+
+This builds OpenSubdiv, MaterialX and OpenUSD with the script that CI uses.
+
+| Parameter | Effect |
+| --- | --- |
+| `-DownloadTbb` | Downloads oneTBB instead of using `-TbbRoot` |
+| `-UsdOnly` | Builds only OpenUSD |
+| `-Oidn`, `-VkOidn`, `-VkOidnOnly` | Also builds or downloads the denoisers |
+| `-PythonRoot` | Builds for another Python |
+| `-InstallPip` | Installs the pinned Python modules |
+| `-StripPdb` | Removes the `.pdb` files |
+| `-Jobs` | Number of compilers, default 6 |
+
+OpenUSD links the OpenColorIO of the image libraries, so that usdview and PrismRT load one copy. The script checks this.
+
+On macOS, `build_usd_stack_macos.sh` also accepts a static OpenColorIO. It then hides its symbols inside `libusd_hdx`.
+
+### Image libraries
+
+The image libraries are OpenImageIO, OpenColorIO, libktx and the libraries they use. The scripts build them into one folder, `image-deps-oiio<version>-ocio<version>`.
+
+- Each archive is checked against its SHA-512. Libraries of the system are ignored.
+- The libraries are built without GIF and JPEG 2000, and without lzma, zstd and WebP compression for TIFF.
+- libjpeg-turbo needs NASM to use SIMD on x86: on `PATH`, or with `-Nasm` on Windows.
+
+### CI
+
+The workflows run on GitHub's hosted runners, which have no GPU, and start on request.
+
+| Workflow | Does |
+| --- | --- |
+| `windows.yml`, `macos.yml` | Build and cache the dependencies in separate jobs, then build PrismRT, run the CPU tests (`ctest -LE gpu`), and make and test the package and the four split wheels |
+| `linux.yml` | Runs `tools/build_wheels_manylinux.sh` in parts. The image layers are the cache, kept in a registry with `--cache-from` and `--cache-to`. Makes the wheels, both packages, and runs the CPU tests in the usdview build |
+| `ci.yml` | Runs the three platform workflows |
+| `pypi-release.yml` | Runs on a `vX.Y.Z` tag. Builds all platforms, checks the twelve wheels (`tools/ci/check_dists.py`, `twine check`), uploads them to PyPI with trusted publishing and attaches the packages and wheels to a draft release |
+
+The dependency caches of a run on the default branch serve the other branches and tags. The macOS cache keys come from `tools/ci/cache_key.py`, the Windows ones from `tools/ci/export_deps.ps1`.
+
+## Older dependency stacks (best effort)
+
+A host application can force older libraries on PrismRT. Configure with `-DPRISM_STRICT_DEPENDENCY_VERSIONS=OFF`. CI builds and tests only the versions that `tools/deps.json` pins; the rows below are known results with older versions (see also [Minimum versions](building.md#minimum-versions)).
+
+| Dependency | Version | Checked |
+|---|---|---|
+| OpenImageIO | 2.5.x | Compiles | <!-- deps: historical -->
+| OpenColorIO | 2.2.x | Compiles, and `tests/ocio22` runs | <!-- deps: historical -->
+| MaterialX | 1.39.3, 1.39.4 | Loader tests and albedo tests pass | <!-- deps: historical -->
+| Open Image Denoise | 2.3.x | Compiles | <!-- deps: historical -->
+
+### Older OpenColorIO (Windows)
+
+With version 2.2, PrismRT uses the newest built-in studio config, which has no ACES 2.0 view. To run the test:
+
+```
+cmake -S tests/ocio22 -B build/ocio22 -DOCIO_ROOT=<its install> -DOCIO_EXT_LIB_DIR=<its build>/ext/dist/lib \
+    -DOCIO_ZLIB_IMPORT_SHIM=ON -DTBB_DIR=<oneTBB>/lib/cmake/tbb
+cmake --build build/ocio22 --config Release
+```
+
+Build OpenColorIO as a static library with `YAML_CPP_STATIC_DEFINE`. `OCIO_ZLIB_IMPORT_SHIM` provides the zlib DLL symbols that its minizip-ng expects.
+
+### MaterialX
+
+Tested with MaterialX 1.39.5. Versions 1.39.3 and 1.39.4 load with the two repairs for older versions. Configure fails below 1.39.3. Other versions print a warning at the first load: the repairs might not match. [Older MaterialX](materialx_compatibility.md#older-materialx-1393-and-1394) lists the differences. <!-- deps: historical -->
+
+To test a version, build MaterialX with `MATERIALX_BUILD_GEN_MDL=ON`. Then configure PrismRT with `MaterialX_DIR`, `PRISM_MATERIALX_LIBRARY_PATH` and `PRISM_MATERIALX_MDL` set to that version. Build and run `prism_material_albedo_test`, `prism_dielectric_albedo_test` and `prism_eon_albedo_test`. Other targets link OpenUSD, which needs its own MaterialX version.
