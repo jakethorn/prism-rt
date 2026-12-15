@@ -176,7 +176,7 @@ The release looks for a successful `ci.yml` run for the push of exactly the tag'
 
 Before publishing, `tools/ci/verify_attestations.sh` runs `gh attestation verify` on every file: it must be attested by the platform workflow that built it (`windows.yml`, `linux.yml` or `macos.yml`; a reusable workflow signs as itself, not as `ci.yml`), on that commit and on `main`. Packages built outside a tag are named `<version>-g<commit>`; the release drops the suffix when it attaches them, which does not change the files.
 
-Two other inputs cover the cases without a usable `main` run. `rebuild` builds everything on the tag, which takes hours and runs no tests. `from-run` publishes the files of an earlier `rebuild` run on the same tag (kept for 14 days). `check-sha`, `rebuild` and `from-run` exclude each other.
+Two other inputs cover the cases without a usable `main` run. `rebuild` builds everything on the tag and runs no tests. `from-run` publishes the files of an earlier `rebuild` run on the same tag (kept for 14 days). `check-sha`, `rebuild` and `from-run` exclude each other.
 
 
 ## Older dependency stacks (best effort)

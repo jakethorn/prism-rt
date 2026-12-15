@@ -32,7 +32,7 @@ name: Release
 # files, so their provenance still holds. The wheels carry the final version.
 #
 # Other ways to run it:
-# - rebuild builds everything on the tag (hours; the tests are not run) and
+# - rebuild builds everything on the tag (the tests are not run) and
 #   publishes that, for when no main run can be used (artifacts expired, main
 #   not green for the commit).
 # - from-run publishes the files of an earlier rebuild run of this workflow
@@ -54,7 +54,7 @@ on:
         type: string
         default: ''
       rebuild:
-        description: Build everything on this tag instead of using the main CI run (hours)
+        description: Build everything on this tag instead of using the main CI run
         type: boolean
         default: false
       from-run:
