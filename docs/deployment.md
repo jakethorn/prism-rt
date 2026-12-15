@@ -155,16 +155,29 @@ The image libraries are OpenImageIO, OpenColorIO, libktx and the libraries they 
 
 ### CI
 
-The workflows run on GitHub's hosted runners, which have no GPU, and start on request.
+The workflows run on GitHub's hosted runners, which have no GPU. `ci.yml` runs on every push to `main` and on request; the others are called by it or started by hand.
 
 | Workflow | Does |
 | --- | --- |
 | `windows.yml`, `macos.yml` | Build and cache the dependencies in separate jobs, then build PrismRT, run the CPU tests (`ctest -LE gpu`), and make and test the package and the four split wheels |
 | `linux.yml` | Runs `tools/build_wheels_manylinux.sh` in parts. The image layers are the cache, kept in a registry with `--cache-from` and `--cache-to`. Makes the wheels, both packages, and runs the CPU tests in the usdview build |
-| `ci.yml` | Runs the three platform workflows |
-| `pypi-release.yml` | Runs on a `vX.Y.Z` tag. Builds all platforms, checks the twelve wheels (`tools/ci/check_dists.py`, `twine check`), uploads them to PyPI with trusted publishing and attaches the packages and wheels to a draft release |
+| `ci.yml` | Runs the three platform workflows with the full test suite on every push to `main` (never cancelled by a later push) and on request. The packages and wheels of a `main` run are kept for 90 days, those of other runs for 14. The platform workflows attest the build provenance of every package and wheel |
+| `pypi-release.yml` | Runs on a `vX.Y.Z` tag. Builds nothing: takes the packages and wheels of the `ci.yml` run of the tag's commit on `main` (see below), checks the twelve wheels (`tools/ci/check_dists.py`, `twine check`), uploads them to PyPI with trusted publishing and attaches the packages and wheels to a draft release |
 
 The dependency caches of a run on the default branch serve the other branches and tags. The macOS cache keys come from `tools/ci/cache_key.py`, the Windows ones from `tools/ci/export_deps.ps1`.
+
+#### Releasing
+
+1. Merge to `main` and wait for its `ci.yml` run to pass. A rerun of failed jobs (`gh run rerun <id> --failed`) keeps the artifacts of the jobs that passed.
+2. Optional rehearsal: run `pypi-release.yml` on `main` with `check-sha` set to the commit. It finds the run, verifies the provenance of every file and runs the wheel checks, and publishes nothing.
+3. Tag the commit `vX.Y.Z` (the version of `CMakeLists.txt`) and run `pypi-release.yml` on the tag with `publish-pypi` and `github-release`.
+
+The release looks for a successful `ci.yml` run for the push of exactly the tag's commit to `main`, whose seven artifacts (`package-windows`, `package-linux-cli`, `package-linux-usdview`, `package-macos` and `wheels-windows`, `wheels-linux`, `wheels-macos`) have not expired. It stops at once, before any upload, when there is none: the commit is not on `main` (a squash or rebase after the CI run gives a commit that never ran), the run failed or was never made, or its artifacts are older than 90 days.
+
+Before publishing, `tools/ci/verify_attestations.sh` runs `gh attestation verify` on every file: it must be attested by the platform workflow that built it (`windows.yml`, `linux.yml` or `macos.yml`; a reusable workflow signs as itself, not as `ci.yml`), on that commit and on `main`. Packages built outside a tag are named `<version>-g<commit>`; the release drops the suffix when it attaches them, which does not change the files.
+
+Two other inputs cover the cases without a usable `main` run. `rebuild` builds everything on the tag, which takes hours and runs no tests. `from-run` publishes the files of an earlier `rebuild` run on the same tag (kept for 14 days). `check-sha`, `rebuild` and `from-run` exclude each other.
+
 
 ## Older dependency stacks (best effort)
 
