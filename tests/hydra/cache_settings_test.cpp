@@ -1,4 +1,4 @@
-// The cache policy's render settings (docs/hydra_settings.md): the descriptors report the defaults the other front ends have
+// The cache policy's render settings (docs/hydra_settings.md): the full settings list reports the defaults the other front ends have
 // (0 for sizes, -1 for ages and grace), a host's value is honoured and
 // reaches the runtime, and values authored in a scene's RenderSettings prim
 // are ignored.
@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -79,20 +80,23 @@ int main(int argc, char **argv)
         if (engine.GetCurrentRendererId() != parameters.rendererPluginId)
             throw std::runtime_error("PrismRT plugin not loaded");
 
-        // The descriptors: every setting of the policy, with the shared defaults.
-        const auto descriptors = engine.GetRendererSettingsList();
+        // The full settings list a host reads through the engine (the
+        // policy's settings are not everyday ones, so the descriptors leave
+        // them out): every setting of the policy, with the shared defaults.
+        const VtValue list = engine.GetRendererSetting(TfToken(prism::settings::key::settingDescriptors));
+        const std::string json = list.IsHolding<std::string>() ? list.UncheckedGet<std::string>() : std::string();
+        Check(!json.empty(), "the engine does not return prism:device:settingDescriptors");
         for (auto const *setting : prism::cache::kPolicySettings) {
-            bool found = false;
-            for (auto const &descriptor : descriptors) {
-                if (descriptor.key != TfToken(setting->hydra)) continue;
-                found = true;
+            const size_t record = json.find("{\"key\": \"" + std::string(setting->hydra) + "\"");
+            const size_t value = record == std::string::npos ? record : json.find("\"default\": ", record);
+            Check(value != std::string::npos, std::string(setting->hydra) + ": in the full settings list");
+            if (value != std::string::npos) {
                 const bool counted = setting == &prism::cache::kSceneMaxAgeSetting ||
                                      setting == &prism::cache::kInstallationMaxAgeSetting ||
                                      setting == &prism::cache::kRecentUseSetting;
-                Check(Number(descriptor.defValue) == (counted ? -1.0 : 0.0),
+                Check(std::strtod(json.c_str() + value + 11, nullptr) == (counted ? -1.0 : 0.0),
                       std::string(setting->hydra) + ": the default is the shared one (0, or -1 for ages and grace)");
             }
-            Check(found, std::string(setting->hydra) + ": listed in the descriptors");
             Check(prism::settings::Find(setting->hydra) != nullptr, std::string(setting->hydra) + ": in the table");
         }
 

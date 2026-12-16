@@ -205,6 +205,11 @@ if (-not $SkipUsdview) {
     # environment and no build-tree plugin paths in the registry.
     & $python (Join-Path $root "tests\hydra\test_usdview_selection_plugin.py")
     if ($LASTEXITCODE) { throw "usdview selection-plugin tests failed: $LASTEXITCODE" }
+    $env:QT_QPA_PLATFORM = "offscreen"
+    & $python (Join-Path $root "tests\hydra\test_usdview_settings_panel.py")
+    $panelExit = $LASTEXITCODE
+    Remove-Item Env:QT_QPA_PLATFORM
+    if ($panelExit) { throw "usdview settings-window tests failed: $panelExit" }
 }
 $buildDescription = if ($Resume) { "Resumed build" } else { "Clean build" }
 Write-Host "$buildDescription, relocation, CTest, parity, synthetic summaries and requested usdview checks passed. Prefix: $relocated"

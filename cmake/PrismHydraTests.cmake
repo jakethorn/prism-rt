@@ -617,6 +617,16 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
         COMMAND prism_hydra_scene_bridge_test host-settings-precedence)
     set_tests_properties(prism_hydra_host_settings_precedence_test PROPERTIES
         ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu")
+    # The usdview extension's render settings window, offscreen, built from
+    # the delegate's full settings list; no render device opens. Skipped
+    # (77) when usdview's Python modules or Qt are not importable.
+    if(Python3_EXECUTABLE)
+        add_test(NAME prism_usdview_settings_panel_test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/test_usdview_settings_panel.py"
+                $<TARGET_FILE:prism_hydra_scene_bridge_test>)
+        set_tests_properties(prism_usdview_settings_panel_test PROPERTIES SKIP_RETURN_CODE 77
+            ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;QT_QPA_PLATFORM=offscreen")
+    endif()
     set_tests_properties(prism_hydra_scene_bridge_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
     # Converged pixels keep their values in every published buffer while a
     # host maps the buffers (usdview), on the CPU and on Vulkan.

@@ -63,6 +63,12 @@ public:
     bool RequiresStormTasks() const override { return false; }
 
     HdRenderSettingDescriptorList GetRenderSettingDescriptors() const override;
+    // Every setting of the table (GetRenderSettingDescriptors lists only the
+    // everyday ones): the resets, the contract and hosts listing them all.
+    HdRenderSettingDescriptorList AllRenderSettingDescriptors() const;
+    // AllRenderSettingDescriptors as JSON, with each setting's group, label and
+    // choices: the value of the read-only prism:device:settingDescriptors.
+    std::string SettingDescriptorsJson() const;
     VtValue GetRenderSetting(TfToken const &key) const override;
     void SetRenderSetting(TfToken const &key, VtValue const &value) override;
     VtDictionary GetRenderStats() const override;

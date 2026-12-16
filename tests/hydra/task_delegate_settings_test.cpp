@@ -248,7 +248,7 @@ int RunAuthoredSettingsTests()
                         delegate.GetRenderSetting(prefilter).UncheckedGet<bool>(),
                     "Denoise defaults are not the viewport's, 16 passes, high, prefiltered");
             bool described = false;
-            for (auto const &descriptor : delegate.GetRenderSettingDescriptors())
+            for (auto const &descriptor : delegate.AllRenderSettingDescriptors())
                 described |= descriptor.key == quality;
             Require(described, "prism:denoise:quality has no descriptor");
             delegate.SetRenderSetting(denoise, VtValue(true));
@@ -311,7 +311,7 @@ int RunAuthoredSettingsTests()
         // The descriptor list is the settings table: grouped keys, labels
         // prefixed with their group, one descriptor per entry, in order.
         {
-            const auto descriptors = delegate.GetRenderSettingDescriptors();
+            const auto descriptors = delegate.AllRenderSettingDescriptors();
             Require(descriptors.size() == prism::settings::kTableSize,
                     "The descriptor list does not hold one descriptor per table entry");
             for (size_t i = 0; i < descriptors.size(); ++i) {
@@ -324,6 +324,38 @@ int RunAuthoredSettingsTests()
                 Require(!descriptors[i].defaultValue.IsEmpty(),
                         descriptors[i].key.GetString() + " has no default");
             }
+            // Hosts get the everyday settings, in table order, the same
+            // descriptors as the full list's.
+            const auto everyday = delegate.GetRenderSettingDescriptors();
+            size_t next = 0, expected = 0;
+            for (size_t i = 0; i < prism::settings::kTableSize; ++i)
+                if (prism::settings::kTable[i].list == prism::settings::List::everyday) {
+                    ++expected;
+                    Require(next < everyday.size() && everyday[next].key == descriptors[i].key &&
+                                everyday[next].name == descriptors[i].name &&
+                                everyday[next].defaultValue == descriptors[i].defaultValue,
+                            std::string("The everyday descriptors lack or reorder ") + prism::settings::kTable[i].key);
+                    ++next;
+                }
+            Require(everyday.size() == expected && expected > 0 && expected < descriptors.size(),
+                    "The host descriptors are not exactly the everyday settings");
+            // Hidden from the host list, a setting still applies and resets.
+            const TfToken sobol(prism::settings::key::sobolGroups);
+            delegate.SetRenderSetting(sobol, VtValue(9));
+            Require(delegate.GetRenderSetting(sobol).UncheckedGet<int>() == 9, "A non-everyday setting was not applied");
+            delegate.SetRenderSetting(sobol, VtValue());
+            Require(delegate.GetRenderSetting(sobol).UncheckedGet<int>() == 4, "A non-everyday setting did not reset");
+            // The read-only full list, for hosts listing every setting.
+            const VtValue json = delegate.GetRenderSetting(TfToken(prism::settings::key::settingDescriptors));
+            Require(json.IsHolding<std::string>() && json.UncheckedGet<std::string>() ==
+                                                         delegate.SettingDescriptorsJson(),
+                    "prism:device:settingDescriptors is not the JSON list");
+            const std::string text = json.UncheckedGet<std::string>();
+            for (prism::settings::Entry const &entry : prism::settings::kTable)
+                Require(text.find("{\"key\": \"" + std::string(entry.key) + "\"") != std::string::npos,
+                        std::string("The JSON list lacks ") + entry.key);
+            Require(text.find("\"choices\": [\"auto\", \"on\", \"off\"]") != std::string::npos,
+                    "The JSON list lacks the table's choices");
         }
         // A prism: attribute of the active settings prim that no setting uses
         // (an old name) warns once, naming it; the settings next to it apply.
@@ -459,7 +491,7 @@ int RunAuthoredSettingsTests()
             const TfToken aovSpace("prism:color:aovColorSpace");
             auto aov = [&](PrismTaskDelegate &d) { return d.GetRenderSetting(aovSpace).UncheckedGet<std::string>(); };
             bool described = false;
-            for (auto const &descriptor : dirtyDelegate.GetRenderSettingDescriptors())
+            for (auto const &descriptor : dirtyDelegate.AllRenderSettingDescriptors())
                 described |= descriptor.key == rendering || descriptor.key == output;
             Require(described, "renderingColorSpace and outputSpace have descriptors");
             Require(dirtyDelegate.GetRenderSetting(rendering).UncheckedGet<std::string>().empty() &&
@@ -530,7 +562,7 @@ int RunMediaUnitsSettingTests()
         Require(current(delegate) == environmentName,
                 "The default of prism:materials:mediaUnits is not the environment's (" + environmentName + ")");
         bool described = false;
-        for (auto const &descriptor : delegate.GetRenderSettingDescriptors())
+        for (auto const &descriptor : delegate.AllRenderSettingDescriptors())
             if (descriptor.key == key) {
                 described = true;
                 Require(descriptor.defaultValue.UncheckedGet<std::string>() == environmentName,
@@ -612,7 +644,7 @@ int RunDefaultsDriftTests()
         PrismTaskDelegate delegate;
         delegate.SetTerminalSceneIndex(AsPlugin(index));
         std::map<std::string, VtValue> descriptors;
-        for (auto const &descriptor : delegate.GetRenderSettingDescriptors())
+        for (auto const &descriptor : delegate.AllRenderSettingDescriptors())
             descriptors[descriptor.key.GetString()] = descriptor.defaultValue;
         auto descriptor = [&](const char *name) {
             auto found = descriptors.find(name);

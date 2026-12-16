@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixes
 
 - **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
+- **Settings in usdview.** usdview's **Hydra Settings > More...** dialog, which has no scroll bar, shows only the everyday settings; **Prism > Render Settings...** shows every setting with one tab per group, search, choice lists and a per-setting default button, applied as it is edited. Other Hydra hosts also see the shorter descriptor list; every setting keeps its key, type and default and still works by its key, and the read-only `prism:device:settingDescriptors` lists them all as JSON ([docs/hydra.md](docs/hydra.md)).
 
 ## 1.0.0 - 2026-12-14
 
