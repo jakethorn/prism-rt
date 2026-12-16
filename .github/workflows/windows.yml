@@ -530,18 +530,18 @@ jobs:
           # The package script reads the dependency roots from build\prism-runtime.json.
           ./tools/package_windows.ps1 -OutputDir "$env:OUT\package" -PackageVersion $version
           if ($LASTEXITCODE) { throw "packaging failed" }
-          $name = "prismrt-$version-windows-x86_64"
-          $zip = Join-Path "$env:OUT\package" "$name.zip"
-          if (-not (Test-Path -LiteralPath $zip)) { throw "no $name.zip" }
+          $zip = Join-Path "$env:OUT\package" "prismrt-$version-windows-x86_64.zip"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "no $zip" }
           "ZIP=$zip" >> $env:GITHUB_ENV
-          "PACKAGE_NAME=$name" >> $env:GITHUB_ENV
+          # The zip's top-level folder.
+          "PACKAGE_FOLDER=prismrt-$version" >> $env:GITHUB_ENV
 
       - name: Smoke-test the package from a clean environment
         run: |
           $dir = "$env:RUNNER_TEMP\package test"
           New-Item -ItemType Directory $dir | Out-Null
           tar -xf $env:ZIP -C $dir
-          $pkg = "$dir\$env:PACKAGE_NAME"
+          $pkg = "$dir\$env:PACKAGE_FOLDER"
           # The launchers must not rely on this runner: a minimal PATH and no
           # developer variables, run on the CPU device.
           $env:PRISM_DEVICE = "cpu"
@@ -557,13 +557,17 @@ jobs:
           cmd /c $smoke
           if ($LASTEXITCODE) { throw "package smoke test failed" }
           if (-not (Test-Path "$dir\smoke.png")) { throw "no image rendered" }
+          # VERSION.txt names the commit and the version (no dev suffix).
+          $expected = "$(git rev-parse --short=7 HEAD)`r`nversion $(python -I tools/ci/package_version.py --version-only)`r`n"
+          $actual = [IO.File]::ReadAllText("$pkg\VERSION.txt")
+          if ($actual -cne $expected) { throw "VERSION.txt is '$actual', expected '$expected'" }
 
       - name: Smoke-test usdview startup
         if: inputs.full-tests
         # Qt needs an OpenGL implementation; hosted runners may not have one.
         continue-on-error: true
         run: |
-          $pkg = "$env:RUNNER_TEMP\package test\$env:PACKAGE_NAME"
+          $pkg = "$env:RUNNER_TEMP\package test\$env:PACKAGE_FOLDER"
           $env:PRISM_DEVICE = "cpu"
           $smoke = "$env:RUNNER_TEMP\usdview.cmd"
           @"

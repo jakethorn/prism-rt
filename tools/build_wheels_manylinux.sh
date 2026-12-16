@@ -38,8 +38,8 @@
 # (the same test, the command line only); the archive goes to
 # <out dir>/package-usdview and is checked the same way. --until package (or
 # package-usdview) stops before the test.
-# The archive and its top-level folder are named
-# prismrt-<version>-linux-x86_64[-cli]; tools/ci/package_version.py gives the
+# The archive is named prismrt-<version>-linux-x86_64[-cli], its top-level
+# folder prismrt-<version>; tools/ci/package_version.py gives the
 # version on this machine, since the container's clone has no tags: --ref REF
 # (a CI run's github.ref) names a build of main or of the tag v<version> by
 # the version and any other by <version>-dev-g<commit>; without it, the
@@ -297,12 +297,20 @@ if [ $package = 1 ]; then
     IFS=: read -ra paths <<< "$build_paths:/src/prismrt:/src/plugins"
     for path in "${paths[@]}"; do
         [ "${#path}" -gt 1 ] || continue   # never "/" or ""
-        if found=$(grep -rlaP "(?<![\w.-])\Q$path\E(?![\w.-])" "$check/$archive_name"); then
+        if found=$(grep -rlaP "(?<![\w.-])\Q$path\E(?![\w.-])" "$check/prismrt-$package_version"); then
             echo "error: files of the package name $path:" >&2
             echo "$found" | sed "s|^$check/||" >&2
             bad=1
         fi
     done
+    # VERSION.txt: the commit, then the version without a dev suffix.
+    expected=$(printf '%s\nversion %s' "$(git -C "$repo" rev-parse --short=7 "$commit")" \
+        "$(python3 -I "$repo/tools/ci/package_version.py" --commit "$commit" --version-only)")
+    if [ "$(cat "$check/prismrt-$package_version/VERSION.txt")" != "$expected" ]; then
+        echo "error: VERSION.txt of the package is not '$expected':" >&2
+        cat "$check/prismrt-$package_version/VERSION.txt" >&2
+        bad=1
+    fi
     rm -rf "$check"
     [ $bad = 0 ] || { rm -rf "$package_dir"; exit 1; }
     ls -l "$package_dir"

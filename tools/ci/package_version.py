@@ -4,6 +4,7 @@ release build, <version>-dev-g<commit> for any other.
 
     package_version.py [--ref REF] [--commit COMMIT]
     package_version.py --check LABEL [--commit COMMIT]
+    package_version.py --version-only [--commit COMMIT]
 
 <version> is the version CMakeLists.txt states at the commit (default HEAD): project VERSION plus
 PRISM_VERSION_SUFFIX. <commit> is its first seven hex digits, as the build information has.
@@ -19,6 +20,8 @@ v<version> points at.
 
 --check LABEL exits 1 unless LABEL is <version> or <version>-dev-g<commit> for the commit, the
 check the package scripts make on a version they are given.
+
+--version-only prints <version> alone: the line "version <version>" of a package's VERSION.txt.
 """
 from __future__ import annotations
 
@@ -65,7 +68,11 @@ def main() -> int:
     parser.add_argument("--commit", default="HEAD")
     parser.add_argument("--ref", help="the CI run's github.ref (omit for a local build)")
     parser.add_argument("--check", metavar="LABEL", help="check a label instead of printing one")
+    parser.add_argument("--version-only", action="store_true", help="print the version without a dev suffix")
     args = parser.parse_args()
+    if args.version_only:
+        print(version_at(args.commit))
+        return 0
     if args.check is None:
         print(label(args.commit, args.ref))
         return 0

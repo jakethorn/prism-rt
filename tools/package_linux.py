@@ -15,8 +15,8 @@ OpenColorIO (``--python``, default the build's: a CPython
 with a shared libpython whose site-packages hold the distributions
 tools/deps.json names), writes the launchers, README,
 VERSION.txt and the licences, and archives the folder as
-``prismrt-<version>-linux-x86_64.tar.gz``, whose top-level folder has the
-archive's name (the version as tools/ci/package_version.py gives it).
+``prismrt-<version>-linux-x86_64.tar.gz``, whose top-level folder is
+``prismrt-<version>`` (the version as tools/ci/package_version.py gives it).
 
 ``--no-usdview`` writes the command-line package instead, archived as
 ``prismrt-<version>-linux-x86_64-cli.tar.gz``: no usdview, no Hydra delegate
@@ -556,7 +556,7 @@ def main() -> int:
 
     # 4. The private Python and the packages usdview needs (none in the
     #    command-line package).
-    target_site = version = None
+    target_site = python_dir = None
     if usdview:
         for name in ("bin", "lib"):
             copy_tree(python_root / name, package / "python" / name, copied,
@@ -573,7 +573,7 @@ def main() -> int:
         python_dirs = sorted((package / "python/lib").glob("python3.*"))
         if len(python_dirs) != 1:
             raise SystemExit(f"expected one python3.x library directory in {python_root / 'lib'}")
-        version = python_dirs[0].name
+        python_dir = python_dirs[0].name
         target_site = python_dirs[0] / "site-packages"
         distributions = DISTRIBUTIONS + installed_distributions(python, OPTIONAL_DISTRIBUTIONS)
         for name in OPTIONAL_DISTRIBUTIONS:
@@ -661,7 +661,7 @@ def main() -> int:
     # The private Python's packages are checked for information only: pip's
     # PySide6 ships Qt plug-ins that load libraries it does not install (SQL
     # drivers, WebEngine); usdview loads none of them.
-    upstream = [p for p in problems if version and p.startswith(f"python/lib/{version}/site-packages/")]
+    upstream = [p for p in problems if python_dir and p.startswith(f"python/lib/{python_dir}/site-packages/")]
     problems = [p for p in problems if p not in upstream]
     if problems:
         raise SystemExit("package check failed:\n  " + "\n  ".join(problems))
@@ -696,7 +696,7 @@ def main() -> int:
         f"OpenSubdiv {version_of('opensubdiv')}",
         f"  oneTBB {version_of('onetbb')}, Embree {version_of('embree')}, MDL SDK {version_of('mdl_sdk')}"
         + (f", Open Image Denoise {version_of('oidn')}" if oidn else ""),
-        *((f"  Python {version[len('python'):]}, PySide6 {distribution_version(python, 'PySide6')}",)
+        *((f"  Python {python_dir[len('python'):]}, PySide6 {distribution_version(python, 'PySide6')}",)
           if usdview else ())))
     if "{" in versions or "'" in versions:
         raise SystemExit("the README's dependency versions are not plain versions:\n" + versions)
@@ -705,6 +705,11 @@ def main() -> int:
         (package / name).write_text(text, encoding="utf-8")
         (package / name).chmod(0o755 if name.endswith(".sh") and name != "env_setup.sh" else 0o644)
     (package / "VERSION.txt").write_text(f"{sha}\nversion {version}\n", encoding="ascii")
+    # VERSION.txt names CMakeLists.txt's version, never another value held in `version`.
+    sys.path.insert(0, str(ROOT / "tools/ci"))
+    import package_version
+    if version != package_version.version_at(args.commit):
+        raise SystemExit(f"VERSION.txt would name {version!r}, not {package_version.version_at(args.commit)}")
 
     # 7. Licences where the dependencies ship them.
     licenses = package / "licenses"
@@ -766,7 +771,7 @@ def main() -> int:
     # for no notice with object code; it ships all the same).
     also("Boost", mdl_root / "share/licenses/boost/LICENSE_1_0.txt", "Boost-LICENSE_1_0.txt")
     if usdview:
-        take("Python", python_root / "LICENSE.txt", python_root / "lib" / version / "LICENSE.txt")
+        take("Python", python_root / "LICENSE.txt", python_root / "lib" / python_dir / "LICENSE.txt")
         # The licences of the software CPython incorporates (expat, libmpdec,
         # HACL* and others): tools/build_python_linux.sh installs the source's
         # Doc/license.rst.
@@ -850,10 +855,10 @@ def main() -> int:
     if not args.skip_archive:
         # The command-line package has its own name, so both packages of one
         # commit can sit in one folder.
-        name = f"prismrt-{label}-linux-x86_64{'' if usdview else '-cli'}"
-        archive = out / f"{name}.tar.gz"
+        # The top-level folder is prismrt-<label> on every platform.
+        archive = out / f"prismrt-{label}-linux-x86_64{'' if usdview else '-cli'}.tar.gz"
         with tarfile.open(archive, "w:gz", compresslevel=6) as tar:
-            tar.add(package, arcname=name)
+            tar.add(package, arcname=f"prismrt-{label}")
         print(f"archive: {archive} ({archive.stat().st_size / 2**20:.0f} MiB)")
     if absent:
         print("licences not found: " + ", ".join(absent), file=sys.stderr)

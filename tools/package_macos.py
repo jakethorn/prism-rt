@@ -14,8 +14,8 @@ Python (a relocatable python-build-standalone
 install, ``--python``) with PySide6, PyOpenGL, NumPy and OpenColorIO
 (``--site-packages``, the versions tools/deps.json names), writes the
 launchers, README, VERSION.txt and the licences, and archives the folder as
-``prismrt-<version>-macos-arm64.tar.gz``, whose top-level folder has the
-archive's name (the version as tools/ci/package_version.py gives it).
+``prismrt-<version>-macos-arm64.tar.gz``, whose top-level folder is
+``prismrt-<version>`` (the version as tools/ci/package_version.py gives it).
 
 Every Mach-O file outside the private Python is made relocatable as in the
 wheel (tools/wheel_macos.py): the libraries they need are found by walking
@@ -333,7 +333,7 @@ def main() -> int:
     python_dirs = sorted((package / "python/lib").glob("python3.*"))
     if len(python_dirs) != 1:
         raise SystemExit(f"expected one python3.x library directory in {python_root / 'lib'}")
-    version = python_dirs[0].name
+    python_dir = python_dirs[0].name
     target_site = python_dirs[0] / "site-packages"
     files = distribution_files(venv_python, DISTRIBUTIONS)
     qt_files, qt_skipped = qt_selection(files)
@@ -419,7 +419,7 @@ def main() -> int:
         f"OpenSubdiv {version_of('opensubdiv')}",
         f"  oneTBB {version_of('onetbb')}, Embree {version_of('embree')}, MDL SDK {version_of('mdl_sdk')}"
         + (f", Open Image Denoise {version_of('oidn')}" if oidn else ""),
-        f"  Python {version[len('python'):]}, PySide6 {distribution_version(venv_python, 'PySide6')}"))
+        f"  Python {python_dir[len('python'):]}, PySide6 {distribution_version(venv_python, 'PySide6')}"))
     if "{" in versions or "'" in versions:
         raise SystemExit("the README's dependency versions are not plain versions:\n" + versions)
     for name in LAUNCHERS:
@@ -427,6 +427,11 @@ def main() -> int:
         (package / name).write_text(text, encoding="utf-8")
         (package / name).chmod(0o755 if name.endswith(".sh") and name != "env_setup.sh" else 0o644)
     (package / "VERSION.txt").write_text(f"{sha}\nversion {version}\n", encoding="ascii")
+    # VERSION.txt names CMakeLists.txt's version, never another value held in `version`.
+    sys.path.insert(0, str(ROOT / "tools/ci"))
+    import package_version
+    if version != package_version.version_at(args.commit):
+        raise SystemExit(f"VERSION.txt would name {version!r}, not {package_version.version_at(args.commit)}")
     # prismrt's configuration: paths relative to lib/python/prismrt
     # (prismrt/_dll.py); env_setup.sh sets the same variables first.
     usd_version = tuple(int(v) for v in re.findall(r"\d+", f"0.{deps['openusd']['version']}"))
@@ -514,7 +519,7 @@ MSVC_RUNTIME_MINIMUM = None
     # Compiled into prismrt's extension modules.
     nanobind = Path(cache.get("nanobind_DIR", "")).parent.parent
     take("nanobind", *sorted(nanobind.glob("nanobind-*.dist-info/licenses/LICENSE")), nanobind / "LICENSE")
-    take("Python", python_root / "lib" / version / "LICENSE.txt", python_root / "LICENSE.txt")
+    take("Python", python_root / "lib" / python_dir / "LICENSE.txt", python_root / "LICENSE.txt")
     # Qt, PySide6 and shiboken6 (LGPL-3.0; their wheels carry no licence
     # files), Qt's third-party code and PyOpenGL (whose wheel has no licence
     # file). Qt on macOS does not use ICU.
@@ -542,10 +547,10 @@ MSVC_RUNTIME_MINIMUM = None
     size = sum(p.stat().st_size for p in package.rglob("*") if p.is_file() and not p.is_symlink())
     print(f"package: {package} ({size / 2**20:.0f} MiB)")
     if not args.skip_archive:
-        name = f"prismrt-{label}-macos-arm64"
-        archive = out / f"{name}.tar.gz"
+        # The top-level folder is prismrt-<label> on every platform.
+        archive = out / f"prismrt-{label}-macos-arm64.tar.gz"
         with tarfile.open(archive, "w:gz", compresslevel=6) as tar:
-            tar.add(package, arcname=name)
+            tar.add(package, arcname=f"prismrt-{label}")
         print(f"archive: {archive} ({archive.stat().st_size / 2**20:.0f} MiB)")
     if absent:
         print("licences not found: " + ", ".join(absent), file=sys.stderr)
