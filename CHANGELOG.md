@@ -4,6 +4,12 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.1 - unreleased
+
+### Changed
+
+- **Default view of 8-bit outputs.** With the built-in OpenColorIO config and no view set, PNG, JPEG and other 8-bit outputs now use the `Un-tone-mapped` view of the display instead of ACES 2.0 SDR, in the command line, the Hydra delegate, the C++ SDK and Python. Written images now match usdview, which starts on the same view. This is an image-result change that makes the front ends agree. ACES 2.0 SDR stays one setting away (`--view "ACES 2.0 - SDR 100 nits (Rec.709)"`, `prism:color:view`, `view=`), a config of your own (`$OCIO`, `--ocio-config`) keeps its own default view, and EXR files are unchanged ([docs/color_management.md](docs/color_management.md)).
+
 ## 1.0.0 - 2026-12-14
 
 The first public release.

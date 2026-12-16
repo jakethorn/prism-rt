@@ -9,7 +9,7 @@ PrismRT --scene scene.usda --camera /World/Cam --view Un-tone-mapped --output ou
 ```
 
 - EXR files hold linear colour in the working space, without tone mapping.
-- PNG, JPEG and other 8-bit files use the sRGB display and the ACES 2.0 SDR view.
+- PNG, JPEG and other 8-bit files use the sRGB display and the `Un-tone-mapped` view, as usdview does. For ACES 2.0 SDR, add `--view "ACES 2.0 - SDR 100 nits (Rec.709)"`.
 
 <figure class="pr-compare" markdown="span">
   ![A sunlit Paris street through the ACES 2.0 SDR view](images/guides/view_aces.jpg){ loading=lazy data-label="ACES 2.0 SDR" }
@@ -31,7 +31,7 @@ PrismRT --scene scene.usda --camera /World/Cam --view Un-tone-mapped --output ou
 | Output space | `--output-space NAME` | `prism:color:outputSpace` | the working space |
 | Exposure | `--exposure STOPS` | `prism:color:exposure` | 0 |
 | Display | `--display NAME` | `prism:color:display` | the config's default display |
-| View | `--view NAME` | `prism:color:view` | the display's default view |
+| View | `--view NAME` | `prism:color:view` | `Un-tone-mapped` with the built-in config, else the display's default view |
 | Untagged colours | `--untagged-colors` | `prism:materials:untaggedColors` | `lin_rec709` |
 
 - Names are OCIO colour space names or aliases, and case does not matter: `acescg`, `lin_rec709`, `lin_displayp3`, `lin_rec2020`.
@@ -43,7 +43,9 @@ The built-in config has these displays and views, among others:
 
 | Displays | Views |
 | --- | --- |
-| `sRGB - Display` (default), `Gamma 2.2 Rec.709 - Display`, and displays for Display P3, Rec.1886 and Rec.2100 | `ACES 2.0 - SDR 100 nits (Rec.709)` (default), `Un-tone-mapped`, `Video (colorimetric)`, `Raw` |
+| `sRGB - Display` (default), `Gamma 2.2 Rec.709 - Display`, and displays for Display P3, Rec.1886 and Rec.2100 | `ACES 2.0 - SDR 100 nits (Rec.709)` (the config's default), `Un-tone-mapped` (PrismRT's default), `Video (colorimetric)`, `Raw` |
+
+The built-in config is used when neither `$OCIO` nor `--ocio-config` names a config. With it and no view set, PrismRT uses `Un-tone-mapped`, so a written image matches usdview. A config of your own keeps its own default view. For the ACES 2.0 tone-mapped look, ask for the view: `--view "ACES 2.0 - SDR 100 nits (Rec.709)"` (Hydra: `prism:color:view`; Python: `view=`).
 
 For a plain gamma 2.2 image, use `--display "Gamma 2.2 Rec.709 - Display" --view Un-tone-mapped`.
 

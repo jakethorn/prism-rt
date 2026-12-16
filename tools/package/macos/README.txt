@@ -55,9 +55,9 @@ Colour
 PrismRT renders in linear Rec.709 by default (prism_render.sh --working-space
 acescg renders in ACEScg). usdview shows the image through OpenColorIO
 (Display > Color Management > openColorIO) with the Un-tone-mapped view on the
-sRGB display. The config's default view, ACES 2.0 SDR (used for the PNG/JPEG
-images of prism_render.sh), looks darker and less saturated in usdview than
-the Un-tone-mapped view. The
+sRGB display, and the PNG/JPEG images of prism_render.sh use the same view
+(with the built-in config; --view "ACES 2.0 - SDR 100 nits (Rec.709)" selects ACES
+2.0 SDR, which looks darker and less saturated in usdview). The
 OpenColorIO config is the one the OCIO environment variable names,
 ocio://studio-config-latest when it is unset (with your own config, usdview
 starts on that config's default view). Set
