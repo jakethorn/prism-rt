@@ -301,18 +301,41 @@ void WriteImage(std::string const &path, Image const &image,
                 warnings->push_back("'" + layer.name + "' is not written to " + path +
                                     " (only EXR holds other AOVs)");
     std::vector<float> encoded = source->pixels;
-    EncodeForDisplay(encoded.data(), pixels, channels, color);
+    // A float TIFF holds data like an EXR: scene-linear, no view. Only integer
+    // files are display-encoded.
+    const int fileBits = [&] {
+        int bits = 0;
+        for (auto const &attribute : image.oiioAttributes)
+            if (attribute.name == "oiio:BitsPerSample")
+                if (auto const *number = std::get_if<int>(&attribute.value)) bits = *number;
+        return bits;
+    }();
+    const std::string extension = Lower(std::filesystem::path(path).extension().string());
+    const bool floatFile = (extension == ".tif" || extension == ".tiff") && (fileBits == 0 || fileBits == 32);
+    if (!floatFile) EncodeForDisplay(encoded.data(), pixels, channels, color);
     // 8-bit formats hold no data window: a crop is written as its pixels.
     OIIO::ImageSpec spec(image.width, image.height, channels, OIIO::TypeDesc::FLOAT);
     // OpenImageIO applies the dither only where it converts to 8 bits; a data
     // layer never gets it.
-    if (source->color) spec.attribute("oiio:dither", 1);
+    if (source->color && !floatFile) spec.attribute("oiio:dither", 1);
     ApplyAttributes(spec, image.oiioAttributes, warnings);
-    if (!source->color) spec.erase_attribute("oiio:dither");
+    if (!source->color || floatFile) spec.erase_attribute("oiio:dither");
+    // The file's sample type follows oiio:BitsPerSample: the writers read the
+    // type of the spec, not the attribute, so a float spec would be stored as
+    // 8 bits whatever was asked. Float output (32) and the default keep the
+    // behaviour they had.
+    const int bits = spec.get_int_attribute("oiio:BitsPerSample", 0);
+    if (bits > 8 && bits <= 16) {
+        spec.set_format(OIIO::TypeDesc::UINT16);
+        spec.erase_attribute("oiio:dither"); // only 8-bit output is dithered
+    }
     if (channels == 4) {
         spec.alpha_channel = 3;
-        spec.attribute("oiio:UnassociatedAlpha", 1);
+        // Display-encoded colour is unassociated; linear float colour stays
+        // premultiplied, as in EXR.
+        if (!floatFile) spec.attribute("oiio:UnassociatedAlpha", 1);
     }
+    if (floatFile) spec.attribute("oiio:ColorSpace", color.workingSpace());
     Write(path, spec, encoded.data());
 }
 

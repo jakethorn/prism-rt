@@ -9,7 +9,8 @@ PrismRT --scene scene.usda --camera /World/Cam --view Un-tone-mapped --output ou
 ```
 
 - EXR files hold linear colour in the working space, without tone mapping.
-- PNG, JPEG and other 8-bit files use the sRGB display and the ACES 2.0 SDR view.
+- PNG, JPEG and other 8-bit files, and 16-bit PNG and TIFF (`oiio:BitsPerSample=16`), use the sRGB display and the ACES 2.0 SDR view.
+- A float TIFF (the default for `.tif` and `.tiff`, or `oiio:BitsPerSample=32`) holds the linear colour in the working space, like EXR, without the view.
 
 <figure class="pr-compare" markdown="span">
   ![A sunlit Paris street through the ACES 2.0 SDR view](images/guides/view_aces.jpg){ loading=lazy data-label="ACES 2.0 SDR" }
