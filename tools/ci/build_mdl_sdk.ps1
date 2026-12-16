@@ -188,9 +188,16 @@ $patchOut = Join-Path $Prefix "patches"
 if (Test-Path -LiteralPath $patchOut) { Remove-Item -LiteralPath $patchOut -Recurse -Force }
 
 # 6. Guard: the point of this build is that nothing imports the CUDA driver.
-$dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-if (-not $dumpbin) { throw "dumpbin.exe not found; cannot verify the build has no nvcuda import." }
+# dumpbin.exe sits next to the linker the build used, which its CMake cache names: the
+# Visual Studio that built the SDK, wherever it is installed (the Build Tools included).
+$linker = Select-String -LiteralPath (Join-Path $build "CMakeCache.txt") -Pattern '^CMAKE_LINKER:FILEPATH=(.+)$' -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+$dumpbin = if ($linker) {
+    Get-Item -LiteralPath (Join-Path (Split-Path -Parent $linker.Matches[0].Groups[1].Value) "dumpbin.exe") -ErrorAction SilentlyContinue
+}
+if (-not $dumpbin) {
+    throw "dumpbin.exe not found next to the build's linker (CMAKE_LINKER in $build\CMakeCache.txt); cannot verify the build has no nvcuda import."
+}
 $bad = @()
 Get-ChildItem (Join-Path $Prefix "bin") -Include *.dll, *.exe -Recurse | ForEach-Object {
     $deps = & $dumpbin.FullName /dependents $_.FullName
