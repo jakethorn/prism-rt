@@ -153,6 +153,7 @@ private:
     uint64_t m_devicePreparationEpoch = 0;
     std::chrono::steady_clock::time_point m_devicePreparationStart;
     std::shared_ptr<device::RenderDevice> m_previewDevice;
+    PreviewMeasurement m_previewMeasurement;  // render thread only
     int m_gpuPreviewDelayMs = 1000;
     int m_gpuPreviewThreads = 0;  // 0: a fraction of the cores
 

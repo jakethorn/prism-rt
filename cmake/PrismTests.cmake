@@ -677,6 +677,10 @@ add_executable(prism_session_progressive_test tests/unit/session/session_progres
 target_link_libraries(prism_session_progressive_test PRIVATE prism)
 add_test(NAME prism_session_progressive_test COMMAND prism_session_progressive_test)
 set_tests_properties(prism_session_progressive_test PROPERTIES ENVIRONMENT "${_prism_test_environment}" TIMEOUT 600)
+add_executable(prism_adaptive_preview_test tests/unit/session/adaptive_preview_test.cpp)
+target_include_directories(prism_adaptive_preview_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(prism_adaptive_preview_test PRIVATE prism)
+add_test(NAME prism_adaptive_preview_test COMMAND prism_adaptive_preview_test)
 # Incremental commits: what each dirty kind rebuilds, the spare revision
 # updated in place, renders against full rebuilds, commits beside
 # progressive renders. The core only.

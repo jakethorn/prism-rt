@@ -10,6 +10,7 @@
 // Internal: std and PrismRT types only (no USD).
 
 #include "camera/camera_rays.h"
+#include "core/internal_export.h"
 #include "device/adaptive_sampling.h"
 #include "device/denoiser.h"
 #include "device/device.h"
@@ -168,6 +169,24 @@ struct ProgressiveOutput {
     AovKind kind = AovKind::Unknown;
     bool bound = true;
 };
+
+// The last published preview, as adaptive preview sizes the next one.
+struct PreviewMeasurement {
+    bool valid = false;
+    bool gpu = false;              // the device that rendered it
+    double traceMilliseconds = 0.0;
+    double publicationMilliseconds = 0.0;
+    unsigned width = 0, height = 0;
+};
+
+// The long edge of the next preview. Publication copies the preview to the
+// full-size buffers, so its cost does not shrink with the preview: it is
+// taken off the budget and only the tracing is scaled (a camera preview over
+// a large viewport would otherwise shrink at every move down to the minimum).
+// A measurement from the other kind of device (the CPU preview that covers a
+// GPU's preparation) says nothing about this one.
+PRISM_INTERNAL_API int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseconds,
+                                                int maxDimension, bool gpu);
 
 // Statistics under the engine's mutex (the delegate reports them).
 struct ProgressiveStats {
