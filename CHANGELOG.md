@@ -4,6 +4,12 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- **Settings in usdview.** usdview's **Hydra Settings > More...** dialog, which has no scroll bar, shows only the everyday settings; **Prism > Render Settings...** shows every setting with one tab per group, search, choice lists and a per-setting default button, applied as it is edited. Other Hydra hosts also see the shorter descriptor list; every setting keeps its key, type and default and still works by its key, and the read-only `prism:device:settingDescriptors` lists them all as JSON ([docs/hydra.md](docs/hydra.md)).
+
 ## 1.0.0 - 2026-12-14
 
 The first public release.

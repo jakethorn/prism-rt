@@ -753,8 +753,10 @@ class UsdviewEnvironmentTest(unittest.TestCase):
         container.registerPlugins(registry, _Api(window, {}))
         container.configureView(registry, builder)
         self.assertEqual([(n, d) for n, d, _ in registry.commands],
-                         [("PrismContainer.environment", "Environment...")])
-        self.assertEqual(builder.menus, {"Prism": ["PrismContainer.environment"]})
+                         [("PrismContainer.environment", "Environment..."),
+                          ("PrismContainer.renderSettings", "Render Settings...")])
+        self.assertEqual(builder.menus, {"Prism": ["PrismContainer.environment",
+                                                   "PrismContainer.renderSettings"]})
 
 
 def QtCore_event(name):

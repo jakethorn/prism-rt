@@ -27,7 +27,7 @@ The first render of a scene compiles its materials and takes longer. While a GPU
 
 ### Settings
 
-**Renderer > Hydra Settings > More...** lists the settings by group. [Render settings](hydra_settings.md) describes them. Useful ones are:
+**Renderer > Hydra Settings > More...** shows the everyday settings, such as the samples, the device, denoising, the backdrop and the exposure; usdview lists them in one form without a scroll bar, so the others are left out there. **Prism > Render Settings...** shows every setting: one tab per group, a search box across all groups, a list of choices for the settings that have them and a **Default** button per setting. A change applies as it is made, and like one made in usdview's own dialog it takes precedence over the scene's `RenderSettings` prim. The window is available while PrismRT renders the viewport. [Render settings](hydra_settings.md) describes every setting. Useful ones are:
 
 | Setting | Use |
 | --- | --- |

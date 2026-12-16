@@ -251,13 +251,13 @@ std::vector<std::string> SplitTabs(std::string const &line)
     return parts;
 }
 
-// `settings`: the delegate's descriptors, in its order.
+// `settings`: every setting the delegate describes, in its order.
 int DumpSettings()
 {
     PrismTaskDelegate delegate;
     std::cout << "[\n";
     bool first = true;
-    for (auto const &descriptor : delegate.GetRenderSettingDescriptors()) {
+    for (auto const &descriptor : delegate.AllRenderSettingDescriptors()) {
         std::string type;
         const std::string value = ValueJson(descriptor.defaultValue, &type);
         std::cout << (first ? "" : ",\n") << "  {\"key\": " << Quote(descriptor.key.GetString())
@@ -326,7 +326,13 @@ int RunContractDump(int argc, char **argv)
         const std::string what = argc > 2 ? argv[2] : "";
         if (what == "settings" && argc == 3) return DumpSettings();
         if (what == "cli" && argc == 4) return DumpCli(argv[3]);
-        std::cerr << "usage: contract-dump settings | contract-dump cli PROBES\n";
+        // The value of prism:device:settingDescriptors (the usdview
+        // extension's settings window reads it).
+        if (what == "setting-descriptors" && argc == 3) {
+            std::cout << PrismTaskDelegate().SettingDescriptorsJson() << '\n';
+            return 0;
+        }
+        std::cerr << "usage: contract-dump settings | contract-dump setting-descriptors | contract-dump cli PROBES\n";
         return 1;
     } catch (std::exception const &e) {
         std::cerr << "contract-dump: " << e.what() << '\n';

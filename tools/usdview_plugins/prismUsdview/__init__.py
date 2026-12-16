@@ -43,6 +43,11 @@ Environment: the Prism menu's "Environment..." entry authors an HDR dome light
 in the session layer (see environment.py); it replaces the default dome and, by
 default, the stage's own dome lights while it is on.
 
+Render settings: usdview's Hydra Settings > More... dialog shows PrismRT's
+everyday settings (the delegate's descriptors); the Prism menu's "Render
+Settings..." window lists every setting by group, with search, while PrismRT
+renders the viewport (see render_settings.py).
+
 Metres per unit: Hydra does not pass the stage's metersPerUnit to render
 delegates, so the extension sets the renderer setting
 prism:materials:metersPerUnit to UsdGeom.GetStageMetersPerUnit of the open
@@ -64,7 +69,7 @@ from pxr.Usdviewq.plugin import PluginContainer
 from pxr.Usdviewq.qt import QtCore, QtGui, QtWidgets
 from pxr.Usdviewq.stageView import StageView
 
-from . import environment
+from . import environment, render_settings
 
 
 SETTING = "prism:selection:usdviewSelection"
@@ -699,11 +704,18 @@ class PrismContainer(PluginContainer):
             "PrismContainer.environment", "Environment...",
             environment.show_dialog,
             "Light the stage with an HDR/EXR dome light in the session layer")
+        self._render_settings = plugRegistry.registerCommandPlugin(
+            "PrismContainer.renderSettings", "Render Settings...",
+            render_settings.show_window,
+            "Every PrismRT render setting, by group, applied as it is edited")
 
     def configureView(self, plugRegistry, plugUIBuilder):
-        command = getattr(self, "_environment", None)
-        if command is not None:
-            plugUIBuilder.findOrCreateMenu("Prism").addItem(command)
+        menu = None
+        for name in ("_environment", "_render_settings"):
+            command = getattr(self, name, None)
+            if command is not None:
+                menu = menu or plugUIBuilder.findOrCreateMenu("Prism")
+                menu.addItem(command)
 
 
 Tf.Type.Define(PrismContainer)

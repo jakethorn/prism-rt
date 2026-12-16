@@ -131,75 +131,88 @@ inline constexpr char resourceRevision[] = "prism:materials:resourceRevision";
 // Set by hosts and read back, never authored: not in the table.
 inline constexpr char usdviewSelection[] = "prism:selection:usdviewSelection";
 inline constexpr char aovColorSpace[] = "prism:color:aovColorSpace";
+// Read only: every setting of the table as JSON (key, label, group, type,
+// default, choices, everyday), for host UIs that list them all.
+inline constexpr char settingDescriptors[] = "prism:device:settingDescriptors";
 } // namespace key
+
+// Where a setting is listed. Every setting is in the full list (the delegate's
+// settingDescriptors query, which the usdview extension's settings window reads,
+// and the contract); the everyday ones are also the descriptors hosts build
+// their own settings UIs from, which usdview shows unscrolled in one form.
+enum class List { full, everyday };
 
 struct Entry {
     size_t group; // index into kGroups
     const char* key;
     const char* label; // without the group's title
+    List list = List::full;
+    // The values of a string setting with a fixed set, comma-separated (null:
+    // free text or not a string).
+    const char* choices = nullptr;
 };
 
 // The settings, in the order the delegate lists them: by group, in the order of
 // kGroups, and within a group in the order the documentation reads them.
 inline constexpr Entry kTable[] = {
-    {0, key::samples, "Samples (maximum with adaptive sampling)"},
-    {0, key::seed, "Seed"},
-    {0, key::indirectClamp, "Indirect clamp (0 off)"},
+    {0, key::samples, "Samples (maximum with adaptive sampling)", List::everyday},
+    {0, key::seed, "Seed", List::everyday},
+    {0, key::indirectClamp, "Indirect clamp (0 off)", List::everyday},
     {0, key::directClamp, "Direct clamp (0 off)"},
     {0, key::sampleClamp, "Sample clamp (0 off)"},
-    {0, key::adaptiveThreshold, "Adaptive sampling threshold (0 off)"},
-    {0, key::adaptiveMinSamples, "Adaptive sampling minimum samples"},
-    {0, key::timeLimitSeconds, "Time limit (seconds, 0 none)"},
+    {0, key::adaptiveThreshold, "Adaptive sampling threshold (0 off)", List::everyday},
+    {0, key::adaptiveMinSamples, "Adaptive sampling minimum samples", List::everyday},
+    {0, key::timeLimitSeconds, "Time limit (seconds, 0 none)", List::everyday},
     {0, key::pixelCenters, "Camera rays through pixel centers"},
     {0, key::sobolGroups, "Sobol sample groups (at least 4)"},
 
-    {1, key::maxDepth, "Maximum depth"},
-    {1, key::rouletteDepth, "Roulette depth"},
+    {1, key::maxDepth, "Maximum depth", List::everyday},
+    {1, key::rouletteDepth, "Roulette depth", List::everyday},
     {1, key::neeMinProbability, "Minimum NEE probability (0 always samples)"},
     {1, key::neeFromDepth, "Probabilistic NEE from depth"},
-    {1, key::lightSelection, "Light selection (all, spatial, power)"},
-    {1, key::environmentSampling, "Environment sampling"},
+    {1, key::lightSelection, "Light selection (all, spatial, power)", List::full, "all,spatial,power"},
+    {1, key::environmentSampling, "Environment sampling", List::full, "mis,bsdf"},
     {1, key::mediumGuiding, "Boundary probes in media"},
     {1, key::emissiveSphereNee, "Emissive spheres as lights"},
     {1, key::separateDome, "Dome sampled besides one other light"},
     {1, key::domeFolding, "Dome samples folded above opaque surfaces"},
-    {1, key::mnee, "Manifold NEE through smooth glass (auto, on, off)"},
-    {1, key::causticPass, "Caustic pass: light tracing to the camera (auto, on, off)"},
-    {1, key::rouletteMode, "Russian roulette (clamped, unclamped)"},
-    {1, key::domeCameraVisibility, "Dome light camera visibility"},
+    {1, key::mnee, "Manifold NEE through smooth glass (auto, on, off)", List::everyday, "auto,on,off"},
+    {1, key::causticPass, "Caustic pass: light tracing to the camera (auto, on, off)", List::everyday, "auto,on,off"},
+    {1, key::rouletteMode, "Russian roulette (clamped, unclamped)", List::full, "clamped,unclamped"},
+    {1, key::domeCameraVisibility, "Dome light camera visibility", List::everyday},
 
-    {2, key::subdivisionLevel, "Subdivision level"},
+    {2, key::subdivisionLevel, "Subdivision level", List::everyday},
     {2, key::subdivisionMaxFaces, "Subdivision faces per mesh"},
     {2, key::subdivisionBudgetFaces, "Subdivision faces per scene"},
     {2, key::displacementLevel, "Displacement subdivision level"},
     {2, key::displacementMaxFaces, "Displacement faces per mesh"},
-    {2, key::sharedTangents, "Share tangents between mesh corners (off, auto, on)"},
-    {2, key::bvhQuality, "CPU BVH build quality (auto, low, medium, high)"},
+    {2, key::sharedTangents, "Share tangents between mesh corners (off, auto, on)", List::full, "off,auto,on"},
+    {2, key::bvhQuality, "CPU BVH build quality (auto, low, medium, high)", List::full, "auto,low,medium,high"},
     {2, key::honorDoubleSided, "Honor doubleSided (cull back faces)"},
     {2, key::sphereBatching, "Sphere batching (experimental)"},
     {2, key::hiddenGeometryBudgetMiB, "Hidden geometry budget (MiB, 0 unlimited)"},
-    {2, key::motionBlur, "Motion blur (CPU, Vulkan and Metal)"},
-    {2, key::backdrop, "Studio backdrop (none, light, dark)"},
-    {2, key::backdropShape, "Backdrop shape (cyclorama, wall)"},
-    {2, key::backdropUpAxis, "Backdrop up axis (y, z; hosts pass the stage's)"},
+    {2, key::motionBlur, "Motion blur (CPU, Vulkan and Metal)", List::everyday},
+    {2, key::backdrop, "Studio backdrop (none, light, dark)", List::everyday, "none,light,dark"},
+    {2, key::backdropShape, "Backdrop shape (cyclorama, wall)", List::everyday, "cyclorama,wall"},
+    {2, key::backdropUpAxis, "Backdrop up axis (y, z; hosts pass the stage's)", List::full, "y,z"},
     {2, key::backdropAzimuth, "Backdrop turn about the up axis, degrees"},
 
-    {3, key::textureFiltering, "Texture filtering"},
-    {3, key::sssFallback, "SSS renders as diffuse"},
-    {3, key::materialxRepairs, "MaterialX repairs (all, none, -name,+name)"},
-    {3, key::untaggedColors, "Untagged colours (lin_rec709, working)"},
-    {3, key::compileMode, "Material compile mode (auto, class, shared)"},
+    {3, key::textureFiltering, "Texture filtering", List::everyday, "filtered,bilinear"},
+    {3, key::sssFallback, "SSS renders as diffuse", List::everyday},
+    {3, key::materialxRepairs, "MaterialX repairs (all, none, -name,+name)", List::everyday},
+    {3, key::untaggedColors, "Untagged colours (lin_rec709, working)", List::full, "lin_rec709,working"},
+    {3, key::compileMode, "Material compile mode (auto, class, shared)", List::full, "auto,class,shared"},
     {3, key::refoldDelay, "Quiet time before edited materials fold again (s, 0 never)"},
     {3, key::gpuTextureBudgetMiB, "GPU texture budget (MiB, 0 automatic)"},
     {3, key::gpuTexturePrecision, "GPU texture precision (8, 16 bits)"},
-    {3, key::gpuTextureFilter, "GPU texture filter (hardware, reference)"},
+    {3, key::gpuTextureFilter, "GPU texture filter (hardware, reference)", List::full, "hardware,reference"},
     {3, key::textureStreaming, "GPU texture streaming"},
     {3, key::textureStreamingPrepass, "Settle streamed textures before rendering"},
-    {3, key::mediaUnits, "Media units (scene, auto)"},
+    {3, key::mediaUnits, "Media units (scene, auto)", List::full, "scene,auto"},
     {3, key::metersPerUnit, "Metres per scene unit of auto media units (0: the scene's)"},
     {3, key::resourceRevision, "Resource revision"},
 
-    {4, key::deviceType, "Device (auto, cpu, vulkan, metal)"},
+    {4, key::deviceType, "Device (auto, cpu, vulkan, metal)", List::everyday, "auto,cpu,vulkan,metal"},
     {4, key::cacheEnabled, "Use the persistent caches"},
     {4, key::cacheBudgetGB, "Scene cache budget (GiB, 0 default)"},
     {4, key::shaderCacheBudgetGB, "Shader cache budget (GiB, 0 default)"},
@@ -208,31 +221,31 @@ inline constexpr Entry kTable[] = {
     {4, key::shaderCacheMaxAgeDays, "Shader cache maximum age (days, 0 none, -1 default)"},
     {4, key::cacheRecentUseHours, "Cache recent-use grace (hours, 0 none, -1 default)"},
     {4, key::cacheMinFreeGB, "Free space the caches leave (GiB, 0 default)"},
-    {4, key::backgroundPreparation, "Background preparation (off, publish, full)"},
-    {4, key::gpuPreparationPreview, "CPU preview while the GPU prepares"},
+    {4, key::backgroundPreparation, "Background preparation (off, publish, full)", List::full, "off,publish,full"},
+    {4, key::gpuPreparationPreview, "CPU preview while the GPU prepares", List::everyday},
     {4, key::gpuPreparationPreviewMaxMiB, "CPU preview scene limit (MiB, 0 unlimited)"},
 
-    {5, key::denoiseEnabled, "Denoise the displayed colour"},
-    {5, key::denoiseInterval, "Denoise every N passes"},
-    {5, key::denoiseQuality, "Denoise quality (fast, balanced, high)"},
+    {5, key::denoiseEnabled, "Denoise the displayed colour", List::everyday},
+    {5, key::denoiseInterval, "Denoise every N passes", List::everyday},
+    {5, key::denoiseQuality, "Denoise quality (fast, balanced, high)", List::everyday, "fast,balanced,high"},
     {5, key::denoisePrefilter, "Denoise the albedo and normal first"},
 
-    {6, key::adaptivePreview, "Adaptive preview"},
-    {6, key::previewTargetMs, "Preview target (ms)"},
+    {6, key::adaptivePreview, "Adaptive preview", List::everyday},
+    {6, key::previewTargetMs, "Preview target (ms)", List::everyday},
     {6, key::previewMaxDimension, "Preview maximum dimension (0 automatic)"},
     {6, key::refinementDelayMs, "Refinement delay (ms)"},
 
-    {7, key::selectionOutline, "Selection outline"},
+    {7, key::selectionOutline, "Selection outline", List::everyday},
     {7, key::selectionOutlineRadius, "Selection outline radius"},
     {7, key::selectionUseHostSettings, "Use host selection settings"},
 
     {8, key::colorConfig, "OpenColorIO config (empty: $OCIO, else the studio config)"},
     {8, key::colorWorkingSpace, "Working space (empty: renderingColorSpace, else lin_rec709)"},
     {8, key::colorDisplay, "Display (empty: the config's default; recorded only)"},
-    {8, key::colorView, "View (empty: the display's default; recorded only)"},
+    {8, key::colorView, "View (empty: the display's default; recorded only)", List::everyday},
     {8, key::colorOutputSpace,
      "AOV output space (empty or working: the working space)"},
-    {8, key::exposure, "Exposure (stops, on top of the camera's)"},
+    {8, key::exposure, "Exposure (stops, on top of the camera's)", List::everyday},
     {8, key::renderingColorSpace, "Rendering color space (below the settings prim's; empty: lin_rec709)"},
 };
 
@@ -265,7 +278,8 @@ inline std::string_view SettingOfAttribute(std::string_view name)
 inline std::string UnknownSettingMessage(std::string_view name)
 {
     if (name.substr(0, 6) != "prism:" || Find(SettingOfAttribute(name))) return {};
-    if (name == key::usdviewSelection || name == key::aovColorSpace) return {};
+    if (name == key::usdviewSelection || name == key::aovColorSpace || name == key::settingDescriptors)
+        return {};
     return "unknown render setting " + std::string(name) +
            "; ignored (settings are named prism:<group>:<name>)";
 }

@@ -35,8 +35,10 @@
 #include "pxr/usd/sdf/assetPath.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <mutex>
 #include <limits>
@@ -134,6 +136,7 @@ TfToken const _exposure(prism::settings::key::exposure);
 TfToken const _renderingColorSpace(prism::settings::key::renderingColorSpace);
 // Read-only: the OCIO name of the colour space the colour AOV is in.
 TfToken const _colorAovSpace(prism::settings::key::aovColorSpace);
+TfToken const _settingDescriptors(prism::settings::key::settingDescriptors);
 
 // A number of any numeric type (authored attributes may be float, double or
 // int64), as the CLI reads the RenderSettings prim. A value the type cannot
@@ -248,9 +251,48 @@ prism::color::UntaggedColorPolicy _UntaggedColorsFrom(VtValue const &v, prism::c
                 text.c_str());
     return policy;
 }
+
+std::string _JsonString(std::string_view text)
+{
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\', out += c;
+        else if (static_cast<unsigned char>(c) < 0x20) {
+            char escaped[8];
+            std::snprintf(escaped, sizeof(escaped), "\\u%04x", static_cast<unsigned char>(c));
+            out += escaped;
+        } else out += c;
+    }
+    return out + "\"";
 }
 
-HdRenderSettingDescriptorList PrismTaskDelegate::GetRenderSettingDescriptors() const
+// A descriptor's default as JSON, and its type: bool, int, float or string.
+std::string _JsonValue(VtValue const &value, std::string *type)
+{
+    if (value.IsHolding<bool>()) {
+        *type = "bool";
+        return value.UncheckedGet<bool>() ? "true" : "false";
+    }
+    if (value.IsHolding<int>()) {
+        *type = "int";
+        return std::to_string(value.UncheckedGet<int>());
+    }
+    if (value.IsHolding<float>()) {
+        *type = "float";
+        const float f = value.UncheckedGet<float>();
+        if (!std::isfinite(f)) return "null";
+        char text[32];
+        const auto end = std::to_chars(text, text + sizeof(text), f).ptr;
+        return std::string(text, end);
+    }
+    *type = "string";
+    return _JsonString(value.IsHolding<std::string>() ? value.UncheckedGet<std::string>() : std::string());
+}
+}
+
+// Every setting of the table, in its order: what hosts listing all settings
+// (the usdview extension's settings window), the resets and the contract read.
+HdRenderSettingDescriptorList PrismTaskDelegate::AllRenderSettingDescriptors() const
 {
     // Defaults shared with the CLI (render_defaults.h); those with an
     // environment variable take its value. The keys, labels and order come
@@ -359,6 +401,50 @@ HdRenderSettingDescriptorList PrismTaskDelegate::GetRenderSettingDescriptors() c
     return list;
 }
 
+// The everyday settings only (List::everyday): hosts such as usdview show
+// the descriptors in one unscrolled form. The others keep working through
+// SetRenderSetting, RenderSettings prims and AllRenderSettingDescriptors.
+HdRenderSettingDescriptorList PrismTaskDelegate::GetRenderSettingDescriptors() const
+{
+    HdRenderSettingDescriptorList list;
+    for (HdRenderSettingDescriptor &descriptor : AllRenderSettingDescriptors()) {
+        const prism::settings::Entry *entry = prism::settings::Find(descriptor.key.GetString());
+        if (entry && entry->list == prism::settings::List::everyday) list.push_back(std::move(descriptor));
+    }
+    return list;
+}
+
+std::string PrismTaskDelegate::SettingDescriptorsJson() const
+{
+    std::string json = "[";
+    bool first = true;
+    for (HdRenderSettingDescriptor const &descriptor : AllRenderSettingDescriptors()) {
+        const prism::settings::Entry *entry = prism::settings::Find(descriptor.key.GetString());
+        if (!entry) continue;
+        std::string type;
+        const std::string value = _JsonValue(descriptor.defaultValue, &type);
+        json += first ? "\n" : ",\n";
+        first = false;
+        json += "{\"key\": " + _JsonString(entry->key) + ", \"group\": " +
+                _JsonString(prism::settings::kGroups[entry->group].title) + ", \"label\": " +
+                _JsonString(entry->label) + ", \"type\": " + _JsonString(type) + ", \"default\": " + value +
+                ", \"everyday\": " + (entry->list == prism::settings::List::everyday ? "true" : "false") +
+                ", \"choices\": [";
+        if (entry->choices) {
+            std::string_view rest(entry->choices);
+            bool firstChoice = true;
+            while (!rest.empty()) {
+                const size_t comma = rest.find(',');
+                json += (firstChoice ? "" : ", ") + _JsonString(rest.substr(0, comma));
+                firstChoice = false;
+                rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+            }
+        }
+        json += "]}";
+    }
+    return json + "\n]";
+}
+
 VtValue PrismTaskDelegate::GetRenderSetting(TfToken const &key) const
 {
     prism::hydra::RenderSettings s = _CurrentSettings();
@@ -452,6 +538,7 @@ VtValue PrismTaskDelegate::GetRenderSetting(TfToken const &key) const
     if (key == _exposure) return VtValue(s.exposure);
     if (key == _renderingColorSpace)
         return VtValue(s.renderingColorSpaceSetting);
+    if (key == _settingDescriptors) return VtValue(SettingDescriptorsJson());
     if (key == _colorAovSpace)
         return VtValue(_bridge ? _bridge->GetOutputColorSpace() : std::string());
     if (key == _selectionOutline)
@@ -482,7 +569,7 @@ void PrismTaskDelegate::SetRenderSetting(TfToken const &key, VtValue const &valu
             const auto authored = _authoredSettings.find(name);
             if (authored != _authoredSettings.end()) _SetSetting(key, authored->second);
             else
-                for (const auto &descriptor : GetRenderSettingDescriptors())
+                for (const auto &descriptor : AllRenderSettingDescriptors())
                     if (descriptor.key == key) {
                         _SetSetting(key, descriptor.defaultValue);
                         break;
@@ -952,7 +1039,7 @@ void PrismTaskDelegate::_SyncAuthoredSettings()
             _bridge->SetSettings(s);
         }
     }
-    for (const auto& descriptor : GetRenderSettingDescriptors()) {
+    for (const auto& descriptor : AllRenderSettingDescriptors()) {
         const auto key = descriptor.key.GetString();
         if (_authoredSettings.count(key) && !authored.count(key) && !_hostSettings.count(key))
             _SetSetting(descriptor.key, descriptor.defaultValue);
