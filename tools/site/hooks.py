@@ -113,7 +113,7 @@ def downloads_html(version, root):
                'aria-label="prismrt on PyPI"><code>pip install prismrt</code></a>'
                '<button type="button" class="pr-chip__copy" data-clipboard-text="pip install prismrt" '
                'title="Copy" aria-label="Copy the install command"></button></span></span></p>')
-    out.append('<p class="pr-downloads__row"><span>Also</span> '
+    out.append('<p class="pr-downloads__row pr-downloads__row--end">'
                '<a class="pr-sb" href="%sSHA256SUMS.txt">SHA256SUMS</a> '
                '<a class="pr-sb" href="%s/releases/tag/v%s">All release files</a></p>' % (base, GITHUB, version))
     out.append("</div>")
