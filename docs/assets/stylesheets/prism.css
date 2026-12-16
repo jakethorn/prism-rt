@@ -61,7 +61,7 @@ body[data-md-color-scheme="slate"] {
   --pr-link-active: var(--pr-blue-100);
   --pr-focus: var(--pr-blue-300);
 
-  --md-default-bg-color: var(--pr-bg);
+  --md-default-bg-color: var(--pr-on-link);
   --md-default-fg-color: var(--pr-text);
   --md-default-fg-color--light: var(--pr-muted);
   --md-default-fg-color--lighter: #6f7686;
@@ -109,7 +109,7 @@ body[data-md-color-scheme="default"] {
   --pr-link-active: var(--pr-blue-900);
   --pr-focus: var(--pr-blue-700);
 
-  --md-default-bg-color: var(--pr-bg);
+  --md-default-bg-color: var(--pr-on-link);
   --md-default-fg-color: var(--pr-text);
   --md-default-fg-color--light: var(--pr-muted);
   --md-default-fg-color--lighter: #6a7186;
@@ -1675,7 +1675,7 @@ body:has(.pr-404) .md-main {
 .pr-404 .pr-btn--primary {
   background: var(--pr-text);
   border-color: var(--pr-text);
-  color: var(--pr-bg);
+  color: var(--pr-on-link);
 }
 .pr-404 .pr-btn--primary:hover {
   background: var(--pr-muted);
@@ -1725,6 +1725,12 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
 
 /* Downloads: one button per package (tools/site/hooks.py writes the markup),
    on the home page and the Install page. */
+.pr-downloads {
+  --pr-on-link: #ffffff;
+}
+[data-md-color-scheme="slate"] .pr-downloads {
+  --pr-on-link: #0b0c10;
+}
 .pr-downloads__version {
   margin: 0 0 0.6rem;
   color: var(--pr-muted);
@@ -1733,9 +1739,10 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
 .md-typeset .pr-downloads ul,
 .pr-downloads ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: 0.7rem;
   margin: 0 0 0.9rem;
+  margin-inline-start: 0;
   padding: 0;
   list-style: none;
 }
@@ -1747,21 +1754,35 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
 .pr-downloads a.pr-dl {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  align-items: center;
+  gap: 0.8rem;
   box-sizing: border-box;
   height: 100%;
-  padding: 0.8rem 1rem;
+  padding: 0.9rem 1rem;
   border: 1px solid var(--pr-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--pr-surface);
   color: var(--pr-text);
   text-decoration: none;
 }
-.pr-downloads a.pr-dl strong {
-  font-size: 0.95rem;
+.pr-dl__icon {
+  flex: none;
+  box-sizing: content-box;
+  padding: 0.6rem;
+  border-radius: 10px;
+  background: var(--pr-surface-2);
+  color: var(--pr-link);
 }
-.pr-downloads a.pr-dl span {
+.pr-dl__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.pr-downloads a.pr-dl strong {
+  font-size: 1.05rem;
+}
+.pr-downloads a.pr-dl .pr-dl__text span {
   color: var(--pr-muted);
   font-size: 0.72rem;
 }
@@ -1770,18 +1791,34 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
   border-color: var(--pr-link);
   background: var(--pr-surface-2);
 }
+.pr-downloads a.pr-dl:hover .pr-dl__icon,
+.pr-downloads a.pr-dl:focus-visible .pr-dl__icon {
+  background: var(--pr-link);
+  color: var(--pr-on-link);
+}
+.pr-downloads a.pr-dl:focus-visible {
+  outline: 2px solid var(--pr-focus);
+  outline-offset: 2px;
+}
 .pr-downloads a.pr-dl--mine {
   border-color: var(--pr-link);
   box-shadow: inset 0 0 0 1px var(--pr-link);
 }
+.pr-downloads a.pr-dl--mine .pr-dl__icon {
+  background: var(--pr-link);
+  color: var(--pr-on-link);
+}
 .pr-dl__tag {
   position: absolute;
   top: 0.55rem;
-  right: 0.7rem;
+  right: 0.8rem;
   color: var(--pr-link);
   font-size: 0.68rem;
   font-style: normal;
   font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pr-downloads a.pr-dl, .pr-dl__icon { transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
 }
 .pr-downloads__row {
   margin: 0.35rem 0;

@@ -117,6 +117,8 @@ The packages with usdview (Windows, macOS and Linux) also bundle a private Pytho
 
 The scenes, materials and images bundled in the tree that come from other projects (the Standard Shader Ball, CC BY 4.0, and a MaterialX example material, Apache-2.0) are listed with their sources in [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md) and [resources/shaderball/ATTRIBUTION.md](resources/shaderball/ATTRIBUTION.md).
 
+The project site (not part of the packages) uses three icons from [Tabler Icons](https://tabler.io/icons) (`brand-windows`, `brand-apple`, `brand-linux`), MIT, Copyright (c) 2020-2026 Pawel Kuna. The icons and the licence text are in `overrides/.icons/tabler/`.
+
 ## Tools used only to build
 
 Not distributed: CMake, Visual Studio, Git, ISPC (to build Open Image Denoise), clang 12 (to build the MDL SDK's bitcode libraries), Python with the packages in `tools/deps.json` (the tests and usdview) and MkDocs with Material for MkDocs (the project site, `tools/site/requirements.txt`).

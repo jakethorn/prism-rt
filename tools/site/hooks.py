@@ -68,37 +68,51 @@ def release_version(root):
     return base.group(1) + (suffix.group(1) if suffix else "")
 
 
-_PACKAGES = (  # (OS key for the script, name, what it holds, file suffix)
-    ("windows", "Windows", "x86_64 &middot; usdview and command line", "windows-x86_64.zip"),
-    ("linux", "Linux", "x86_64 &middot; usdview and command line", "linux-x86_64.tar.gz"),
-    ("", "Linux, command line", "x86_64 &middot; command line and Python, no usdview", "linux-x86_64-cli.tar.gz"),
-    ("macos", "macOS", "Apple silicon &middot; usdview and command line", "macos-arm64.tar.gz"),
+_PACKAGES = (  # (OS key for the script and the icon, name, what it holds, file suffix)
+    ("windows", "Windows", "x86_64 &middot; usdview and command line &middot; .zip", "windows-x86_64.zip"),
+    ("linux", "Linux", "x86_64 &middot; usdview and command line &middot; .tar.gz", "linux-x86_64.tar.gz"),
+    ("macos", "macOS", "Apple silicon &middot; usdview and command line &middot; .tar.gz", "macos-arm64.tar.gz"),
 )
-_WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS, Apple silicon", "macos-arm64"))
+_ICONS = {"windows": "brand-windows", "linux": "brand-linux", "macos": "brand-apple"}
 
 
-def downloads_html(version):
-    """The download area: one button per package, the wheel bundles, checksums and release notes."""
+def _icon(root, name):
+    """A vendored Tabler icon (overrides/.icons/tabler/) as inline SVG, decorative."""
+    with open(os.path.join(root, "overrides", ".icons", "tabler", name + ".svg"), encoding="utf-8") as fh:
+        svg = re.sub(r"<!--.*?-->\s*", "", fh.read(), flags=re.S)
+    svg = re.sub(r"\s+", " ", svg).replace('width="24" height="24"', 'width="28" height="28"', 1)
+    return svg.replace("<svg ", '<svg class="pr-dl__icon" aria-hidden="true" focusable="false" ', 1)
+_WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS", "macos-arm64"))
+
+
+def downloads_html(version, root):
+    """The download area: one button per system, the pip line and the other release files."""
     base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
     out = ['<div class="pr-downloads" id="download">',
            '<p class="pr-downloads__version">Version %s</p>' % version,
            '<ul class="pr-downloads__main">']
     for key, name, what, suffix in _PACKAGES:
-        out.append('<li><a class="pr-dl" href="%s%s"%s><strong>%s</strong><span>%s</span></a></li>'
-                   % (base, suffix, ' data-os="%s"' % key if key else "", name, what))
+        out.append('<li><a class="pr-dl" href="%s%s" data-os="%s" aria-label="Download PrismRT for %s">%s'
+                   '<span class="pr-dl__text"><strong>%s</strong><span>%s</span></span></a></li>'
+                   % (base, suffix, key, name, _icon(root, _ICONS[key]), name, what))
     out.append("</ul>")
-    out.append('<p class="pr-downloads__row"><span>Python wheels, all four of a platform in one zip:</span> '
-               + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
-               + "</p>")
     out.append('<p class="pr-downloads__row"><span>From PyPI:</span> <code>pip install prismrt</code></p>')
-    out.append('<p class="pr-downloads__row"><a href="%sSHA256SUMS.txt">SHA256SUMS</a> '
-               '<a href="%s/releases/tag/v%s">Release notes</a> '
-               '<a href="%s/releases">All releases</a></p>' % (base, GITHUB, version, GITHUB))
+    out.append('<p class="pr-downloads__row pr-downloads__other"><span>Other downloads:</span> '
+               '<a href="%slinux-x86_64-cli.tar.gz">Linux, command line only</a> '
+               % base
+               + "Python wheels: "
+               + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
+               + ' <a href="%sSHA256SUMS.txt">SHA256SUMS</a> <a href="%s/releases/tag/v%s">Release notes</a></p>'
+               % (base, GITHUB, version))
     out.append("</div>")
     return "\n".join(out)
 
 
 _DOWNLOADS_MARK = "{{ downloads }}"
+
+
+def _repo_root_of(config):
+    return os.path.dirname(os.path.abspath(config.config_file_path))
 
 
 def on_config(config):
@@ -132,7 +146,7 @@ def on_env(env, config, files):
         return highlight(text.strip(), get_lexer_by_name(language), HtmlFormatter(nowrap=True)).rstrip()
 
     env.filters["pr_code"] = code
-    env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"])
+    env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"], _repo_root_of(config))
     return env
 
 
@@ -295,7 +309,7 @@ def _from_root(target):
 
 def on_page_markdown(markdown, page, config, files):
     base = page.file.src_uri
-    markdown = markdown.replace(_DOWNLOADS_MARK, downloads_html(config.extra["version"]))
+    markdown = markdown.replace(_DOWNLOADS_MARK, downloads_html(config.extra["version"], _repo_root_of(config)))
     if base in _ROOT_PAGES:
         # Read the file here, so that its links are rewritten with the page's.
         with open(os.path.join(_repo_root, _ROOT_PAGES[base]), encoding="utf-8") as fh:
