@@ -297,11 +297,17 @@ ProgressiveEngine::PreparationOutcome ProgressiveEngine::PrepareOrPreview(
     if (!eligible)
         return PrepareRenderDevice(device, prepared, target) ? PreparationOutcome::Ready
                                                              : PreparationOutcome::Stopped;
-    // Fast (cached) preparations never start the CPU preview.
+    // Fast (cached) preparations never start the CPU preview: the first
+    // frame waits a little for the GPU rather than build the CPU device's
+    // scene for an image the GPU replaces at once. Once the host interacts
+    // (a stop ended that wait, such as a camera move), the user is waiting
+    // for an image: the frames after it preview at once.
+    const bool interacted = m_previewWaitStoppedEpoch == m_devicePreparationEpoch;
     const auto deadline = m_devicePreparationStart + std::chrono::milliseconds(m_gpuPreviewDelayMs);
-    while (std::chrono::steady_clock::now() < deadline) {
+    while (!interacted && std::chrono::steady_clock::now() < deadline) {
         if (target.StopRequested()) {
             ++devicePreparationsInterrupted;
+            m_previewWaitStoppedEpoch = m_devicePreparationEpoch;
             return PreparationOutcome::Stopped;
         }
         if (AdvanceDevicePreparation(device, prepared)) return PreparationOutcome::Ready;

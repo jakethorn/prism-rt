@@ -155,6 +155,9 @@ private:
     std::shared_ptr<device::RenderDevice> m_previewDevice;
     PreviewMeasurement m_previewMeasurement;  // render thread only
     int m_gpuPreviewDelayMs = 1000;
+    // The preparation whose wait for m_gpuPreviewDelayMs a stop ended (the
+    // host's interaction): later frames of it preview at once.
+    uint64_t m_previewWaitStoppedEpoch = ~uint64_t(0);
     int m_gpuPreviewThreads = 0;  // 0: a fraction of the cores
 
     // The accumulation (render thread only).
