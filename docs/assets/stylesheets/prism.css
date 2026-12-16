@@ -1969,7 +1969,7 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
   border: 1px solid var(--pr-border);
   border-radius: 999px;
   color: var(--pr-muted);
-  font-size: 0.4em;
+  font-size: 0.55em;
   font-weight: 400;
   vertical-align: middle;
 }
@@ -2002,4 +2002,67 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
 .pr-downloads a.pr-sb:focus-visible {
   outline: 2px solid var(--pr-focus);
   outline-offset: 2px;
+}
+
+.pr-chipwrap {
+  display: inline-flex;
+  margin-left: 0.4rem;
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--pr-border);
+}
+.pr-chip {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--pr-border);
+  border-radius: 6px;
+  background: var(--pr-surface);
+}
+.pr-downloads a.pr-chip__text {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.65rem;
+  color: var(--pr-text);
+}
+.pr-downloads a.pr-chip__text code {
+  background: none;
+  padding: 0;
+  font-size: 0.68rem;
+  color: inherit;
+}
+.pr-downloads a.pr-chip__text:hover code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pr-chip__copy {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  border: 0;
+  border-left: 1px solid var(--pr-border);
+  background: transparent;
+  color: var(--pr-text);
+  cursor: pointer;
+}
+.pr-chip__copy::before {
+  content: "";
+  width: 0.8rem; height: 0.8rem;
+  background: currentColor;
+  -webkit-mask: var(--md-clipboard-icon) center / contain no-repeat;
+  mask: var(--md-clipboard-icon) center / contain no-repeat;
+}
+.pr-chip__copy:hover {
+  background: var(--pr-surface-2);
+}
+.pr-chip__text:focus-visible,
+.pr-chip__copy:focus-visible {
+  outline: 2px solid var(--pr-focus);
+  outline-offset: -2px;
+}
+@media (max-width: 44rem) {
+  .pr-chipwrap {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
 }

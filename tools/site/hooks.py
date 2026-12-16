@@ -104,12 +104,15 @@ def downloads_html(version, root):
                    '<span class="pr-dl__what">%s</span></span></a></li>'
                    % (base, suffix, key, label, label, _icon(root, _ICONS[key]), name, _SHORT_ARCH[key], what))
     out.append("</ul>")
-    out.append('<p class="pr-downloads__row"><span>From PyPI</span> <code>pip install prismrt</code></p>')
     out.append('<p class="pr-downloads__row"><span>Python wheels</span> '
                + " ".join('<a class="pr-sb" href="%spython-%s.zip">%s%s</a>'
                           % (base, bundle, _icon(root, _ICONS[key], 14, "pr-sb__icon"), name)
                           for key, name, bundle in _WHEEL_BUNDLES)
-               + "</p>")
+               + ' <span class="pr-chipwrap"><span class="pr-chip">'
+               '<a class="pr-chip__text" href="https://pypi.org/project/prismrt/" title="prismrt on PyPI" '
+               'aria-label="prismrt on PyPI"><code>pip install prismrt</code></a>'
+               '<button type="button" class="pr-chip__copy" data-clipboard-text="pip install prismrt" '
+               'title="Copy" aria-label="Copy the install command"></button></span></span></p>')
     out.append('<p class="pr-downloads__row"><span>Also</span> '
                '<a class="pr-sb" href="%sSHA256SUMS.txt">SHA256SUMS</a> '
                '<a class="pr-sb" href="%s/releases/tag/v%s">All release files</a></p>' % (base, GITHUB, version))
