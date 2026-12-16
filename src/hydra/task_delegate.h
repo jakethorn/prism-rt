@@ -64,7 +64,8 @@ public:
 
     HdRenderSettingDescriptorList GetRenderSettingDescriptors() const override;
     // Every setting of the table (GetRenderSettingDescriptors lists only the
-    // everyday ones): the resets, the contract and hosts listing them all.
+    // everyday ones when PRISM_HYDRA_SETTINGS=basic): the resets, the contract
+    // and hosts listing them all.
     HdRenderSettingDescriptorList AllRenderSettingDescriptors() const;
     // AllRenderSettingDescriptors as JSON, with each setting's group, label and
     // choices: the value of the read-only prism:device:settingDescriptors.

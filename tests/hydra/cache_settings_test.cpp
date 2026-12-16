@@ -81,8 +81,9 @@ int main(int argc, char **argv)
             throw std::runtime_error("PrismRT plugin not loaded");
 
         // The full settings list a host reads through the engine (the
-        // policy's settings are not everyday ones, so the descriptors leave
-        // them out): every setting of the policy, with the shared defaults.
+        // policy's settings are not everyday ones, so the basic descriptor
+        // list leaves them out): every setting of the policy, with the shared
+        // defaults.
         const VtValue list = engine.GetRendererSetting(TfToken(prism::settings::key::settingDescriptors));
         const std::string json = list.IsHolding<std::string>() ? list.UncheckedGet<std::string>() : std::string();
         Check(!json.empty(), "the engine does not return prism:device:settingDescriptors");

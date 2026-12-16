@@ -13,7 +13,7 @@ def RenderSettings "Final" {
 
 A `prism:` attribute that is not a setting is ignored with a warning. With the CLI's `--strict` it is an error.
 
-Hydra hosts build their settings UI from the delegate's descriptors, which list the everyday settings. Every setting still works in any host by its key. In usdview, **Prism > Render Settings...** lists all of them; other hosts can read the full list, as JSON with each setting's group, label, type, default and choices, from the read-only setting `prism:device:settingDescriptors`.
+Hydra hosts build their settings UI from the delegate's descriptors, which list every setting; with `PRISM_HYDRA_SETTINGS=basic` (the usdview launchers set it) they list only the everyday settings. Every setting works in any host by its key either way. In usdview, **Prism > Render Settings...** lists all of them; other hosts can read the full list, as JSON with each setting's group, label, type, default and choices, from the read-only setting `prism:device:settingDescriptors`.
 
 The **Change** column tells what a Hydra viewport does when the setting changes:
 

@@ -36,7 +36,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -401,11 +403,29 @@ HdRenderSettingDescriptorList PrismTaskDelegate::AllRenderSettingDescriptors() c
     return list;
 }
 
-// The everyday settings only (List::everyday): hosts such as usdview show
-// the descriptors in one unscrolled form. The others keep working through
-// SetRenderSetting, RenderSettings prims and AllRenderSettingDescriptors.
+// The descriptors hosts build their settings UI from: every setting by
+// default; PRISM_HYDRA_SETTINGS=basic lists only the everyday ones
+// (List::everyday), for hosts such as usdview whose settings dialog has no
+// scroll bar. The other settings keep working through SetRenderSetting,
+// RenderSettings prims and AllRenderSettingDescriptors either way.
 HdRenderSettingDescriptorList PrismTaskDelegate::GetRenderSettingDescriptors() const
 {
+    const char *selection = std::getenv("PRISM_HYDRA_SETTINGS");
+    bool basic = false;
+    if (selection && *selection) {
+        std::string value(selection);
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (value == "basic") {
+            basic = true;
+        } else if (value != "all") {
+            static std::once_flag warned;
+            std::call_once(warned, [&] {
+                TF_WARN("PrismRT: PRISM_HYDRA_SETTINGS=%s is not 'all' or 'basic'; listing every setting", selection);
+            });
+        }
+    }
+    if (!basic) return AllRenderSettingDescriptors();
     HdRenderSettingDescriptorList list;
     for (HdRenderSettingDescriptor &descriptor : AllRenderSettingDescriptors()) {
         const prism::settings::Entry *entry = prism::settings::Find(descriptor.key.GetString());

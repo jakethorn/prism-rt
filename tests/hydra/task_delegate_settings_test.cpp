@@ -39,6 +39,17 @@ void Require(bool condition, std::string const &message)
     if (!condition) throw std::runtime_error(message);
 }
 
+// Sets or (nullptr) clears PRISM_HYDRA_SETTINGS for this process.
+void SetHydraSettings(const char *value)
+{
+#ifdef _WIN32
+    _putenv_s("PRISM_HYDRA_SETTINGS", value ? value : "");
+#else
+    if (value) setenv("PRISM_HYDRA_SETTINGS", value, 1);
+    else unsetenv("PRISM_HYDRA_SETTINGS");
+#endif
+}
+
 HdContainerDataSourceHandle SettingsData(int samples, TfToken const &renderingColorSpace = TfToken())
 {
     HdContainerDataSourceHandle const namespaced =
@@ -324,8 +335,22 @@ int RunAuthoredSettingsTests()
                 Require(!descriptors[i].defaultValue.IsEmpty(),
                         descriptors[i].key.GetString() + " has no default");
             }
-            // Hosts get the everyday settings, in table order, the same
-            // descriptors as the full list's.
+            // Hosts get every setting by default; PRISM_HYDRA_SETTINGS=basic gives
+            // the everyday settings, in table order, the same descriptors as the
+            // full list's; any other value warns and means the full list.
+            SetHydraSettings(nullptr);
+            {
+                const auto listed = delegate.GetRenderSettingDescriptors();
+                Require(listed.size() == descriptors.size(), "The default host descriptors are not every setting");
+                for (size_t i = 0; i < listed.size(); ++i)
+                    Require(listed[i].key == descriptors[i].key, "The default host descriptors are reordered");
+            }
+            for (const char *value : {"all", "ALL", "unknown", ""}) {
+                SetHydraSettings(value);
+                Require(delegate.GetRenderSettingDescriptors().size() == descriptors.size(),
+                        std::string("PRISM_HYDRA_SETTINGS=") + value + " does not list every setting");
+            }
+            SetHydraSettings("Basic");
             const auto everyday = delegate.GetRenderSettingDescriptors();
             size_t next = 0, expected = 0;
             for (size_t i = 0; i < prism::settings::kTableSize; ++i)
@@ -338,7 +363,8 @@ int RunAuthoredSettingsTests()
                     ++next;
                 }
             Require(everyday.size() == expected && expected > 0 && expected < descriptors.size(),
-                    "The host descriptors are not exactly the everyday settings");
+                    "The basic host descriptors are not exactly the everyday settings");
+            SetHydraSettings(nullptr);
             // Hidden from the host list, a setting still applies and resets.
             const TfToken sobol(prism::settings::key::sobolGroups);
             delegate.SetRenderSetting(sobol, VtValue(9));
