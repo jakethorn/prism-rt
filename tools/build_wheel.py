@@ -150,6 +150,55 @@ PRISM_LIBRARY = re.compile(r"^(lib)?prism\.(so|dll|dylib)$")
 PRISM_LIBRARY_LICENSES = ("NVIDIA-OptiX-samples-LICENSE.txt", "embree-tinyobj-example-LICENSE.txt")
 # Provided by the interpreter.
 PYTHON_DLL = re.compile(r"^python3\d*\.dll$", re.I)
+# A library that ties a module to one CPython version: python3XX.dll (python3.dll,
+# the stable ABI's, is fine), any libpython, or the Python framework of one version. The extension modules use the stable ABI
+# (python3.dll on Windows, no libpython elsewhere) and the bundled OpenUSD is
+# built without Python, so one wheel loads on every CPython 3.12 or later;
+# anything matching this would tie the wheel to the build's Python
+# (check_no_versioned_python).
+VERSIONED_PYTHON = re.compile(r"(^|/)(python3\d+\.dll|libpython3[^/]*|Python\.framework/Versions/3\.\d+/[^/]*)$",
+                              re.I)
+
+
+# The extension modules: the only files that may use Python at all (the
+# stable ABI's python3.dll on Windows, Python's symbols from the process on
+# macOS and Linux).
+EXTENSION_MODULE = re.compile(r"^_prism\w*(\.abi3\.so|\.pyd)$")
+# OpenUSD's Python parts, which a wheel never ships (it has no pxr).
+USD_PYTHON_PART = re.compile(r"^(lib)?(usd_python|boost_python)", re.I)
+
+
+def check_no_versioned_python(root: Path, dependencies) -> None:
+    """Fails the build if a bundled file under `root` ties the wheel to one
+    CPython or uses Python outside the extension modules: a link to a
+    version-specific Python (VERSIONED_PYTHON), python3.dll anywhere but in
+    an extension module, or OpenUSD's Python parts (usd_python, boost_python,
+    a pxr package). `dependencies(path)` lists the libraries a file links (by
+    name or install path), or None for a file that is not a binary."""
+    found = []
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root).as_posix()
+        if path.is_dir() and path.name == "pxr":
+            found.append(f"{relative}: OpenUSD's Python package")
+        if path.is_symlink() or not path.is_file():
+            continue
+        if USD_PYTHON_PART.match(path.name):
+            found.append(f"{relative}: OpenUSD's Python library")
+        for name in dependencies(path) or ():
+            if VERSIONED_PYTHON.search(name):
+                found.append(f"{relative}: {name}")
+            elif PYTHON_DLL.match(name) and not EXTENSION_MODULE.match(path.name):
+                found.append(f"{relative}: {name} outside an extension module")
+    if found:
+        raise SystemExit("bundled files use a version-specific Python, or Python outside the extension modules "
+                         "(build OpenUSD and the scene plugins without Python):\n  " + "\n  ".join(found))
+
+
+def pe_dependencies(path: Path) -> list[str] | None:
+    """The imports of a PE file (.dll, .pyd, .exe), None for other files."""
+    if path.suffix.lower() not in (".dll", ".pyd", ".exe"):
+        return None
+    return pe_imports(path)
 
 
 # The pbrt-v4 and Mitsuba 3 scene plugins (OpenUSD file format plugins,
@@ -1077,6 +1126,7 @@ def main() -> int:
     # 6. Licences.
     image_bin = Path(cache.get("PRISM_IMAGE_DEPS_BIN") or runtime["imageDepsRuntime"])
     absent = licenses(stage, runtime, cache, image_bin, with_usd)
+    check_no_versioned_python(package, pe_dependencies)
 
     tag = wheel_tag("prismrt", TAG_PLATFORM)
     if args.split:
