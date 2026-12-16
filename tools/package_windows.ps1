@@ -148,8 +148,10 @@ if (-not $mdlBin) { throw "libmdl_sdk.dll not found under MDL SDK root '$MdlSdkR
 # default length grows with the clone's objects, so a shallow clone would name it differently.
 $sha = (& git -C $root rev-parse --short=7 "$Commit^{commit}").Trim()
 if ($LASTEXITCODE -or -not $sha) { throw "git rev-parse failed for -Commit $Commit" }
-# The version when the commit is exactly the tag v<version>, else <version>-g<sha>. A shallow CI
-# clone may lack the tag; the workflow names it.
+# The archive is named with the version when the commit is exactly the tag v<version>, else
+# <version>-g<sha>; VERSION.txt names the version only, so the same files make the archive of a
+# main build and of the release that promotes it. A shallow CI clone may lack the tag; the
+# workflow names it.
 $cmake = (& git -C $root show "$($Commit):CMakeLists.txt") -join "`n"
 if ($cmake -notmatch '(?im)^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)') { throw "CMakeLists.txt names no project VERSION" }
 $version = $Matches[1]
@@ -454,7 +456,7 @@ foreach ($name in @("usdview.bat", "prism_render.bat", "prism_python.bat", "list
     $text = $text.Replace("@PRISM_DEPENDENCY_VERSIONS@", $versions) -replace "`r?`n", "`r`n"
     [IO.File]::WriteAllText((Join-Path $pkg $name), $text, (New-Object Text.UTF8Encoding($false)))
 }
-"$sha`r`nversion $label`r`n" | Set-Content -LiteralPath (Join-Path $pkg "VERSION.txt") -NoNewline -Encoding ascii
+"$sha`r`nversion $version`r`n" | Set-Content -LiteralPath (Join-Path $pkg "VERSION.txt") -NoNewline -Encoding ascii
 
 # 5. Licences. Every component the package ships or links must have its
 #    licence (Copy-License fails otherwise); supplementary files such as

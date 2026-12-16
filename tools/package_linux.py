@@ -97,8 +97,10 @@ assert "libpython" not in wheel_linux.SYSTEM.pattern
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def release_label(commit: str, sha: str) -> str:
-    """The version for the commit that is exactly the tag v<version>, else <version>-g<sha>."""
+def release_label(commit: str, sha: str) -> tuple[str, str]:
+    """(version, archive label). The label is the version for the commit that is exactly the tag
+    v<version>, else <version>-g<sha>. VERSION.txt names the version only, so the same files make
+    the archive of a main build and of the release that promotes it."""
     text = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:CMakeLists.txt"],
                           check=True, capture_output=True, text=True).stdout
     match = re.search(r"^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M | re.I)
@@ -109,8 +111,8 @@ def release_label(commit: str, sha: str) -> str:
                           check=True, capture_output=True, text=True).stdout.split()
     # A shallow CI clone may lack the tag; the workflow names it.
     if f"v{version}" in tags or os.environ.get("GITHUB_REF_NAME") == f"v{version}":
-        return version
-    return f"{version}-g{sha}"
+        return version, version
+    return version, f"{version}-g{sha}"
 TEMPLATES = ROOT / "tools/package/linux"
 LAUNCHERS = ("env_setup.sh", "usdview.sh", "prism_render.sh", "list_devices.sh", "prism_python.sh", "README.txt")
 # The command-line package's launchers: (template, name in the package).
@@ -445,7 +447,7 @@ def main() -> int:
     # Seven characters, as the build information has (cmake/PrismBuildInfoGenerate.cmake): git's
     # default length grows with the clone's objects, so a shallow clone would name it differently.
     sha = run("git", "-C", str(ROOT), "rev-parse", "--short=7", f"{args.commit}^{{commit}}").strip()
-    label = release_label(args.commit, sha)
+    version, label = release_label(args.commit, sha)
     usdview = not args.no_usdview
     if usdview:
         python_root = (args.python or Path(runtime["pythonRoot"]).parent).resolve()
@@ -701,7 +703,7 @@ def main() -> int:
         text = (TEMPLATES / template).read_text(encoding="utf-8").replace("@PRISM_DEPENDENCY_VERSIONS@", versions)
         (package / name).write_text(text, encoding="utf-8")
         (package / name).chmod(0o755 if name.endswith(".sh") and name != "env_setup.sh" else 0o644)
-    (package / "VERSION.txt").write_text(f"{sha}\nversion {label}\n", encoding="ascii")
+    (package / "VERSION.txt").write_text(f"{sha}\nversion {version}\n", encoding="ascii")
 
     # 7. Licences where the dependencies ship them.
     licenses = package / "licenses"

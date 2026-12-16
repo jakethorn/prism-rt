@@ -1,21 +1,42 @@
 name: Release
 
-# Builds the release on hosted runners: the Windows, macOS and Linux packages
-# and the four split prismrt wheels of each platform (windows.yml, linux.yml,
-# macos.yml), checks the twelve wheels, publishes them to PyPI and attaches
-# the packages and wheels to a draft GitHub release of the tag.
+# Publishes a release: the Windows, macOS and Linux packages and the four split
+# prismrt wheels of each platform. It checks the twelve wheels, publishes them
+# to PyPI and attaches the packages and wheels to a draft GitHub release of the
+# tag.
 #
 # Started by hand on a release tag (vX.Y.Z, the version of CMakeLists.txt).
-# Without the inputs it only builds and checks. The upload to PyPI uses
-# trusted publishing: it must run in this file, in the environment "pypi",
-# with an OIDC token (no API token is stored), and it uploads the files this
-# run built (or those of from-run, below), with attestations. The companions go first, since prismrt
-# pins them.
+# It does not build: it takes the files of the CI run (ci.yml) that built and
+# tested the tag's commit on main. The commit must be on main, and a run of
+# ci.yml for a push of exactly that commit must have succeeded, with all
+# seven artifacts (the four packages and the wheels of the three platforms)
+# still kept (90 days on main). Before anything is published, every file is
+# checked against its build provenance: it must have been attested by the
+# platform workflow (windows.yml, linux.yml, macos.yml) of that run, on that
+# commit and on main. A run that is missing, failed or expired stops the
+# release at once, before any upload: fix main and tag the new commit, or
+# rerun the failed jobs of the main run.
 #
-# from-run publishes the files of an earlier run of this workflow on the same
-# tag and commit instead of building them again, so that the files uploaded
-# are the ones that were checked. Its packages and wheels expire after 14
-# days (retention-days in windows.yml, linux.yml and macos.yml).
+# Without publish-pypi and github-release it only does the checks, which
+# makes a rehearsal. check-sha does the same for a commit on main without a
+# tag: dispatch this workflow on main with the commit, and tag it once the
+# run is green.
+#
+# The upload to PyPI uses trusted publishing: it must run in this file, in
+# the environment "pypi", with an OIDC token (no API token is stored), and it
+# uploads the wheels with attestations. The companions go first, since
+# prismrt pins them.
+#
+# Packages built outside a tag carry -g<commit> in their file names; the
+# release job drops it when it attaches them, which changes no byte of the
+# files, so their provenance still holds. The wheels carry the final version.
+#
+# Other ways to run it:
+# - rebuild builds everything on the tag (the tests are not run) and
+#   publishes that, for when no main run can be used (artifacts expired, main
+#   not green for the commit).
+# - from-run publishes the files of an earlier rebuild run of this workflow
+#   on the same tag and commit. Its files are kept for 14 days.
 
 on:
   workflow_dispatch:
@@ -28,8 +49,16 @@ on:
         description: Attach the packages and wheels to a draft GitHub release of the tag
         type: boolean
         default: false
+      check-sha:
+        description: Only check the main CI run of this commit (40 characters; run this workflow on main, no tag, no publishing)
+        type: string
+        default: ''
+      rebuild:
+        description: Build everything on this tag instead of using the main CI run
+        type: boolean
+        default: false
       from-run:
-        description: Publish the files of this earlier run (its ID) of this workflow on the same tag instead of building
+        description: Publish the files of this earlier rebuild run (its ID) of this workflow on the same tag instead of the main CI run
         type: string
         default: ''
 
@@ -41,21 +70,61 @@ permissions:
   contents: read
 
 jobs:
-  # A publishing run is refused before the long builds when it is not on a
-  # tag that names the version.
+  # A publishing run is refused before anything is downloaded or built when it
+  # is not on a tag that names the version, or when the run to publish is
+  # missing.
   version:
-    name: Version and tag
+    name: Version, tag and CI run
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # reading the run named by from-run
+      actions: read # reading the runs and their artifacts
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      sha: ${{ steps.mode.outputs.sha }}
+      source-ref: ${{ steps.mode.outputs.source-ref }}
+      run-id: ${{ steps.earlier.outputs.run-id || steps.main.outputs.run-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Mode
+        id: mode
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          CHECK_SHA: ${{ inputs.check-sha }}
+          REBUILD: ${{ inputs.rebuild }}
+          FROM_RUN: ${{ inputs.from-run }}
+          PUBLISH: ${{ inputs.publish-pypi || inputs.github-release }}
+        run: |
+          chosen=0
+          [ -z "$CHECK_SHA" ] || chosen=$((chosen + 1))
+          [ "$REBUILD" != true ] || chosen=$((chosen + 1))
+          [ -z "$FROM_RUN" ] || chosen=$((chosen + 1))
+          [ "$chosen" -le 1 ] || { echo "::error::check-sha, rebuild and from-run exclude each other"; exit 1; }
+          mode=promote
+          [ "$REBUILD" != true ] || mode=rebuild
+          [ -z "$FROM_RUN" ] || mode=from-run
+          source_ref=refs/heads/main
+          [ "$mode" = promote ] || source_ref=$REF
+          if [ -n "$CHECK_SHA" ]; then
+            mode=check
+            source_ref=refs/heads/main
+            case $CHECK_SHA in *[!0-9a-f]*) bad=1 ;; *) bad= ;; esac
+            { [ -z "$bad" ] && [ ${#CHECK_SHA} -eq 40 ]; } || { echo "::error::check-sha must be a full 40-character commit"; exit 1; }
+            [ "$REF" = refs/heads/main ] || { echo "::error::check-sha needs a run on main, not $REF"; exit 1; }
+            [ "$PUBLISH" != true ] || { echo "::error::check-sha does not publish; tag the commit and run on the tag"; exit 1; }
+            SHA=$CHECK_SHA
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "source-ref=$source_ref" >> "$GITHUB_OUTPUT"
+          echo "Mode: $mode, commit $SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Check the earlier run
-        if: inputs.from-run != ''
+        id: earlier
+        if: steps.mode.outputs.mode == 'from-run'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -67,6 +136,7 @@ jobs:
           run=$(gh api "repos/$GH_REPO/actions/runs/$FROM_RUN" --jq '[.path, .head_branch, .head_sha, .conclusion] | join(" ")')
           [ "$run" = ".github/workflows/pypi-release.yml $REF_NAME $SHA success" ] ||
             { echo "::error::run $FROM_RUN is not a successful run of this workflow on $REF_NAME at $SHA: $run"; exit 1; }
+          echo "run-id=$FROM_RUN" >> "$GITHUB_OUTPUT"
       - name: Check the tag
         if: inputs.publish-pypi || inputs.github-release
         env:
@@ -79,62 +149,129 @@ jobs:
           version=$(python3 -I -c "import sys; sys.path.insert(0, 'tools'); from build_wheel import read_version; print(read_version())")
           [ "${REF#refs/tags/}" = "v$version" ] ||
             { echo "::error::tag ${REF#refs/tags/} does not name version $version (CMakeLists.txt)"; exit 1; }
+      # The CI run of the commit on main: a successful run of ci.yml for the
+      # push of exactly this commit, the newest if there are several, whose
+      # artifacts are all still there.
+      - name: Find the main CI run
+        id: main
+        if: steps.mode.outputs.mode == 'promote' || steps.mode.outputs.mode == 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.mode.outputs.sha }}
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/main...$SHA" --jq .status 2> /dev/null) || status=unknown
+          case $status in
+          identical | behind) ;;
+          *) echo "::error::commit $SHA is not on main (compare status: $status). Release a commit of main: main's CI runs for those only."; exit 1 ;;
+          esac
+          run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "main" and .head_sha == $ENV.SHA and .conclusion == "success")] | sort_by(.created_at) | last | .id // empty')
+          [ -n "$run" ] || { echo "::error::no successful ci.yml run for the push of $SHA to main. Wait for it, rerun its failed jobs, or fix main and tag the new commit (rebuild: true builds on the tag instead)."; exit 1; }
+          names=$(gh api --paginate "repos/$GH_REPO/actions/runs/$run/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | .name')
+          missing=
+          for name in package-windows package-linux-cli package-linux-usdview package-macos wheels-windows wheels-linux wheels-macos; do
+            printf '%s\n' "$names" | grep -qx "$name" || missing="$missing $name"
+          done
+          [ -z "$missing" ] || { echo "::error::run $run lacks these artifacts, missing or expired:$missing. Run ci.yml again for the commit, or use rebuild: true."; exit 1; }
+          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+          echo "CI run: https://github.com/$GH_REPO/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: [version]
-    if: inputs.from-run == ''
+    if: needs.version.outputs.mode == 'rebuild'
     uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+      id-token: write # build provenance
+      attestations: write
     with:
       full-tests: false # the release checks the wheels and packages it ships
 
   linux:
     needs: [version]
-    if: inputs.from-run == ''
+    if: needs.version.outputs.mode == 'rebuild'
     uses: ./.github/workflows/linux.yml
     permissions:
       contents: read
       packages: write # the layer cache in the registry
+      id-token: write # build provenance
+      attestations: write
     with:
       full-tests: false # the release checks the wheels and packages it ships
 
   macos:
     needs: [version]
-    if: inputs.from-run == ''
+    if: needs.version.outputs.mode == 'rebuild'
     uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: read
+      id-token: write # build provenance
+      attestations: write
     with:
       full-tests: false # the release checks the wheels and packages it ships
 
   dists:
-    name: Check the wheels
+    name: Check the packages and wheels
     needs: [version, windows, linux, macos]
-    # The builds are skipped with from-run; every other result stops here.
+    # The builds are skipped unless the mode is rebuild; every other result
+    # stops here.
     if: >-
       !cancelled() && needs.version.result == 'success' &&
-      (inputs.from-run != '' || (needs.windows.result == 'success' &&
+      (needs.version.outputs.mode != 'rebuild' || (needs.windows.result == 'success' &&
       needs.linux.result == 'success' && needs.macos.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: read # the artifacts of from-run
+      actions: read # the artifacts of the run
+      attestations: read # the provenance of the files
     steps:
+      # The commit the files were built from: its CMakeLists.txt names the
+      # version the wheels must carry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run == ''
+        if: needs.version.outputs.run-id == ''
         with:
           pattern: wheels-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run != ''
+        if: needs.version.outputs.run-id != ''
         with:
           pattern: wheels-*
           path: dist
           merge-multiple: true
-          run-id: ${{ inputs.from-run }}
+          run-id: ${{ needs.version.outputs.run-id }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.version.outputs.run-id == ''
+        with:
+          pattern: package-*
+          path: packages
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.version.outputs.run-id != ''
+        with:
+          pattern: package-*
+          path: packages
+          merge-multiple: true
+          run-id: ${{ needs.version.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Four packages
+        run: |
+          ls -l packages
+          [ "$(find packages -type f | wc -l)" -eq 4 ] || { echo "::error::expected 4 packages"; exit 1; }
+      - name: Build provenance of the packages and wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          SOURCE_REF: ${{ needs.version.outputs.source-ref }}
+        run: sh tools/ci/verify_attestations.sh "$GITHUB_REPOSITORY" "$SHA" "$SOURCE_REF" dist packages
       - name: Twelve wheels of the tagged version, each under 100 MiB
         env:
           REF: ${{ github.ref }}
@@ -151,9 +288,10 @@ jobs:
 
   pypi:
     name: Publish to PyPI
-    needs: [dists]
+    needs: [version, dists]
     if: >-
       !cancelled() && needs.dists.result == 'success' &&
+      needs.version.outputs.mode != 'check' &&
       inputs.publish-pypi && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -161,23 +299,36 @@ jobs:
       name: pypi
       url: https://pypi.org/project/prismrt/
     permissions:
+      contents: read # the checkout of the verification script
       id-token: write # trusted publishing and attestations
-      actions: read # the artifacts of from-run
+      actions: read # the artifacts of the run
+      attestations: read # the provenance of the wheels
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run == ''
+        if: needs.version.outputs.run-id == ''
         with:
           pattern: wheels-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run != ''
+        if: needs.version.outputs.run-id != ''
         with:
           pattern: wheels-*
           path: dist
           merge-multiple: true
-          run-id: ${{ inputs.from-run }}
+          run-id: ${{ needs.version.outputs.run-id }}
           github-token: ${{ github.token }}
+      # The files downloaded again are the ones that were checked.
+      - name: Build provenance of the wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          SOURCE_REF: ${{ needs.version.outputs.source-ref }}
+        run: sh tools/ci/verify_attestations.sh "$GITHUB_REPOSITORY" "$SHA" "$SOURCE_REF" dist
       - name: Companions first, then prismrt
         run: |
           mkdir -p companions main
@@ -198,52 +349,79 @@ jobs:
 
   github-release:
     name: Attach to the GitHub release
-    needs: [dists]
+    needs: [version, dists]
     if: >-
       !cancelled() && needs.dists.result == 'success' &&
+      needs.version.outputs.mode != 'check' &&
       inputs.github-release && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write # creating the release and uploading its assets
-      actions: read # the artifacts of from-run
+      actions: read # the artifacts of the run
+      attestations: read # the provenance of the files
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run == ''
+        if: needs.version.outputs.run-id == ''
         with:
           pattern: package-*
-          path: assets
+          path: packages
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run != ''
+        if: needs.version.outputs.run-id != ''
         with:
           pattern: package-*
-          path: assets
+          path: packages
           merge-multiple: true
-          run-id: ${{ inputs.from-run }}
+          run-id: ${{ needs.version.outputs.run-id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run == ''
+        if: needs.version.outputs.run-id == ''
         with:
           pattern: wheels-*
-          path: assets
+          path: wheels
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.from-run != ''
+        if: needs.version.outputs.run-id != ''
         with:
           pattern: wheels-*
-          path: assets
+          path: wheels
           merge-multiple: true
-          run-id: ${{ inputs.from-run }}
+          run-id: ${{ needs.version.outputs.run-id }}
           github-token: ${{ github.token }}
+      # The files downloaded again are the ones that were checked.
+      - name: Build provenance of the packages and wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          SOURCE_REF: ${{ needs.version.outputs.source-ref }}
+        run: sh tools/ci/verify_attestations.sh "$GITHUB_REPOSITORY" "$SHA" "$SOURCE_REF" packages wheels
+      # A package built outside the tag is named <version>-g<commit>; the
+      # release names it by the version. Only the name changes.
+      - name: Name the packages by the version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir assets
+          for file in packages/*; do
+            name=$(basename "$file" | sed -E 's/-g[0-9a-f]{7}(\.(zip|tar\.gz))$/\1/')
+            case $name in *"-${TAG#v}."*) ;; *) echo "::error::$name does not carry the version ${TAG#v}"; exit 1 ;; esac
+            [ ! -e "assets/$name" ] || { echo "::error::two packages are named $name"; exit 1; }
+            cp "$file" "assets/$name"
+          done
+          cp wheels/*.whl assets/
+          ls -l assets
+          [ "$(find assets -name "PrismRT-*" | wc -l)" -eq 4 ] || { echo "::error::expected 4 packages"; exit 1; }
       - name: Draft release with the assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          ls -l assets
-          [ "$(find assets -name "PrismRT-*" | wc -l)" -eq 4 ] || { echo "::error::expected 4 packages"; exit 1; }
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" assets/* --clobber
           else

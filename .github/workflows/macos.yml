@@ -20,6 +20,11 @@ name: macOS
 # reach, and scans the package and every wheel before uploading them
 # (docs/metal_shader_paths.md).
 #
+# The package and the wheels are uploaded as artifacts and their build
+# provenance is attested (actions/attest-build-provenance); the artifacts of a
+# run on main are kept for 90 days, those of other runs for 14. The caller
+# must grant id-token and attestations write.
+#
 # Called by ci.yml and pypi-release.yml, or started by hand.
 
 on:
@@ -340,6 +345,10 @@ jobs:
     needs: [keys, base, usd, usd-wheel, mdl, oidn]
     runs-on: macos-26
     timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -548,17 +557,25 @@ jobs:
         with:
           name: package-macos
           path: ${{ env.OUT }}/package/PrismRT-macos-arm64-*.tar.gz
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/package/PrismRT-macos-arm64-*.tar.gz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels-macos
           path: ${{ env.OUT }}/wheels/*.whl
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/wheels/*.whl
 
       - name: Logs of failed tests
         if: failure()

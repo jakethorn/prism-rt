@@ -8,6 +8,11 @@ name: Windows
 # loads on every CPython 3.12 or later; wheel-test installs them on each
 # supported CPython.
 #
+# The package and the wheels are uploaded as artifacts and their build
+# provenance is attested (actions/attest-build-provenance); the artifacts of a
+# run on main are kept for 90 days, those of other runs for 14. The caller
+# must grant id-token and attestations write.
+#
 # Called by ci.yml and pypi-release.yml, or started by hand. Every dependency
 # version comes from tools/deps.json; each job's first step
 # (tools/ci/export_deps.ps1) exports the versions and the cache keys. The
@@ -283,6 +288,10 @@ jobs:
     needs: [images, usd, usd-wheel, mdl, oidn]
     runs-on: windows-2022
     timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -536,17 +545,25 @@ jobs:
         with:
           name: package-windows
           path: ${{ env.ZIP }}
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0 # the zip is already compressed
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.ZIP }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels-windows
           path: ${{ env.OUT }}\wheels\*.whl
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}\wheels\*.whl
 
       - name: Logs of failed tests
         if: failure()
