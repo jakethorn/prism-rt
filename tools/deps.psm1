@@ -80,7 +80,7 @@ function Get-PrismFilesHash {
 #>
 function Get-PrismCacheKey {
     param(
-        [Parameter(Mandatory)] [ValidateSet("images", "usd", "mdl", "oidn")] [string] $Stack,
+        [Parameter(Mandatory)] [ValidateSet("images", "usd", "usd-wheel", "mdl", "oidn")] [string] $Stack,
         [string] $Platform = $(if ($env:ImageOS) { $env:ImageOS } else { "local" })
     )
     $d = Get-PrismDeps
@@ -99,6 +99,14 @@ function Get-PrismCacheKey {
                 "mtlx-$($d.materialx.version)", "tbb-$($d.onetbb.version)",
                 "ocio-$(Get-PrismImageDepVersion opencolorio)",
                 "py$($d.python.version)", ("pip-" + ((Get-PrismPipRequirements) -join "_").Replace("==", "")))
+        }
+        "usd-wheel" {
+            # The wheels' OpenUSD: no GPU support and no Python, against the usd stack's
+            # OpenSubdiv and MaterialX (tools/ci/build_usd_stack.ps1 -UsdOnly -NoGpu -NoPython).
+            $files = @("tools/ci/build_usd_stack.ps1", "tools/ci/fetch_prebuilt.ps1")
+            $parts = @("usd-$($d.openusd.version)-nogpu-nopython", "osd-$($d.opensubdiv.version)",
+                "mtlx-$($d.materialx.version)", "tbb-$($d.onetbb.version)",
+                "ocio-$(Get-PrismImageDepVersion opencolorio)")
         }
         "oidn" {
             $files = @("tools/ci/build_oidn.ps1")
