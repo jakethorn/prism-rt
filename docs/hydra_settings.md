@@ -188,9 +188,9 @@ The low-resolution image a viewport shows while you move the camera.
 
 | Setting | Default | CLI flag | Change | Meaning |
 | --- | --- | --- | --- | --- |
-| `prism:preview:adaptive` | true | Hydra | None | Adapts the resolution to the render time |
+| `prism:preview:adaptive` | true | Hydra | None | Adapts the resolution to the render time, never below a quarter of the view on a GPU (up to 480 pixels) or 48 pixels on the CPU |
 | `prism:preview:targetMs` | 33 | Hydra | None | Target time per preview, 1 to 1000 ms |
-| `prism:preview:maxDimension` | 0 | Hydra | None | Longest edge, 16 to 1024 pixels; 0 is 96 on the CPU and, on a GPU, the full resolution with adaptive previews (512 without) |
+| `prism:preview:maxDimension` | 0 | Hydra | None | Longest edge, 16 to 1024 pixels; 0 is 96 on the CPU (up to 256 for the CPU preview that covers a GPU's preparation) and, on a GPU, the full resolution with adaptive previews (512 without) |
 | `prism:preview:refinementDelayMs` | 100 | Hydra | None | Wait after a camera move before the full render, 0 to 2000 ms |
 
 ## Selection (`prism:selection:*`)

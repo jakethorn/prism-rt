@@ -2,10 +2,13 @@
 // long edge from the last one's tracing and publication times. Publication
 // copies a preview to the full-size buffers, so a cost that does not scale
 // with the preview must not shrink it away, and a measurement taken on the
-// CPU preview that covers a GPU's preparation must not size the GPU's.
+// CPU preview that covers a GPU's preparation must not size the GPU's. A
+// slow device behind a large viewport (publication alone over the target)
+// must settle at a usable size, never collapse to blocks.
 //   prism_adaptive_preview_test
 #include "session/progressive_target.h"
 
+#include <algorithm>
 #include <iostream>
 
 namespace {
@@ -24,6 +27,45 @@ prism::session::PreviewMeasurement Measured(bool gpu, double trace, double publi
     return {true, gpu, trace, publication, width, width * 9 / 16};
 }
 
+// A GPU whose preview costs a fixed part plus a part per pixel, with a
+// deterministic noise of up to +-`noise` (relative) on every measurement.
+struct GpuModel {
+    double fixed = 0.0, perPixel = 0.0, publication = 0.0, noise = 0.0;
+    unsigned state = 12345;
+    double Noise()
+    {
+        state = state * 1664525u + 1013904223u;
+        return 1.0 + noise * (2.0 * (state >> 8) / double(1u << 24) - 1.0);
+    }
+    prism::session::PreviewMeasurement Measure(int edge)
+    {
+        const double pixels = double(edge) * edge * 9 / 16;
+        return Measured(true, (fixed + perPixel * pixels) * Noise(), publication * Noise(), unsigned(edge));
+    }
+};
+
+struct Settled {
+    int first = 0, low = 1 << 30, high = 0;
+};
+
+// Runs `moves` previews from an unmeasured start; low/high cover the last
+// `tail` sizes.
+Settled Run(GpuModel model, int view, int moves, int tail)
+{
+    using namespace prism::session;
+    Settled result;
+    int edge = AdaptivePreviewDimension({}, 33, view, view, true);
+    result.first = edge;
+    for (int move = 0; move < moves; ++move) {
+        edge = AdaptivePreviewDimension(model.Measure(edge), 33, view, view, true);
+        if (move >= moves - tail) {
+            result.low = std::min(result.low, edge);
+            result.high = std::max(result.high, edge);
+        }
+    }
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -31,9 +73,11 @@ int main()
     using namespace prism::session;
     constexpr int target = 33;
 
-    check(AdaptivePreviewDimension({}, target, 96, false) == 96, "unmeasured CPU preview starts at 96");
-    check(AdaptivePreviewDimension({}, target, 512, true) == 256, "unmeasured GPU preview starts at 256");
-    check(AdaptivePreviewDimension({}, target, 64, true) == 64, "the start respects a lower maximum");
+    check(AdaptivePreviewDimension({}, target, 96, 1920, false) == 96, "unmeasured CPU preview starts at 96");
+    check(AdaptivePreviewDimension({}, target, 512, 512, true) == 256, "unmeasured GPU preview starts at 256");
+    check(AdaptivePreviewDimension({}, target, 2536, 2536, true) == 480,
+          "an unmeasured GPU preview over a large view starts at the floor");
+    check(AdaptivePreviewDimension({}, target, 64, 2536, true) == 64, "the start respects a lower maximum");
 
     // A publication floor above the target (a large viewport) must not shrink
     // the preview: the tracing alone is well inside the budget.
@@ -42,22 +86,24 @@ int main()
         int edge = 96;
         for (int move = 0; move < 12; ++move) {
             last = Measured(false, 2.0 * edge * edge / (96.0 * 96.0), 40.0, unsigned(edge));
-            edge = AdaptivePreviewDimension(last, target, 96, false);
+            edge = AdaptivePreviewDimension(last, target, 96, 1920, false);
         }
         check(edge >= 48, "a publication floor over the target does not shrink the preview to nothing");
     }
 
     // Tracing over budget shrinks it, and cheap tracing grows it back.
-    check(AdaptivePreviewDimension(Measured(false, 132.0, 1.0, 96), target, 96, false) == 48,
+    check(AdaptivePreviewDimension(Measured(false, 132.0, 1.0, 96), target, 96, 1920, false) == 48,
           "tracing far over budget halves the preview");
-    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 128), target, 512, true) == 160,
+    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 128), target, 512, 512, true) == 160,
           "cheap tracing grows the preview by a quarter");
-    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 480), target, 512, true) == 512,
+    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 480), target, 512, 512, true) == 512,
           "growth stops at the maximum");
-    check(AdaptivePreviewDimension(Measured(true, 20.0, 10.0, 640), target, 2560, true) == 640,
+    check(AdaptivePreviewDimension(Measured(true, 20.0, 10.0, 640), target, 2560, 2560, true) == 640,
           "a preview near the budget keeps its size");
-    check(AdaptivePreviewDimension(Measured(true, 40.0, 10.0, 640), target, 2560, true) == 480,
-          "a preview over the budget shrinks at once");
+    check(AdaptivePreviewDimension(Measured(true, 25.0, 10.0, 640), target, 2560, 2560, true) == 640,
+          "a preview slightly over the budget keeps its size");
+    check(AdaptivePreviewDimension(Measured(true, 50.0, 10.0, 1280), target, 2560, 2560, true) == 864,
+          "a preview clearly over the budget shrinks at once");
     {
         // A fast device reaches the full resolution: the preview is then a
         // one-sample first pass. The cost here is mostly fixed.
@@ -65,7 +111,7 @@ int main()
         for (int move = 0; move < 40; ++move) {
             const double pixels = double(edge) * edge * 9 / 16;
             edge = AdaptivePreviewDimension(Measured(true, 4.0 + pixels * 2e-6, 12.0, unsigned(edge)), target,
-                                            2536, true);
+                                            2536, 2536, true);
         }
         check(edge == 2536, "cheap tracing grows the preview to the full resolution");
     }
@@ -76,19 +122,49 @@ int main()
             const double pixels = double(edge) * edge * 9 / 16;
             previous = edge;
             edge = AdaptivePreviewDimension(Measured(true, 2.0 + pixels * 2e-5, 12.0, unsigned(edge)), target,
-                                            2536, true);
+                                            2536, 2536, true);
             if (move >= 40 && edge != previous) ++changes;
         }
-        check(edge < 2536 && edge > 256, "a slower device settles between the start and the full resolution");
+        check(edge < 2536 && edge > 480, "a slower device settles between the floor and the full resolution");
         check(changes == 0, "the settled size holds");
     }
-    check(AdaptivePreviewDimension(Measured(false, 1e6, 1.0, 20), target, 96, false) == 16,
-          "the preview never goes below 16");
+
+    // A mid-range GPU behind a 3200x1800 viewport: publication alone fills
+    // the target and the tracing has a fixed part. The preview must settle
+    // at a large size, not shrink to blocks.
+    {
+        Settled const settled = Run({6.0, 2e-6, 40.0, 0.0}, 3200, 80, 20);
+        check(settled.low >= 1600, "a large viewport with a slow publication settles at a large preview");
+        check(settled.low == settled.high, "the large viewport's preview size holds");
+    }
+    {
+        // The same with noisy timings: the size stays large and bounded.
+        Settled const settled = Run({6.0, 2e-6, 40.0, 0.3}, 3200, 200, 150);
+        check(settled.low >= 1280, "noisy timings do not ratchet the preview down");
+        check(settled.high <= 3200, "noisy timings keep the preview within the view");
+    }
+    {
+        // A fixed tracing cost over the budget on its own holds the preview
+        // at the floor rather than shrinking it further.
+        Settled const settled = Run({20.0, 0.0, 40.0, 0.2}, 3200, 80, 40);
+        check(settled.low == 480 && settled.high == 480, "a fixed cost over the budget sits at the floor");
+    }
+    {
+        // Even a hopelessly slow device keeps the floor.
+        Settled const settled = Run({500.0, 1e-4, 40.0, 0.0}, 3200, 40, 20);
+        check(settled.low == 480, "the GPU preview never goes below a quarter of the view, up to 480");
+        Settled const small = Run({500.0, 1e-4, 40.0, 0.0}, 800, 40, 20);
+        check(small.low == 200, "a small view's floor is a quarter of it");
+    }
+    check(AdaptivePreviewDimension(Measured(false, 1e6, 1.0, 96), target, 96, 1920, false) == 48,
+          "the CPU preview never goes below 48");
+    check(AdaptivePreviewDimension(Measured(true, 1e6, 1.0, 64), target, 64, 2536, true) == 64,
+          "the floor respects a lower maximum");
 
     // A CPU measurement does not size a GPU preview, nor the reverse.
-    check(AdaptivePreviewDimension(Measured(false, 500.0, 30.0, 96), target, 512, true) == 256,
+    check(AdaptivePreviewDimension(Measured(false, 500.0, 30.0, 96), target, 512, 512, true) == 256,
           "a CPU measurement is ignored by the GPU");
-    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 512), target, 96, false) == 96,
+    check(AdaptivePreviewDimension(Measured(true, 1.0, 1.0, 512), target, 96, 1920, false) == 96,
           "a GPU measurement is ignored by the CPU");
 
     if (failures == 0) std::cout << "adaptive preview sizing: all checks passed\n";

@@ -58,8 +58,10 @@ struct ProgressiveSettings {
     // Escaped primary rays get zero colour and coverage (no visible dome).
     bool transparentEscapes = false;
     // Preview: sized to previewTargetMs (adaptivePreview) up to
-    // previewMaxDimension (0: 96 on the CPU; on GPU devices the full
-    // resolution with adaptive previews, else 512).
+    // previewMaxDimension (0: 96 on the CPU, 256 for the CPU preview that
+    // covers a GPU's preparation; on GPU devices the full resolution with
+    // adaptive previews, else 512), never below AdaptivePreviewDimension's
+    // floor.
     bool adaptivePreview = true;
     int previewTargetMs = 33;
     int previewMaxDimension = 0;
@@ -185,9 +187,12 @@ struct PreviewMeasurement {
 // taken off the budget and only the tracing is scaled (a camera preview over
 // a large viewport would otherwise shrink at every move down to the minimum).
 // A measurement from the other kind of device (the CPU preview that covers a
-// GPU's preparation) says nothing about this one.
+// GPU's preparation) says nothing about this one. The result is never
+// below a floor (for a GPU, a quarter of the view's long edge
+// `viewDimension`, up to 480 pixels; for the CPU, 48) nor above
+// `maxDimension`.
 PRISM_INTERNAL_API int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseconds,
-                                                int maxDimension, bool gpu);
+                                                int maxDimension, int viewDimension, bool gpu);
 
 // Statistics under the engine's mutex (the delegate reports them).
 struct ProgressiveStats {
