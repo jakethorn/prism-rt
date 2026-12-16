@@ -588,6 +588,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
         tests/hydra/shared_tangents_edit_test.cpp
         tests/hydra/shared_tangents_eviction_test.cpp
         tests/hydra/gpu_buffer_limit_test.cpp
+        tests/hydra/stale_buffers_test.cpp
         tests/hydra/type_change_test.cpp
         tests/hydra/accumulation_integration_test.cpp
         tests/hydra/adaptive_publication_integration_test.cpp
@@ -695,6 +696,14 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
         COMMAND prism_hydra_scene_bridge_test gpu-buffer-limit)
     set_tests_properties(prism_hydra_gpu_buffer_limit_vulkan PROPERTIES
         ENVIRONMENT "${_prism_test_environment}" SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # A converged render never holds an earlier render's pixels: a failed run
+    # (PRISM_TEST_RENDER_FAILURE), an output of zero size and an empty scene
+    # leave every AOV empty, and a new accumulation drops the previous
+    # denoise, on the CPU.
+    add_test(NAME prism_hydra_stale_buffers_cpu
+        COMMAND prism_hydra_scene_bridge_test stale-buffers)
+    set_tests_properties(prism_hydra_stale_buffers_cpu PROPERTIES
+        ENVIRONMENT "${_prism_test_environment};PRISM_DISABLE_VULKAN=1;PRISM_DEVICE=cpu")
     # The edit racing the spare-bank job (both orderings) alone, on the CPU.
     add_test(NAME prism_hydra_spare_bank_edit
         COMMAND prism_hydra_scene_bridge_test spare-bank-edit cpu)

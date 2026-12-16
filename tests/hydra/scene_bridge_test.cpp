@@ -76,6 +76,7 @@ int RunTypeChangeTests(int rounds);
 int RunSharedTangentsEditTests();
 int RunSharedTangentsEvictionTests();
 int RunGpuBufferLimitTests();
+int RunStaleBufferTests();
 int RunMediaUnitsSettingTests();
 int RunDefaultsDriftTests();
 int RunContractDump(int argc, char **argv);
@@ -1217,6 +1218,10 @@ int main(int argc, char **argv)
     // `gpu-buffer-limit` runs only the image-over-the-GPU-limits check (Vulkan device).
     if (argc == 2 && std::string(argv[1]) == "gpu-buffer-limit")
         return RunGpuBufferLimitTests();
+    // `stale-buffers` runs only the checks that a converged render never holds
+    // an earlier render's pixels (CPU device).
+    if (argc == 2 && std::string(argv[1]) == "stale-buffers")
+        return RunStaleBufferTests();
     // `type-change [rounds]` runs only the prim type change checks (CPU device).
     if ((argc == 2 || argc == 3) && std::string(argv[1]) == "type-change")
         return RunTypeChangeTests(argc == 3 ? std::max(1, std::atoi(argv[2])) : 3);

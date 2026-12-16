@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
 - Float TIFF output is scene-linear, like EXR, as documented.
 - **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
+- **Hydra: no earlier image in a converged render.** A render that failed, had no scene or had an output of zero size reported its AOVs converged while they still held the previous render's pixels; they now hold the values of an empty render. The `denoised` AOV no longer shows an earlier render's denoise while a new one refines, and a converged render always ends with its own final denoise. Hosts that save converged images should check the `renderError` and `snapshotError` render statistics first ([docs/hydra_internals.md](docs/hydra_internals.md#converged-images)).
 
 ### Changed
 

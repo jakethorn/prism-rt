@@ -121,7 +121,18 @@ If a GPU is still preparing after one second, the CPU renders a preview. When th
 | `prism<Kind>Done`, `prism<Kind>Total` for `Meshes`, `Materials`, `Textures` and `Upload` | Progress of each kind of work |
 | `prismGpuPreview` | The CPU renders while the GPU prepares |
 | `prismError` | The last error while loading the scene |
+| `renderError` | Why the last render failed; empty while renders succeed |
+| `snapshotError` | Why the current version of the scene could not be prepared; empty while it can be |
 | `materialResolutionCounts` | How often each material was prepared |
+
+### Converged images
+
+A converged render does not always hold an image of the current scene. Before a host saves or uses a converged image, it should read `renderError` and `snapshotError`:
+
+- `renderError` set: the render failed. The delegate also warns `PrismRT: the render failed: <reason>`. Every bound AOV holds its empty value, the value a render of an empty scene gives: colour and `denoised` 0 (transparent), `depth` 1, `cameraDepth` infinity, the id AOVs -1, the others 0.
+- `snapshotError` set: the last edits could not be prepared, and the image shows the last version of the scene that could.
+
+With no scene, or an output of zero size, the AOVs also hold their empty values once the render converges. The `denoised` AOV of a converged render is always the final denoise of that render; while it refines, it holds the preview, the latest denoise or the empty value, never an image of an earlier render.
 
 PrismRT's usdview plugin (`prismUsdview`, in `tools/usdview_plugins/`) builds its heads-up display from these keys. It also passes usdview's selected instances to the delegate and adds the **Prism** menu.
 

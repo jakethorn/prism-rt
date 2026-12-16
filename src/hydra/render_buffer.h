@@ -54,6 +54,12 @@ public:
     // render worker. Does nothing once a frame exists, and only acts once per
     // allocation, so it never touches a displayed image or a running render.
     bool ApplyInitialClear(VtValue const &clearValue);
+    // Publishes `value` in every pixel, with no frame, and drops the
+    // accumulation and every presentation copy (refinement tiles, the
+    // denoised display): a render that made no image of this buffer must not
+    // leave an earlier render's pixels in it. Render thread only, or with the
+    // render worker stopped.
+    void PublishCleared(VtValue const &value);
     using Frame = std::shared_ptr<const prism::hydra::PublishedFrame>;
     struct ReadView {
         std::shared_ptr<const std::vector<uint8_t>> pixels;

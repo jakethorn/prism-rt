@@ -613,6 +613,7 @@ void PrismRenderBuffer::Clear(VtValue const &value)
     _pixels = std::make_shared<std::vector<uint8_t>>(_workingPixels);
     _frame.reset();
     _ClearRefinement();
+    _denoisedPixels.reset(); _denoisedFrame.reset();
     _hasPublished = true;
 }
 
@@ -662,6 +663,9 @@ void PrismRenderBuffer::BeginFrame(VtValue const &value, bool clearWorking)
 {
     std::lock_guard lock(_mutex);
     _ClearRefinement();
+    // The denoised display belongs to the accumulation that ends here (a
+    // texture streaming restart keeps the frame).
+    _denoisedPixels.reset(); _denoisedFrame.reset();
     std::fill(_accumulation.begin(), _accumulation.end(), 0.0f);
     std::fill(_sampleCounts.begin(), _sampleCounts.end(), 0);
     // Every supported AOV overwrites every working pixel in the first full
@@ -692,6 +696,24 @@ bool PrismRenderBuffer::ApplyInitialClear(VtValue const &value)
     _FillWorking(value);
     _pixels = std::make_shared<std::vector<uint8_t>>(_workingPixels);
     return true;
+}
+
+void PrismRenderBuffer::PublishCleared(VtValue const &value)
+{
+    std::shared_ptr<std::vector<uint8_t>> previous;
+    {
+        std::lock_guard lock(_mutex);
+        if (!_width || !_height || _format == HdFormatInvalid) return;
+        _FillWorking(value);
+        std::fill(_accumulation.begin(), _accumulation.end(), 0.0f);
+        std::fill(_sampleCounts.begin(), _sampleCounts.end(), 0);
+        // Mappers keep the pixels they pinned; the next Map sees these.
+        previous = std::exchange(_pixels, std::make_shared<std::vector<uint8_t>>(_workingPixels));
+        _frame.reset();
+        _ClearRefinement();
+        _denoisedPixels.reset(); _denoisedFrame.reset();
+        _hasPublished = true;
+    }
 }
 
 void PrismRenderBuffer::Publish(Frame frame)
