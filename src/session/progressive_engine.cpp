@@ -270,7 +270,9 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
         // outputs after stopping their previous user.
         const auto deviceKind = activeDevice->Info().kind;
         const bool gpuPreview = deviceKind == device::DeviceKind::Metal || deviceKind == device::DeviceKind::Vulkan;
-        // The automatic maximum keeps CPU previews coarse. On a GPU device the
+        // The automatic maximum keeps CPU previews coarse; the CPU preview
+        // that covers a GPU's preparation may grow to 256 pixels when the
+        // CPU traces it within the target. On a GPU device the
         // preview may grow to the full resolution (a first pass of one
         // sample) when the device traces it within the target; adaptive
         // sizing keeps it smaller only on a slower device or a larger view
@@ -278,11 +280,12 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
         const int fullDimension = static_cast<int>(std::max(run.view.width, run.view.height));
         const int maxDimension = settings.previewMaxDimension > 0
             ? std::clamp(settings.previewMaxDimension, 16, 1024)
-            : !gpuPreview ? 96 : settings.adaptivePreview ? std::max(fullDimension, 16) : 512;
+            : !gpuPreview ? (previewingGpu && settings.adaptivePreview ? 256 : 96)
+            : settings.adaptivePreview ? std::max(fullDimension, 16) : 512;
         int previewMaxDimension = maxDimension;
         if (settings.adaptivePreview) {
             previewMaxDimension = AdaptivePreviewDimension(m_previewMeasurement, settings.previewTargetMs,
-                                                           maxDimension, gpuPreview);
+                                                           maxDimension, fullDimension, gpuPreview);
         }
         if (previewLightAovs && !lightAovsReady()) return Outcome::Stopped;
         auto const previewStart = std::chrono::steady_clock::now();

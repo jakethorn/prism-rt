@@ -165,7 +165,10 @@ struct ProgressiveOptions {
     // A one-sample preview at reduced resolution first: about
     // previewTargetMs long (adaptivePreview, measured on the previous one)
     // and at most previewMaxDimension pixels on its long edge (0: 96 on the
-    // CPU; on GPU devices the full resolution with adaptivePreview, else 512).
+    // CPU, 256 for the CPU preview that covers a GPU's preparation; on GPU
+    // devices the full resolution with adaptivePreview, else 512). Adaptive
+    // previews keep at least a quarter of the view on a GPU (up to 480
+    // pixels) and 48 pixels on the CPU, never more than the maximum.
     bool adaptivePreview = true;
     int previewTargetMs = 33;
     int previewMaxDimension = 0;

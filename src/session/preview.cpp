@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
@@ -45,29 +46,72 @@ bool WaitForDeviceJob(std::future<T> &job, ProgressiveTarget const &target)
 
 } // namespace
 
-int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseconds, int maxDimension, bool gpu)
+static int PreviewFloorDimension(int viewDimension, int maxDimension, bool gpu)
 {
+    // A GPU preview keeps at least a quarter of the view (up to 480 pixels):
+    // below that the image is blocks, and a smaller preview saves little on
+    // a device whose cost is mostly fixed.
+    const int floor = gpu ? std::min(480, std::max(viewDimension, 16) / 4) : 48;
+    return std::clamp(floor, 16, std::max(maxDimension, 16));
+}
+
+int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseconds, int maxDimension,
+                             int viewDimension, bool gpu)
+{
+    maxDimension = std::max(maxDimension, 16);
+    const int floor = PreviewFloorDimension(viewDimension, maxDimension, gpu);
     if (!last.valid || last.gpu != gpu || last.width == 0 || last.height == 0)
-        return std::min(maxDimension, gpu ? 256 : 96);
+        return std::clamp(gpu ? 256 : 96, floor, maxDimension);
     const double target = static_cast<double>(std::clamp(targetMilliseconds, 1, 1000));
-    const double budget = std::max(target - last.publicationMilliseconds, target * 0.25);
+    // Publication is not scaled with the preview, but it must not squeeze
+    // the tracing's budget to a sliver either: when it alone fills the
+    // target (a large viewport), no preview size meets the target and a
+    // tiny budget only shrinks the preview to blocks.
+    const double budget = std::max(target - last.publicationMilliseconds, target * 0.5);
     const int edge = static_cast<int>(std::max(last.width, last.height));
     const double trace = std::max(last.traceMilliseconds, 0.01);
     // A preview's cost is mostly fixed (dispatch, readback, the host's pass
     // over its pixels) until it is large, so the square-root model
     // overestimates what a larger one costs: growth is gradual and only a
-    // preview well within the budget grows. Over the budget it shrinks at
-    // once. Between the two the size holds, so it does not pump between
-    // neighbouring sizes from one move to the next.
+    // preview well within the budget grows. It shrinks only when clearly
+    // over the budget, so timing noise does not ratchet it down. Between
+    // the two the size holds, so it does not pump between neighbouring
+    // sizes from one move to the next.
     double scale = 1.0;
-    if (trace > budget) scale = std::max(std::sqrt(budget / trace), 0.5);
+    if (trace > budget * 1.15) scale = std::max(std::sqrt(budget / trace), 0.5);
     else if (trace < budget * 0.7) scale = std::min(std::sqrt(budget / trace), 1.25);
-    if (scale == 1.0) return std::clamp(edge, 16, maxDimension);
+    if (scale == 1.0) return std::clamp(edge, floor, maxDimension);
     // Sizes step in multiples of 16 pixels, except the maximum.
     int next = static_cast<int>(std::lround(edge * scale));
     next = scale > 1.0 ? (next + 15) / 16 * 16 : next / 16 * 16;
     if (next <= edge && scale > 1.0) next = edge + 16;
-    return std::clamp(next, 16, maxDimension);
+    return std::clamp(next, floor, maxDimension);
+}
+
+// Test hook: PRISM_TEST_PREVIEW_DELAY_MS="trace,publication[,trace per
+// megapixel]" adds those delays to every preview, as a slower device or a
+// larger viewport would, to exercise the adaptive sizing.
+struct PreviewDelay {
+    double trace = 0.0, publication = 0.0, tracePerMegapixel = 0.0;
+};
+
+static PreviewDelay const &TestPreviewDelay()
+{
+    static PreviewDelay const delay = [] {
+        PreviewDelay d;
+        if (const char *value = std::getenv("PRISM_TEST_PREVIEW_DELAY_MS"); value && *value)
+            std::sscanf(value, "%lf,%lf,%lf", &d.trace, &d.publication, &d.tracePerMegapixel);
+        for (double *v : {&d.trace, &d.publication, &d.tracePerMegapixel})
+            *v = std::isfinite(*v) ? std::clamp(*v, 0.0, 10000.0) : 0.0;
+        return d;
+    }();
+    return delay;
+}
+
+static void SleepMilliseconds(double milliseconds)
+{
+    if (milliseconds > 0.0)
+        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(milliseconds));
 }
 
 PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, ProgressiveSettings const &settings,
@@ -183,8 +227,15 @@ PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, Pr
             }
         };
     if (!renderDevice.RenderPreview(scene, request)) return result;
+    PreviewDelay const &delay = TestPreviewDelay();
+    if (delay.trace > 0.0 || delay.tracePerMegapixel > 0.0) {
+        const double extra = delay.trace + delay.tracePerMegapixel * static_cast<double>(pixels) * 1e-6;
+        SleepMilliseconds(extra);
+        result.traceMilliseconds += extra;
+    }
     result.traceMilliseconds += setupMilliseconds;
     auto const publicationStart = std::chrono::steady_clock::now();
+    SleepMilliseconds(delay.publication);
     for (Target const &t : targets) {
         if (!t.ints.empty())
             target.PublishPreviewInt(t.output, result.width, result.height, t.ints, t.components, frame);
