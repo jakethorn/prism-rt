@@ -51,9 +51,23 @@ int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseco
         return std::min(maxDimension, gpu ? 256 : 96);
     const double target = static_cast<double>(std::clamp(targetMilliseconds, 1, 1000));
     const double budget = std::max(target - last.publicationMilliseconds, target * 0.25);
-    const double ratio = std::sqrt(budget / std::max(last.traceMilliseconds, 0.01));
-    return std::clamp(static_cast<int>(std::lround(std::max(last.width, last.height) * std::clamp(ratio, 0.5, 2.0))),
-                      16, maxDimension);
+    const int edge = static_cast<int>(std::max(last.width, last.height));
+    const double trace = std::max(last.traceMilliseconds, 0.01);
+    // A preview's cost is mostly fixed (dispatch, readback, the host's pass
+    // over its pixels) until it is large, so the square-root model
+    // overestimates what a larger one costs: growth is gradual and only a
+    // preview well within the budget grows. Over the budget it shrinks at
+    // once. Between the two the size holds, so it does not pump between
+    // neighbouring sizes from one move to the next.
+    double scale = 1.0;
+    if (trace > budget) scale = std::max(std::sqrt(budget / trace), 0.5);
+    else if (trace < budget * 0.7) scale = std::min(std::sqrt(budget / trace), 1.25);
+    if (scale == 1.0) return std::clamp(edge, 16, maxDimension);
+    // Sizes step in multiples of 16 pixels, except the maximum.
+    int next = static_cast<int>(std::lround(edge * scale));
+    next = scale > 1.0 ? (next + 15) / 16 * 16 : next / 16 * 16;
+    if (next <= edge && scale > 1.0) next = edge + 16;
+    return std::clamp(next, 16, maxDimension);
 }
 
 PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, ProgressiveSettings const &settings,
@@ -64,8 +78,11 @@ PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, Pr
     PreviewResult result;
     const unsigned width = view.width, height = view.height;
     if (width == 0 || height == 0) return result;
+    // The host's share of the cost (the per-preview buffers, which grow
+    // with the preview) counts with the device's tracing.
+    auto const setupStart = std::chrono::steady_clock::now();
 
-    const unsigned int maxPreviewEdge = static_cast<unsigned int>(std::clamp(previewMaxDimension, 16, 1024));
+    const unsigned int maxPreviewEdge = static_cast<unsigned int>(std::max(previewMaxDimension, 16));
     if (width >= height) {
         result.width = std::min(width, maxPreviewEdge);
         result.height = std::max(1u, static_cast<unsigned int>(
@@ -119,6 +136,8 @@ PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, Pr
     result.boundAovCount = targets.size();
     for (Target const &t : targets) result.publishedBytes += target.PublishedBytes(t.output);
 
+    const double setupMilliseconds = 1000.0 * std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - setupStart).count();
     device::PreviewRequest request;
     request.camera = view.rays;
     request.width = width;
@@ -164,6 +183,7 @@ PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, Pr
             }
         };
     if (!renderDevice.RenderPreview(scene, request)) return result;
+    result.traceMilliseconds += setupMilliseconds;
     auto const publicationStart = std::chrono::steady_clock::now();
     for (Target const &t : targets) {
         if (!t.ints.empty())

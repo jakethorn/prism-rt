@@ -18,7 +18,7 @@ struct PreviewResult {
     bool published = false;
     double publicationMilliseconds = 0.0;
     // Tracing time without scene preparation (GPU devices upload the scene
-    // on their first render).
+    // on their first render), with the host's per-preview buffers.
     double traceMilliseconds = 0.0;
     uint64_t publishedBytes = 0;
     uint64_t tracedPixels = 0;

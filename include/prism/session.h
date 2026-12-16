@@ -164,8 +164,8 @@ struct Window {
 struct ProgressiveOptions {
     // A one-sample preview at reduced resolution first: about
     // previewTargetMs long (adaptivePreview, measured on the previous one)
-    // and at most previewMaxDimension pixels on its long edge (0: 512 on GPU
-    // devices, 96 on the CPU).
+    // and at most previewMaxDimension pixels on its long edge (0: 96 on the
+    // CPU; on GPU devices the full resolution with adaptivePreview, else 512).
     bool adaptivePreview = true;
     int previewTargetMs = 33;
     int previewMaxDimension = 0;

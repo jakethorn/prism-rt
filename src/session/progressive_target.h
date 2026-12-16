@@ -58,7 +58,8 @@ struct ProgressiveSettings {
     // Escaped primary rays get zero colour and coverage (no visible dome).
     bool transparentEscapes = false;
     // Preview: sized to previewTargetMs (adaptivePreview) up to
-    // previewMaxDimension (0: 512 on GPU devices, 96 on the CPU).
+    // previewMaxDimension (0: 96 on the CPU; on GPU devices the full
+    // resolution with adaptive previews, else 512).
     bool adaptivePreview = true;
     int previewTargetMs = 33;
     int previewMaxDimension = 0;
