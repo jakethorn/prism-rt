@@ -139,9 +139,10 @@ def check_minimums(deps, errors):
     one, and CMake's cmake_minimum_required names the CMake hard minimum."""
     pinned = expected_versions(deps)
     pinned["CMake"] = None
+    pinned["OpenEXR"] = image_version(deps, "openexr")
     keys = {"openusd": "OpenUSD", "materialx": "MaterialX", "mdl_sdk": "MDL SDK",
             "opensubdiv": "OpenSubdiv", "onetbb": "oneTBB", "embree": "Embree", "oidn": "OIDN",
-            "openimageio": "OpenImageIO", "opencolorio": "OpenColorIO", "nanobind": "nanobind",
+            "openimageio": "OpenImageIO", "openexr": "OpenEXR", "opencolorio": "OpenColorIO", "nanobind": "nanobind",
             "vulkan_sdk": "Vulkan SDK", "cmake": "CMake"}
     minimums = deps.get("minimums", {})
     for key, name in keys.items():

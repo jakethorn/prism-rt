@@ -197,6 +197,7 @@ Configure fails below the hard minimum, and warns below the tested minimum. Thes
 | Embree | 4.0 | 4.0 | Embree 4 ray queries |
 | Open Image Denoise | none | 2.3.0 | |
 | OpenImageIO | 2.5 | 2.5 | Texture system API |
+| OpenEXR | 3.2 | 3.5.2 | Core API read of tiled texture files (`exr_get_tile_counts`, not in 3.1) |
 | OpenColorIO | 2.2 | 2.5 | Built-in configs. Before 2.5 there are no ACES 2.0 views |
 | nanobind | 2.4.0 | 2.4.0 | `nb::isinstance` |
 | Vulkan SDK | none | 1.3.261 | |

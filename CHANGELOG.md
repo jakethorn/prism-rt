@@ -4,26 +4,25 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.1 - 2026-12-??
+
+### Fixed
+
+- Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
+- `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
+- Float TIFF output is scene-linear, like EXR, as documented.
+- **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
 
 ### Changed
 
 - **Release file names.** The packages are named `prismrt-<version>-<os>-<arch>[-<variant>]`, version first and lower case, and extract to the folder `prismrt-<version>`: `prismrt-<version>-windows-x86_64.zip`, `prismrt-<version>-linux-x86_64.tar.gz`, `prismrt-<version>-linux-x86_64-cli.tar.gz` and `prismrt-<version>-macos-arm64.tar.gz`. A release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`, and `prismrt-<version>-SHA256SUMS.txt`. The wheels keep their names ([docs/site/get-started/install.md](docs/site/get-started/install.md)).
 - **Releases.** A release publishes the packages and wheels of the `main` CI run of the tagged commit after checking their build provenance, instead of building them again ([docs/deployment.md](docs/deployment.md#releasing)).
 
-### Fixed
+### Added
 
-- Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
-### Fixed
-
-- `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
-- Float TIFF output is scene-linear, like EXR, as documented.
-### Fixes
-
-- **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
 - **Settings in usdview.** usdview's **Hydra Settings > More...** dialog, which has no scroll bar, shows only the everyday settings; **Prism > Render Settings...** shows every setting with one tab per group, search, choice lists and a per-setting default button, applied as it is edited. Other Hydra hosts also see the shorter descriptor list; every setting keeps its key, type and default and still works by its key, and the read-only `prism:device:settingDescriptors` lists them all as JSON ([docs/hydra.md](docs/hydra.md)).
 
-## 1.0.0 - 2026-12-14
+## 1.0.0 - 2026-12-15
 
 The first public release.
 
@@ -43,7 +42,7 @@ The first public release.
 - **Render settings in the SDK and Python.** `prism::usd::ResolveRenderSettings` and `prism.usd.resolve_render_settings` return what the command line applies from a USD file's `RenderSettings` prim (view, products, purposes and `prism:*` settings), for the SDK's and Python's options; the USD loaders never apply the prim on their own ([docs/sdk.md](docs/sdk.md#render-settings-of-a-usd-file)).
 - **Command-line features in the SDK and Python.** `prism::usd::WriteProduct` and `prism.usd.write_product` write a render product as the command line does (a layer or a part per var, its OpenImageIO attributes, the data window); `prism::gltf::FindCamera` / `CameraForImage` and `prism.gltf.camera` pick a glTF file's camera as `--camera` does (Python's glTF result now lists its cameras and lights, and `prism.gltf.load` takes `light_scale` and `variant`); `prism::EnvironmentFromFile` / `ConstantEnvironment` and `prism.environment_from_file` / `constant_environment` are `--env` and `--env-color` ([docs/sdk.md](docs/sdk.md), [docs/python.md](docs/python.md)).
 - **Caches.** Prepared textures, materials and shaders are cached with a size budget, an age limit and a free-space floor; files in use by a running process are never removed, and processes sharing a cache folder do not replace a valid generated MDL file under each other ([docs/caches.md](docs/caches.md)).
-- **Packaging.** Wheels for Windows x64, Linux x86_64 and macOS arm64, optionally split into four wheels under PyPI's file limit, and self-contained Windows, macOS and Linux packages with usdview and the command line, built from a local build by the scripts in `tools/` ([docs/deployment.md](docs/deployment.md)).
+- **Packaging.** Wheels for Windows x64, Linux x86_64 and macOS arm64, optionally split into four wheels under PyPI's file limit, and self-contained Windows, macOS and Linux packages with usdview and the command line, built in CI by the scripts in `tools/` ([docs/deployment.md](docs/deployment.md)).
 - **Stable interfaces.** The command-line flags, the render settings, and the C++ and Python APIs are recorded in contract baselines that tests check. Within 1.x they stay backward compatible: releases add to them, and anything that has to go is first marked deprecated and removed only in 2.0 ([docs/site/development.md](docs/site/development.md)).
 - **Licences.** The code is Apache 2.0; the car paint material and the project's own renders and images are CC BY 4.0, and third-party assets keep their own licences ([assets/ATTRIBUTION.md](assets/ATTRIBUTION.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 

@@ -27,7 +27,7 @@ The versions come from `tools/deps.json`. [Build PrismRT](../building.md) lists 
 
 - A patch release (1.0.x) does not change dependency versions, except for security fixes.
 - A minor release (1.x) may move to newer OpenUSD and MaterialX releases, after the full tests pass on Windows, macOS and Linux.
-- Source builds may use other versions at or above the minimums in [Build PrismRT](../building.md), but only the versions above are tested. Reports are welcome.
+- Source builds may use other versions at or above the minimums in [Build PrismRT](../building.md), but only the versions above are tested. Reports are welcome. OpenEXR 3.2 is the oldest version a source build accepts: the prepared-texture reader uses the core API, and `compression=dwaa` and `dwab` need OpenEXR 3.2 or newer.
 
 ## Newer versions
 
