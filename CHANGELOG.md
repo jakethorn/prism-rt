@@ -4,6 +4,12 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- **Hydra: no earlier image in a converged render.** A render that failed, had no scene or had an output of zero size reported its AOVs converged while they still held the previous render's pixels; they now hold the values of an empty render. The `denoised` AOV no longer shows an earlier render's denoise while a new one refines, and a converged render always ends with its own final denoise. Hosts that save converged images should check the `renderError` and `snapshotError` render statistics first ([docs/hydra_internals.md](docs/hydra_internals.md#converged-images)).
+
 ## 1.0.0 - 2026-12-14
 
 The first public release.

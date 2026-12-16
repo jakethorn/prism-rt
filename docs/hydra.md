@@ -216,6 +216,8 @@ hdPrism uses only Hydra's render delegate API, so any Hydra application can use 
 
 An application loads hdPrism from its plugin folder through `PXR_PLUGINPATH_NAME`. `prism_env.ps1` and `prism_env.sh` set it. [Third-party hosts](hydra_internals.md#third-party-hosts) describes what the delegate expects from a host.
 
+A host that saves images once the render converges should first check the `renderError` and `snapshotError` render statistics: a converged render can be a failed one, whose AOVs are then empty. See [Converged images](hydra_internals.md#converged-images).
+
 Hosts other than usdview get whole-prim selection highlights for instances, unless they supply complete selection data.
 
 ## Known limitations
