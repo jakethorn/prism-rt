@@ -231,6 +231,19 @@ std::string RenderingSpace(OCIO::ConstConfigRcPtr const &config, std::string con
     return {};
 }
 
+// The view used when none is requested. With the built-in studio config it is
+// Un-tone-mapped (the view OpenUSD's own colour correction can display, so a
+// written image matches usdview), when the display has it; any other config
+// keeps its own default view for the display.
+std::string DefaultView(OCIO::ConstConfigRcPtr const &config, std::string const &configPath,
+                        std::string const &display)
+{
+    if (configPath.rfind("ocio://studio-config", 0) == 0)
+        for (int i = 0; i < config->getNumViews(display.c_str()); ++i)
+            if (std::string(config->getView(display.c_str(), i)) == "Un-tone-mapped") return "Un-tone-mapped";
+    return config->getDefaultView(display.c_str());
+}
+
 } // namespace
 
 std::vector<std::string> BuiltinConfigNames()
@@ -460,7 +473,7 @@ try {
         impl->notes.push_back("unknown OpenColorIO display '" + requestedDisplay + "' (" + names +
                               "); using the config's default display '" + impl->display + "'");
     }
-    impl->view = options.view.empty() ? config->getDefaultView(impl->display.c_str()) : options.view;
+    impl->view = options.view.empty() ? DefaultView(config, impl->config, impl->display) : options.view;
     bool viewFound = false;
     for (int i = 0; i < config->getNumViews(impl->display.c_str()); ++i)
         viewFound |= impl->view == config->getView(impl->display.c_str(), i);
@@ -471,7 +484,7 @@ try {
         for (int i = 0; i < config->getNumViews(impl->display.c_str()); ++i)
             names += std::string(i ? ", " : "") + config->getView(impl->display.c_str(), i);
         const std::string requestedView = impl->view;
-        impl->view = config->getDefaultView(impl->display.c_str());
+        impl->view = DefaultView(config, impl->config, impl->display);
         impl->notes.push_back("unknown view '" + requestedView + "' of display '" + impl->display + "' (" + names +
                               "); using the display's default view '" + impl->view + "'");
     }

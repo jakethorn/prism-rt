@@ -25,7 +25,7 @@ struct ColorOptions {
     // the config's scene_linear role if it has none). "acescg" renders in ACEScg.
     std::string workingSpace;
     std::string display;      // empty: the config's default display
-    std::string view;         // empty: the display's default view
+    std::string view;         // empty: Un-tone-mapped with the built-in config, else the display's default view
     // UsdRenderSettings.renderingColorSpace (lin_rec709_scene, lin_ap1_scene,
     // data, ...): the working space when workingSpace is empty.
     std::string renderingColorSpace;

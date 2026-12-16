@@ -229,7 +229,7 @@ inline constexpr Entry kTable[] = {
     {8, key::colorConfig, "OpenColorIO config (empty: $OCIO, else the studio config)"},
     {8, key::colorWorkingSpace, "Working space (empty: renderingColorSpace, else lin_rec709)"},
     {8, key::colorDisplay, "Display (empty: the config's default; recorded only)"},
-    {8, key::colorView, "View (empty: the display's default; recorded only)"},
+    {8, key::colorView, "View (empty: Un-tone-mapped with the built-in config, else the display's default; recorded only)"},
     {8, key::colorOutputSpace,
      "AOV output space (empty or working: the working space)"},
     {8, key::exposure, "Exposure (stops, on top of the camera's)"},
