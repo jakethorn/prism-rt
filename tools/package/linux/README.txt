@@ -10,7 +10,7 @@ Quick start
 1. Extract the archive (spaces in the folder name are fine):
        tar -xzf prismrt-<version>-linux-x86_64.tar.gz
    (<version> is the release version.) This gives the folder
-   prismrt-<version>-linux-x86_64.
+   prismrt-<version>.
 2. Run ./usdview.sh in that folder. It opens the bundled Cornell box
    in usdview rendered by PrismRT. To open your own scene:
        ./usdview.sh path/to/scene.usd

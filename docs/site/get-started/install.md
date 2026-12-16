@@ -8,7 +8,7 @@ Download a package for usdview and the command line, or install the Python wheel
 | `import prismrt` in your own Python | `pip install prismrt` |
 | The C++ SDK, or your own changes | [A build from source](../../building.md) |
 
-The packages install nothing and need no environment variables. They contain the dependency versions listed in [Supported versions](../supported-versions.md). Each package is named `prismrt-<version>-<os>-<arch>`, and it extracts to a folder of the same name. `prismrt-<version>-SHA256SUMS.txt` on the release page lists the checksum of every file (`sha256sum -c` on Linux, `shasum -a 256 -c` on macOS).
+The packages install nothing and need no environment variables. They contain the dependency versions listed in [Supported versions](../supported-versions.md). Each package is named `prismrt-<version>-<os>-<arch>`, and it extracts to the folder `prismrt-<version>`. `prismrt-<version>-SHA256SUMS.txt` on the release page lists the checksum of every file (`sha256sum -c` on Linux, `shasum -a 256 -c` on macOS).
 
 ## Requirements
 
@@ -24,13 +24,13 @@ PrismRT uses the CPU if there is no suitable GPU. Vulkan has been tested only on
 
 1. Download `prismrt-<version>-windows-x86_64.zip`.
 2. Extract it to a short folder, such as the root of a drive.
-3. In the `prismrt-<version>-windows-x86_64` folder, run `prism_render.bat`. It writes `cornell_box.png`.
+3. In the `prismrt-<version>` folder, run `prism_render.bat`. It writes `cornell_box.png`.
 
 Windows can warn about the programs, because they are not signed. Select **More info**, then **Run anyway**.
 
 ### Keep the path short
 
-Windows limits paths to 260 characters. Extract the package to a folder of at most 145 characters, or 166 if you use only the command line. If the path is too long, PrismRT stops and tells you.
+Windows limits paths to 260 characters. Extract the package to a folder of at most 139 characters, or 160 if you use only the command line. If the path is too long, PrismRT stops and tells you.
 
 To remove the limit, run this in PowerShell as an administrator and restart:
 
@@ -49,7 +49,7 @@ Explorer cannot extract long paths even with this setting. Use `tar -xf` or 7-Zi
 
 ```sh
 tar -xzf prismrt-<version>-linux-x86_64.tar.gz
-cd prismrt-<version>-linux-x86_64
+cd prismrt-<version>
 ./prism_render.sh       # writes cornell_box.png
 ```
 
@@ -57,7 +57,7 @@ The command-line package installs nothing into your Python, and needs no `pip`. 
 
 ```sh
 tar -xzf prismrt-<version>-linux-x86_64-cli.tar.gz
-cd prismrt-<version>-linux-x86_64-cli
+cd prismrt-<version>
 ./prism_render.sh       # writes cornell_box.png
 ./prism_python.sh -c "import prismrt; print(prismrt.__version__)"
 ```
@@ -89,8 +89,8 @@ To find a missing library, run `ldd python/lib/python3.12/site-packages/PySide6/
 
 ```sh
 tar -xzf prismrt-<version>-macos-arm64.tar.gz
-xattr -dr com.apple.quarantine prismrt-<version>-macos-arm64
-cd prismrt-<version>-macos-arm64
+xattr -dr com.apple.quarantine prismrt-<version>
+cd prismrt-<version>
 ./prism_render.sh       # writes cornell_box.png
 ```
 
@@ -106,7 +106,7 @@ pip install prismrt
 
 The wheels need Python 3.12 or later, on Windows x86_64, Linux x86_64 (glibc 2.28 or later) or macOS 14 or later on Apple silicon. Continue with the [Python package](../../python.md).
 
-Each release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`. To install them instead of the ones on PyPI, extract the zip and run `pip install prismrt --find-links prismrt-<version>-python-<os>-<arch>`. pip still downloads NumPy unless it is installed.
+Each release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`. To install them instead of the ones on PyPI, extract the zip and run `pip install prismrt --find-links prismrt-<version>`. pip still downloads NumPy unless it is installed.
 
 ## Launchers
 

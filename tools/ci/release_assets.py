@@ -4,11 +4,13 @@
     release_assets.py --version <version> --packages <dir> --wheels <dir> --out <dir>
 
 The assets, all named prismrt-<version>-...:
-- the four packages as built, already named by the version, their top-level folder too:
+- the four packages as built, already named by the version, each with the top-level folder
+  prismrt-<version>:
   prismrt-<version>-windows-x86_64.zip, prismrt-<version>-linux-x86_64.tar.gz,
   prismrt-<version>-linux-x86_64-cli.tar.gz and prismrt-<version>-macos-arm64.tar.gz;
 - the four wheels of each platform in one zip, prismrt-<version>-python-<os>-<arch>.zip, whose
-  top-level folder has the zip's name and holds the wheels (their PyPI names unchanged);
+  top-level folder, prismrt-<version> as in the packages, holds the wheels (their PyPI names
+  unchanged);
 - prismrt-<version>-SHA256SUMS.txt, the SHA-256 of every other asset (sha256sum -c reads it).
 
 Fails when a package is missing or carries another name, when a platform does not have exactly
@@ -52,7 +54,7 @@ def make(version: str, packages: Path, wheels: Path, out: Path) -> list[str]:
 
     used = set()
     for bundle, platform in WHEEL_PLATFORMS.items():
-        top = f"prismrt-{version}-python-{bundle}"
+        top = f"prismrt-{version}"
         names = []
         for distribution in DISTRIBUTIONS:
             tag = "cp312-abi3" if distribution == "prismrt" else "py3-none"
@@ -64,7 +66,7 @@ def make(version: str, packages: Path, wheels: Path, out: Path) -> list[str]:
         used.update(names)
         if len(names) != len(DISTRIBUTIONS):
             continue
-        with zipfile.ZipFile(out / f"{top}.zip", "w", zipfile.ZIP_STORED) as archive:
+        with zipfile.ZipFile(out / f"prismrt-{version}-python-{bundle}.zip", "w", zipfile.ZIP_STORED) as archive:
             for name in names:
                 info = zipfile.ZipInfo(f"{top}/{name}", ZIP_TIME)
                 info.external_attr = 0o644 << 16

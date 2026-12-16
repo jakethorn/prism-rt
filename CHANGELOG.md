@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Release file names.** The packages are named `prismrt-<version>-<os>-<arch>[-<variant>]`, version first and lower case, and extract to a folder of the same name: `prismrt-<version>-windows-x86_64.zip`, `prismrt-<version>-linux-x86_64.tar.gz`, `prismrt-<version>-linux-x86_64-cli.tar.gz` and `prismrt-<version>-macos-arm64.tar.gz`. A release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`, and `prismrt-<version>-SHA256SUMS.txt`. The wheels keep their names ([docs/site/get-started/install.md](docs/site/get-started/install.md)).
+- **Release file names.** The packages are named `prismrt-<version>-<os>-<arch>[-<variant>]`, version first and lower case, and extract to the folder `prismrt-<version>`: `prismrt-<version>-windows-x86_64.zip`, `prismrt-<version>-linux-x86_64.tar.gz`, `prismrt-<version>-linux-x86_64-cli.tar.gz` and `prismrt-<version>-macos-arm64.tar.gz`. A release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`, and `prismrt-<version>-SHA256SUMS.txt`. The wheels keep their names ([docs/site/get-started/install.md](docs/site/get-started/install.md)).
 - **Releases.** A release publishes the packages and wheels of the `main` CI run of the tagged commit after checking their build provenance, instead of building them again ([docs/deployment.md](docs/deployment.md#releasing)).
 
 ### Fixed

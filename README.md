@@ -49,7 +49,7 @@ This renders a MaterialX material on a shader ball. The wheel does not include [
 
 ## Try it in usdview
 
-Download a package from [Releases](https://github.com/joaovbs96/prism-rt/releases) and extract it to a folder with a short path, such as the root of a drive on Windows. It needs no installation. Each package is named `prismrt-<version>-<os>-<arch>` and extracts to a folder of that name. On macOS, first run `xattr -dr com.apple.quarantine prismrt-<version>-macos-arm64`.
+Download a package from [Releases](https://github.com/joaovbs96/prism-rt/releases) and extract it to a folder with a short path, such as the root of a drive on Windows. It needs no installation. Each package is named `prismrt-<version>-<os>-<arch>` and extracts to the folder `prismrt-<version>`. On macOS, first run `xattr -dr com.apple.quarantine prismrt-<version>`.
 
 In the `PrismRT` folder:
 

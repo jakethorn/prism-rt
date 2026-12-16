@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests tools/ci/release_assets.py on made-up packages and wheels: the release
 assets carry the version first, the wheel zips hold their platform's four
-wheels in a folder of the zip's name, SHA256SUMS covers every other asset, and
+wheels in the folder prismrt-<version>, SHA256SUMS covers every other asset, and
 a missing, extra or misnamed file fails.
 
 usage: release_assets_test.py
@@ -50,7 +50,7 @@ def main() -> int:
                 failures.append(f"asset names {names}")
             bundle = out / f"prismrt-{VERSION}-python-linux-x86_64.zip"
             members = zipfile.ZipFile(bundle).namelist()
-            if len(members) != 4 or any(not m.startswith(f"prismrt-{VERSION}-python-linux-x86_64/")
+            if len(members) != 4 or any(not m.startswith(f"prismrt-{VERSION}/")
                                         or m.count("/") != 1 for m in members):
                 failures.append(f"bundle members {members}")
             sums = (out / f"prismrt-{VERSION}-SHA256SUMS.txt").read_text().splitlines()

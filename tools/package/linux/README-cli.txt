@@ -11,7 +11,7 @@ Quick start
 1. Extract the archive (spaces in the folder name are fine):
        tar -xzf prismrt-<version>-linux-x86_64-cli.tar.gz
    (<version> is the release version.) This gives the folder
-   prismrt-<version>-linux-x86_64-cli.
+   prismrt-<version>.
 2. Run ./prism_render.sh in that folder. With no arguments it renders
    the bundled Cornell box to cornell_box.png in the current folder. To
    render your own scene:

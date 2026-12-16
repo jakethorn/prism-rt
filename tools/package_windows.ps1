@@ -43,7 +43,7 @@ param(
     # and the existing build: pass the commit that build corresponds to, e.g.
     # the last commit that touched code when HEAD only changed docs.
     [string] $Commit = "HEAD",
-    # The version in the zip's name and its top-level folder: <version> for a
+    # The version in the zip's name and its top-level folder (prismrt-<version>): <version> for a
     # release build, else <version>-dev-g<sha> (tools/ci/package_version.py).
     # CI passes it, from the workflow's ref; by default it comes from the
     # commit's tags.
@@ -169,9 +169,10 @@ if ($PackageVersion) {
     $tags = @(& git -C $root tag --points-at "$Commit^{commit}")
     $label = if ($tags -contains "v$version") { $version } else { $devLabel }
 }
-$name = "prismrt-$label-windows-x86_64"
-$pkg = Join-Path $OutputDir $name
-$zip = Join-Path $OutputDir "$name.zip"
+# The folder is prismrt-<label> on every platform: short, for Windows' path limit.
+$topFolder = "prismrt-$label"
+$pkg = Join-Path $OutputDir $topFolder
+$zip = Join-Path $OutputDir "prismrt-$label-windows-x86_64.zip"
 Write-Host "Packaging PrismRT $sha into $pkg"
 if (Test-Path -LiteralPath $pkg) { Remove-Item -LiteralPath $pkg -Recurse -Force }
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
@@ -674,7 +675,7 @@ if ($leaks.Count) {
 $size = (Get-ChildItem -LiteralPath $pkg -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("Package folder: {0:N0} MiB" -f ($size / 1MB))
 if (-not $SkipZip) {
-    & tar -a -c -f $zip -C $OutputDir $name
+    & tar -a -c -f $zip -C $OutputDir $topFolder
     if ($LASTEXITCODE) { throw "tar failed: $LASTEXITCODE" }
     Write-Host ("Zip: {0} ({1:N0} MiB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
 }

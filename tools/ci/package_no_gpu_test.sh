@@ -79,8 +79,10 @@ check_no_gpu_libraries() {  # check_no_gpu_libraries <when>
 
 # 1. Unpack.
 tar -xzf "$archive" -C "$work/package"
-# The top-level folder has the archive's name.
-top=$(basename "$archive" .tar.gz)
+# The top-level folder is prismrt-<version>, the archive holds nothing else.
+top=$(ls "$work/package")
+[ "$(printf '%s\n' "$top" | wc -l)" -eq 1 ] && case $top in prismrt-*) true ;; *) false ;; esac ||
+    fail "$(basename "$archive") does not hold one prismrt-<version> folder: $top"
 package=$work/package/$top
 [ -x "$package/bin/PrismRT" ] || fail "$(basename "$archive") has no $top/bin/PrismRT"
 pass "unpacked $(basename "$archive") ($(du -sm "$package" | cut -f1) MiB)"
