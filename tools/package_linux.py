@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the relocatable PrismRT Linux package (a folder and a tarball).
 
-    python3 tools/package_linux.py [--build-dir build-linux] [--out <dir>] [--commit HEAD]
+    python3 tools/package_linux.py [--build-dir build-linux] [--out <dir>] [--commit HEAD] [--package-version V]
                                    [--python <python prefix>] [--no-usdview] [--skip-archive]
 
 The Linux counterpart of tools/package_macos.py and tools/package_windows.ps1,
@@ -15,10 +15,11 @@ OpenColorIO (``--python``, default the build's: a CPython
 with a shared libpython whose site-packages hold the distributions
 tools/deps.json names), writes the launchers, README,
 VERSION.txt and the licences, and archives the folder as
-``PrismRT-linux-x86_64-<version>.tar.gz``.
+``prismrt-<version>-linux-x86_64.tar.gz``, whose top-level folder has the
+archive's name (the version as tools/ci/package_version.py gives it).
 
 ``--no-usdview`` writes the command-line package instead, archived as
-``PrismRT-linux-x86_64-cli-<version>.tar.gz``: no usdview, no Hydra delegate
+``prismrt-<version>-linux-x86_64-cli.tar.gz``: no usdview, no Hydra delegate
 (a delegate without a Hydra application to load it) and no private Python.
 Its prismrt runs on a CPython 3.12 or later of the system (the extension
 modules use the stable ABI and link no libpython), through
@@ -97,22 +98,20 @@ assert "libpython" not in wheel_linux.SYSTEM.pattern
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def release_label(commit: str, sha: str) -> tuple[str, str]:
-    """(version, archive label). The label is the version for the commit that is exactly the tag
-    v<version>, else <version>-g<sha>. VERSION.txt names the version only, so the same files make
-    the archive of a main build and of the release that promotes it."""
-    text = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:CMakeLists.txt"],
-                          check=True, capture_output=True, text=True).stdout
-    match = re.search(r"^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M | re.I)
-    if not match:
-        raise SystemExit("CMakeLists.txt names no project VERSION")
-    version = match.group(1)
-    tags = subprocess.run(["git", "-C", str(ROOT), "tag", "--points-at", f"{commit}^{{commit}}"],
-                          check=True, capture_output=True, text=True).stdout.split()
-    # A shallow CI clone may lack the tag; the workflow names it.
-    if f"v{version}" in tags or os.environ.get("GITHUB_REF_NAME") == f"v{version}":
-        return version, version
-    return version, f"{version}-g{sha}"
+def package_label(commit: str, given: str | None) -> tuple[str, str]:
+    """(version, label). The label names the archive and its top-level folder: the version for a
+    release build, else <version>-dev-g<sha> (tools/ci/package_version.py). CI passes it
+    (--package-version, from the workflow's ref: a shallow clone or a container cannot see the
+    tags); a local build takes it from the tags. VERSION.txt names the version only."""
+    sys.path.insert(0, str(ROOT / "tools/ci"))
+    import package_version
+    version = package_version.version_at(commit)
+    if given is None:
+        return version, package_version.label(commit, None)
+    sha = package_version.git("rev-parse", "--short=7", f"{commit}^{{commit}}").strip()
+    if given not in (version, f"{version}-dev-g{sha}"):
+        raise SystemExit(f"--package-version {given} is neither {version} nor {version}-dev-g{sha}")
+    return version, given
 TEMPLATES = ROOT / "tools/package/linux"
 LAUNCHERS = ("env_setup.sh", "usdview.sh", "prism_render.sh", "list_devices.sh", "prism_python.sh", "README.txt")
 # The command-line package's launchers: (template, name in the package).
@@ -422,6 +421,8 @@ def main() -> int:
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-linux")
     parser.add_argument("--out", type=Path, help="output directory (default <build>/package)")
     parser.add_argument("--commit", default="HEAD", help="the commit the archive and VERSION.txt name")
+    parser.add_argument("--package-version", help="the version in the archive's name (tools/ci/package_version.py; "
+                        "default: from the commit's tags)")
     parser.add_argument("--python", type=Path, help="the private Python's prefix (default: the build's)")
     parser.add_argument("--no-usdview", action="store_true",
                         help="the command-line package: no usdview, Hydra delegate or private Python")
@@ -447,7 +448,7 @@ def main() -> int:
     # Seven characters, as the build information has (cmake/PrismBuildInfoGenerate.cmake): git's
     # default length grows with the clone's objects, so a shallow clone would name it differently.
     sha = run("git", "-C", str(ROOT), "rev-parse", "--short=7", f"{args.commit}^{{commit}}").strip()
-    version, label = release_label(args.commit, sha)
+    version, label = package_label(args.commit, args.package_version)
     usdview = not args.no_usdview
     if usdview:
         python_root = (args.python or Path(runtime["pythonRoot"]).parent).resolve()
@@ -849,9 +850,10 @@ def main() -> int:
     if not args.skip_archive:
         # The command-line package has its own name, so both packages of one
         # commit can sit in one folder.
-        archive = out / f"PrismRT-linux-x86_64-{'' if usdview else 'cli-'}{label}.tar.gz"
+        name = f"prismrt-{label}-linux-x86_64{'' if usdview else '-cli'}"
+        archive = out / f"{name}.tar.gz"
         with tarfile.open(archive, "w:gz", compresslevel=6) as tar:
-            tar.add(package, arcname="PrismRT")
+            tar.add(package, arcname=name)
         print(f"archive: {archive} ({archive.stat().st_size / 2**20:.0f} MiB)")
     if absent:
         print("licences not found: " + ", ".join(absent), file=sys.stderr)

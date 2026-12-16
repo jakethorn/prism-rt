@@ -224,7 +224,7 @@ jobs:
       # then the archive written and scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package
+          args: --package --ref ${{ github.ref }}
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
@@ -232,14 +232,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-cli
-          path: ${{ env.OUT }}/package/PrismRT-linux-x86_64-cli-*.tar.gz
+          path: ${{ env.OUT }}/package/prismrt-*-linux-x86_64-cli.tar.gz
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
       - name: Attest the provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ env.OUT }}/package/PrismRT-linux-x86_64-cli-*.tar.gz
+          subject-path: ${{ env.OUT }}/package/prismrt-*-linux-x86_64-cli.tar.gz
       - name: Logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -271,7 +271,7 @@ jobs:
       # scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package --usdview
+          args: --package --usdview --ref ${{ github.ref }}
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
@@ -279,14 +279,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-usdview
-          path: ${{ env.OUT }}/package-usdview/PrismRT-linux-x86_64-*.tar.gz
+          path: ${{ env.OUT }}/package-usdview/prismrt-*-linux-x86_64.tar.gz
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
       - name: Attest the provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ env.OUT }}/package-usdview/PrismRT-linux-x86_64-*.tar.gz
+          subject-path: ${{ env.OUT }}/package-usdview/prismrt-*-linux-x86_64.tar.gz
       # The build tree of the prism-usdview stage, in its image
       # (tools/ci/manylinux/test_build.sh): CTest as an unprivileged user and
       # no Vulkan driver reachable, so the CPU tests run as on a user's machine

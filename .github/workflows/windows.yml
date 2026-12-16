@@ -494,21 +494,30 @@ jobs:
             --compare build\hydra\plugin\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
           if ($LASTEXITCODE) { throw "wheel install test failed" }
 
+      # The version in the package's name comes from the ref: the version for
+      # main and the release tag, <version>-dev-g<commit> elsewhere
+      # (tools/ci/package_version.py).
       - name: Package
+        env:
+          REF: ${{ github.ref }}
         run: |
+          $version = python -I tools/ci/package_version.py --ref $env:REF
+          if ($LASTEXITCODE -or -not $version) { throw "no package version" }
           # The package script reads the dependency roots from build\prism-runtime.json.
-          ./tools/package_windows.ps1 -OutputDir "$env:OUT\package"
+          ./tools/package_windows.ps1 -OutputDir "$env:OUT\package" -PackageVersion $version
           if ($LASTEXITCODE) { throw "packaging failed" }
-          $zip = Get-ChildItem "$env:OUT\package" -Filter "PrismRT-windows-x64-*.zip" | Select-Object -First 1
-          if (-not $zip) { throw "no zip" }
-          "ZIP=$($zip.FullName)" >> $env:GITHUB_ENV
+          $name = "prismrt-$version-windows-x86_64"
+          $zip = Join-Path "$env:OUT\package" "$name.zip"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "no $name.zip" }
+          "ZIP=$zip" >> $env:GITHUB_ENV
+          "PACKAGE_NAME=$name" >> $env:GITHUB_ENV
 
       - name: Smoke-test the package from a clean environment
         run: |
           $dir = "$env:RUNNER_TEMP\package test"
           New-Item -ItemType Directory $dir | Out-Null
           tar -xf $env:ZIP -C $dir
-          $pkg = "$dir\PrismRT"
+          $pkg = "$dir\$env:PACKAGE_NAME"
           # The launchers must not rely on this runner: a minimal PATH and no
           # developer variables, run on the CPU device.
           $env:PRISM_DEVICE = "cpu"
@@ -530,7 +539,7 @@ jobs:
         # Qt needs an OpenGL implementation; hosted runners may not have one.
         continue-on-error: true
         run: |
-          $pkg = "$env:RUNNER_TEMP\package test\PrismRT"
+          $pkg = "$env:RUNNER_TEMP\package test\$env:PACKAGE_NAME"
           $env:PRISM_DEVICE = "cpu"
           $smoke = "$env:RUNNER_TEMP\usdview.cmd"
           @"

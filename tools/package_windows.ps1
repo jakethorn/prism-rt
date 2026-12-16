@@ -43,6 +43,11 @@ param(
     # and the existing build: pass the commit that build corresponds to, e.g.
     # the last commit that touched code when HEAD only changed docs.
     [string] $Commit = "HEAD",
+    # The version in the zip's name and its top-level folder: <version> for a
+    # release build, else <version>-dev-g<sha> (tools/ci/package_version.py).
+    # CI passes it, from the workflow's ref; by default it comes from the
+    # commit's tags.
+    [string] $PackageVersion = "",
     [switch] $SkipPip,
     [switch] $SkipZip
 )
@@ -148,17 +153,25 @@ if (-not $mdlBin) { throw "libmdl_sdk.dll not found under MDL SDK root '$MdlSdkR
 # default length grows with the clone's objects, so a shallow clone would name it differently.
 $sha = (& git -C $root rev-parse --short=7 "$Commit^{commit}").Trim()
 if ($LASTEXITCODE -or -not $sha) { throw "git rev-parse failed for -Commit $Commit" }
-# The archive is named with the version when the commit is exactly the tag v<version>, else
-# <version>-g<sha>; VERSION.txt names the version only, so the same files make the archive of a
-# main build and of the release that promotes it. A shallow CI clone may lack the tag; the
-# workflow names it.
+# The label names the zip and its top-level folder: the version for a release build, else
+# <version>-dev-g<sha>, as tools/ci/package_version.py gives it. VERSION.txt names the version only.
 $cmake = (& git -C $root show "$($Commit):CMakeLists.txt") -join "`n"
 if ($cmake -notmatch '(?im)^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)') { throw "CMakeLists.txt names no project VERSION" }
 $version = $Matches[1]
-$tags = @(& git -C $root tag --points-at "$Commit^{commit}")
-$label = if (($tags -contains "v$version") -or $env:GITHUB_REF_NAME -eq "v$version") { $version } else { "$version-g$sha" }
-$pkg = Join-Path $OutputDir "PrismRT"
-$zip = Join-Path $OutputDir "PrismRT-windows-x64-$label.zip"
+if ($cmake -match '(?m)^set\(PRISM_VERSION_SUFFIX\s+"([^"]*)"\)') { $version += $Matches[1] }
+$devLabel = "$version-dev-g$sha"
+if ($PackageVersion) {
+    if ($PackageVersion -cne $version -and $PackageVersion -cne $devLabel) {
+        throw "-PackageVersion $PackageVersion is neither $version nor $devLabel"
+    }
+    $label = $PackageVersion
+} else {
+    $tags = @(& git -C $root tag --points-at "$Commit^{commit}")
+    $label = if ($tags -contains "v$version") { $version } else { $devLabel }
+}
+$name = "prismrt-$label-windows-x86_64"
+$pkg = Join-Path $OutputDir $name
+$zip = Join-Path $OutputDir "$name.zip"
 Write-Host "Packaging PrismRT $sha into $pkg"
 if (Test-Path -LiteralPath $pkg) { Remove-Item -LiteralPath $pkg -Recurse -Force }
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
@@ -661,7 +674,7 @@ if ($leaks.Count) {
 $size = (Get-ChildItem -LiteralPath $pkg -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("Package folder: {0:N0} MiB" -f ($size / 1MB))
 if (-not $SkipZip) {
-    & tar -a -c -f $zip -C $OutputDir "PrismRT"
+    & tar -a -c -f $zip -C $OutputDir $name
     if ($LASTEXITCODE) { throw "tar failed: $LASTEXITCODE" }
     Write-Host ("Zip: {0} ({1:N0} MiB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
 }

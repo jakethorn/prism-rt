@@ -79,8 +79,10 @@ check_no_gpu_libraries() {  # check_no_gpu_libraries <when>
 
 # 1. Unpack.
 tar -xzf "$archive" -C "$work/package"
-package=$work/package/PrismRT
-[ -x "$package/bin/PrismRT" ] || fail "$(basename "$archive") has no PrismRT/bin/PrismRT"
+# The top-level folder has the archive's name.
+top=$(basename "$archive" .tar.gz)
+package=$work/package/$top
+[ -x "$package/bin/PrismRT" ] || fail "$(basename "$archive") has no $top/bin/PrismRT"
 pass "unpacked $(basename "$archive") ($(du -sm "$package" | cut -f1) MiB)"
 
 check_no_gpu_libraries "before the tests"

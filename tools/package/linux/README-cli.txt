@@ -9,9 +9,10 @@ no usdview and no Python of its own.
 Quick start
 -----------
 1. Extract the archive (spaces in the folder name are fine):
-       tar -xzf PrismRT-linux-x86_64-cli-<version>.tar.gz
-   (<version> is the release version.)
-2. Run ./prism_render.sh in the PrismRT folder. With no arguments it renders
+       tar -xzf prismrt-<version>-linux-x86_64-cli.tar.gz
+   (<version> is the release version.) This gives the folder
+   prismrt-<version>-linux-x86_64-cli.
+2. Run ./prism_render.sh in that folder. With no arguments it renders
    the bundled Cornell box to cornell_box.png in the current folder. To
    render your own scene:
        ./prism_render.sh --scene my.usd --camera /Camera --spp 256 --output out.png

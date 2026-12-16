@@ -1,5 +1,5 @@
-PrismRT package (Windows x64)
-=============================
+PrismRT package (Windows x86_64)
+================================
 
 PrismRT is a physically-based path tracer. This package contains everything
 needed to view USD scenes in usdview with the PrismRT renderer. Nothing is
@@ -8,8 +8,9 @@ installed and no environment variables are needed.
 Quick start
 -----------
 1. Extract the whole zip to a short folder, such as the root of a drive: the
-   zip holds this PrismRT folder, so that gives C:\PrismRT (spaces are fine;
-   very long paths are not, see Known limits).
+   zip holds this folder, prismrt-<version>-windows-x86_64, so that gives
+   C:\prismrt-<version>-windows-x86_64 (spaces are fine; very long paths
+   are not, see Known limits).
 2. Double-click usdview.bat. It opens the bundled Cornell box in usdview
    rendered by PrismRT. To open your own scene, drag a .usd/.usda/.usdc/.usdz
    file onto usdview.bat, or run:  usdview.bat path\to\scene.usd

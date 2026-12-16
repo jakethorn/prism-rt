@@ -5,7 +5,7 @@
 # "manylinux"):
 #
 #   tools/build_wheels_manylinux.sh [--engine podman|docker] [--jobs N] [--logs DIR] [--package [--usdview]]
-#       [--until STAGE] [--cache-from REPO] [--cache-to REPO]
+#       [--ref REF] [--until STAGE] [--cache-from REPO] [--cache-to REPO]
 #       --pbrt-source DIR --mitsuba-source DIR --core-source DIR <out dir>
 #
 # The scene plugins build from local checkouts of usd-pbrt, usd-mitsuba and
@@ -38,6 +38,12 @@
 # (the same test, the command line only); the archive goes to
 # <out dir>/package-usdview and is checked the same way. --until package (or
 # package-usdview) stops before the test.
+# The archive and its top-level folder are named
+# prismrt-<version>-linux-x86_64[-cli]; tools/ci/package_version.py gives the
+# version on this machine, since the container's clone has no tags: --ref REF
+# (a CI run's github.ref) names a build of main or of the tag v<version> by
+# the version and any other by <version>-dev-g<commit>; without it, the
+# commit's tags decide.
 #
 # --until STAGE stops after that stage of the chosen chain (no wheelhouse or
 # package is written): a long chain can then be built in several runs, each
@@ -47,7 +53,7 @@
 set -euo pipefail
 
 engine="" jobs=$(( $(nproc) > 2 ? $(nproc) - 2 : 1 )) logs="" pbrt="" mitsuba="" core="" package=0 usdview=0
-until="" cache_from="" cache_to=""
+until="" cache_from="" cache_to="" ref=""
 while [ $# -gt 0 ]; do
     case $1 in
         --engine) engine=$2; shift 2 ;;
@@ -59,6 +65,7 @@ while [ $# -gt 0 ]; do
         --package) package=1; shift ;;
         --usdview) usdview=1; shift ;;
         --until) until=$2; shift 2 ;;
+        --ref) ref=$2; shift 2 ;;
         --cache-from) cache_from=$2; shift 2 ;;
         --cache-to) cache_to=$2; shift 2 ;;
         -*) echo "unknown option $1" >&2; exit 2 ;;
@@ -67,7 +74,7 @@ while [ $# -gt 0 ]; do
 done
 if [ $# -ne 1 ] || [ -z "$pbrt" ] || [ -z "$mitsuba" ] || [ -z "$core" ] || { [ $usdview = 1 ] && [ $package = 0 ]; }; then
     echo "usage: $0 [--engine podman|docker] [--jobs N] [--logs DIR] [--package [--usdview]]" \
-         "[--until STAGE] [--cache-from REPO] [--cache-to REPO]" \
+         "[--ref REF] [--until STAGE] [--cache-from REPO] [--cache-to REPO]" \
          "--pbrt-source DIR --mitsuba-source DIR --core-source DIR <out dir>" >&2
     exit 2
 fi
@@ -168,6 +175,7 @@ for script in build_image_deps_linux.sh build_tbb_embree_oidn_linux.sh build_osd
     cmp -s "$repo/tools/$script" "$context/tools/$script" || cp "$repo/tools/$script" "$context/tools/"
 done
 commit=$(git -C "$repo" rev-parse HEAD)
+package_version=$(python3 -I "$repo/tools/ci/package_version.py" --commit "$commit" ${ref:+--ref "$ref"})
 if [ "$(git -C "$context/source" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
     rm -rf "$context/source"
     git init --quiet "$context/source"
@@ -230,12 +238,12 @@ build_paths="$repo:$out"
 
 # A failed build leaves no wheelhouse or package, not even an earlier run's.
 stages="image cpu osd-materialx usd mdl dxc python plugins prism wheels test"
-package_dir="$out/package" package_target=package-archive archive_name="PrismRT-linux-x86_64-cli-*.tar.gz"
+package_dir="$out/package" package_target=package-archive archive_name="prismrt-$package_version-linux-x86_64-cli"
 if [ $usdview = 1 ]; then
     stages="image cpu osd-materialx usd mdl dxc python plugins cpython usd-gl plugins-gl prism-usdview package-usdview"
     stages="$stages package-usdview-test"
     package_dir="$out/package-usdview" package_target=package-usdview-archive
-    archive_name="PrismRT-linux-x86_64-*.tar.gz"
+    archive_name="prismrt-$package_version-linux-x86_64"
     rm -rf "$package_dir"
 elif [ $package = 1 ]; then
     stages="image cpu osd-materialx usd mdl dxc python plugins prism package package-test"
@@ -249,6 +257,10 @@ if [ -n "$until" ]; then
     *) echo "error: --until $until is not a stage of this build ($stages)" >&2; exit 2 ;;
     esac
 fi
+# Only the package stages read the version, so the other stages' layers stay
+# valid from one commit to the next.
+version_arg=()
+[ $package = 0 ] || version_arg=(--build-arg "PACKAGE_VERSION=$package_version")
 start=$(date +%s)
 for stage in $stages; do
     echo "== $stage (log $logs/$stage.log)"
@@ -257,7 +269,7 @@ for stage in $stages; do
     if ! "$engine" build ${cache_args[@]+"${cache_args[@]}"} --target "$stage" -t "prismrt-manylinux:$stage" \
         -f "$repo/tools/ci/manylinux/Containerfile" \
         --build-arg "JOBS=$jobs" --build-arg "SOURCE_DATE_EPOCH=$epoch" --build-arg "BUILD_PATHS=$build_paths" \
-        -v "$logs/inner:/logs" "$context" > "$logs/$stage.log" 2>&1; then
+        ${version_arg[@]+"${version_arg[@]}"} -v "$logs/inner:/logs" "$context" > "$logs/$stage.log" 2>&1; then
         echo "error: stage $stage failed; last lines of $logs/$stage.log:" >&2
         tail -30 "$logs/$stage.log" >&2
         exit 1
@@ -270,10 +282,11 @@ for stage in $stages; do
 done
 if [ $package = 1 ]; then
     "$engine" build ${cache_args[@]+"${cache_args[@]}"} --target "$package_target" -f "$repo/tools/ci/manylinux/Containerfile" \
-        --build-arg "JOBS=$jobs" --build-arg "SOURCE_DATE_EPOCH=$epoch" -v "$logs/inner:/logs" \
+        --build-arg "JOBS=$jobs" --build-arg "SOURCE_DATE_EPOCH=$epoch" "${version_arg[@]}" -v "$logs/inner:/logs" \
         --output "type=local,dest=$package_dir" "$context" > "$logs/$package_target.log" 2>&1 ||
         { tail -30 "$logs/$package_target.log" >&2; exit 1; }
-    archive=$(ls "$package_dir"/$archive_name)
+    archive="$package_dir/$archive_name.tar.gz"
+    [ -f "$archive" ] || { echo "error: no $archive_name.tar.gz in $package_dir: $(ls "$package_dir")" >&2; exit 1; }
     # No file of the package may name the build machine's folders or the
     # container's source folders, as whole path components (as
     # check_no_local_paths does): Qt's third-party notices name
@@ -284,7 +297,7 @@ if [ $package = 1 ]; then
     IFS=: read -ra paths <<< "$build_paths:/src/prismrt:/src/plugins"
     for path in "${paths[@]}"; do
         [ "${#path}" -gt 1 ] || continue   # never "/" or ""
-        if found=$(grep -rlaP "(?<![\w.-])\Q$path\E(?![\w.-])" "$check/PrismRT"); then
+        if found=$(grep -rlaP "(?<![\w.-])\Q$path\E(?![\w.-])" "$check/$archive_name"); then
             echo "error: files of the package name $path:" >&2
             echo "$found" | sed "s|^$check/||" >&2
             bad=1
