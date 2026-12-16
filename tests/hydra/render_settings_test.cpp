@@ -543,6 +543,62 @@ void OutputAttributes(std::filesystem::path const &scratch)
     Check(FileBytes(dithered) != FileBytes(plain), "the default dithers");
     Check(warnings.empty(), "no warnings for dither");
 
+    // oiio:BitsPerSample=16 writes a 16-bit file with the same display values.
+    {
+        Image wide;
+        wide.width = 256; wide.height = 4;
+        ImageLayer wideColor{"color", {"R", "G", "B"}, std::vector<float>(size_t(256) * 4 * 3), true};
+        for (size_t i = 0; i < wideColor.pixels.size(); ++i)
+            wideColor.pixels[i] = float((i / 3) % 256) / 255.0f * 1.5f;
+        wide.layers = {wideColor};
+        wide.oiioAttributes = {{"oiio:dither", 0}};
+        const auto png8 = (scratch / "bits8.png").string();
+        WriteImage(png8, wide, *color, &warnings);
+        OIIO::ImageBuf reference(png8);
+        Check(reference.read(0, 0, true, OIIO::TypeDesc::FLOAT), "read the 8-bit PNG");
+        for (auto const *name : {"bits16.png", "bits16.tif"}) {
+            Image sixteen = wide;
+            sixteen.oiioAttributes = {{"oiio:BitsPerSample", 16}};
+            const auto path = (scratch / name).string();
+            WriteImage(path, sixteen, *color, &warnings);
+            auto input = OIIO::ImageInput::open(path);
+            Check(input && input->spec().format == OIIO::TypeDesc::UINT16, std::string(name) + " is 16-bit");
+            OIIO::ImageBuf back(path);
+            Check(back.read(0, 0, true, OIIO::TypeDesc::FLOAT), std::string("read ") + name);
+            float worst = 0.0f;
+            int distinct = 0;
+            float last = -1.0f;
+            for (int x = 0; x < wide.width; ++x) {
+                float a = 0.0f, b = 0.0f;
+                for (int c = 0; c < 3; ++c) {
+                    a = reference.getchannel(x, 1, 0, c);
+                    b = back.getchannel(x, 1, 0, c);
+                    worst = std::max(worst, std::abs(a - b) * 255.0f);
+                }
+                if (b != last) { ++distinct; last = b; }
+            }
+            Check(worst <= 1.0f, std::string(name) + " matches the 8-bit file within one code value");
+            Check(distinct > 20, std::string(name) + " holds intermediate values");
+        }
+        Check(warnings.empty(), "no warnings for 16-bit output");
+
+        // A float TIFF is scene-linear, like the EXR: no view.
+        Image linear = wide;
+        linear.oiioAttributes.clear();
+        const auto tif32 = (scratch / "float.tif").string(), exr32 = (scratch / "float.exr").string();
+        WriteImage(tif32, linear, *color, &warnings);
+        WriteImage(exr32, linear, *color, &warnings);
+        OIIO::ImageBuf tifBack(tif32), exrBack(exr32);
+        Check(tifBack.read(0, 0, true, OIIO::TypeDesc::FLOAT) && exrBack.read(0, 0, true, OIIO::TypeDesc::FLOAT),
+              "read the float TIFF and EXR");
+        float tifWorst = 0.0f;
+        for (int x = 0; x < wide.width; ++x)
+            for (int c = 0; c < 3; ++c)
+                tifWorst = std::max(tifWorst, std::abs(tifBack.getchannel(x, 1, 0, c) - exrBack.getchannel(x, 1, 0, c)));
+        Check(tifBack.spec().format == OIIO::TypeDesc::FLOAT && tifWorst < 1e-6f,
+              "a float TIFF holds the same linear values as the EXR");
+    }
+
     // Data never gets the dither: an EXR keeps its values with the attribute
     // set, and an 8-bit file has no data layer to write.
     Image data;

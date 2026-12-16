@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
+### Fixed
+
+- `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
+- Float TIFF output is scene-linear, like EXR, as documented.
 
 ## 1.0.0 - 2026-12-14
 

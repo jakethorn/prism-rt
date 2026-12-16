@@ -123,7 +123,8 @@ The C++ SDK and Python never apply a `RenderSettings` prim on their own: `prism:
 ### Output files
 
 - **EXR** files hold every `RenderVar` as a layer of linear floats. `bool prism:output:exrMultiPart = true` on the product writes one part per var.
-- **PNG, JPEG and other 8-bit** files hold only the colour, encoded with the display and view.
+- **Float TIFF** (the default for `.tif`, or `oiio:BitsPerSample=32`) holds only the colour, scene-linear like EXR, without the view.
+- **PNG, JPEG, other 8-bit and 16-bit integer** files (`oiio:BitsPerSample=16` for PNG and TIFF) hold only the colour, encoded with the display and view. Float outputs are never viewed; integer outputs always are.
 - A data window writes only its pixels. An EXR also records the full image size. The colour matches the full render within the noise.
 - The colour is RGB. A var of type `color4f` adds alpha: 0 where the camera sees no surface and no dome.
 - A var that PrismRT does not support is skipped with a warning.
