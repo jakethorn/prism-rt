@@ -69,9 +69,9 @@ def release_version(root):
 
 
 _PACKAGES = (  # (OS key for the script and the icon, name, what it holds, file suffix)
-    ("windows", "Windows", "x86_64 &middot; .zip", "windows-x86_64.zip"),
-    ("linux", "Linux", "x86_64 &middot; .tar.gz", "linux-x86_64.tar.gz"),
-    ("macos", "macOS", "Apple silicon &middot; .tar.gz", "macos-arm64.tar.gz"),
+    ("windows", "Windows", "usdview + CLI &middot; .zip", "windows-x86_64.zip"),
+    ("linux", "Linux", "usdview + CLI &middot; .tar.gz", "linux-x86_64.tar.gz"),
+    ("macos", "macOS", "usdview + CLI &middot; .tar.gz", "macos-arm64.tar.gz"),
 )
 _ICONS = {"windows": "brand-windows", "linux": "brand-linux", "macos": "brand-apple"}
 
@@ -85,6 +85,11 @@ def _icon(root, name, size=18, cls="pr-dl__icon"):
 _WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS", "macos-arm64"))
 
 
+def _label(version, key, name, suffix):
+    """What a download link says to a screen reader and in its tooltip."""
+    return "PrismRT %s for %s %s, usdview + CLI, .%s" % (version, name, _ARCH[key], suffix.split(".", 1)[1])
+
+
 def downloads_html(version, root):
     """The download area: one button per system, the pip line and the other release files."""
     base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
@@ -92,9 +97,10 @@ def downloads_html(version, root):
            '<p class="pr-downloads__version">Version %s</p>' % version,
            '<ul class="pr-downloads__main">']
     for key, name, what, suffix in _PACKAGES:
-        out.append('<li><a class="pr-dl" href="%s%s" data-os="%s" aria-label="Download PrismRT for %s">%s'
+        out.append('<li><a class="pr-dl" href="%s%s" data-os="%s" title="%s" aria-label="%s">%s'
                    '<span class="pr-dl__text"><strong>%s</strong><span>%s</span></span></a></li>'
-                   % (base, suffix, key, name, _icon(root, _ICONS[key]), name, what))
+                   % (base, suffix, key, _label(version, key, name, suffix), _label(version, key, name, suffix),
+                      _icon(root, _ICONS[key]), name, what))
     out.append("</ul>")
     out.append('<p class="pr-downloads__row"><span>From PyPI:</span> <code>pip install prismrt</code></p>')
     out.append('<p class="pr-downloads__row pr-downloads__other"><span>Other downloads:</span> '
@@ -123,9 +129,10 @@ def download_button_html(version, root, page):
            "</div>",
            '<ul class="pr-dlbtn__menu" id="pr-dlmenu" role="menu" aria-label="Download for" hidden>']
     for key, name, what, suffix in _PACKAGES:
-        out.append('<li role="none"><a role="menuitem" tabindex="-1" href="%s%s" data-os="%s">%s'
-                   '<span>%s</span><em>%s</em></a></li>'
-                   % (base, suffix, key, _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name, _ARCH[key]))
+        out.append('<li role="none"><a role="menuitem" tabindex="-1" href="%s%s" data-os="%s" title="%s" aria-label="%s">%s'
+                   '<span>%s</span><em>usdview + CLI</em></a></li>'
+                   % (base, suffix, key, _label(version, key, name, suffix), _label(version, key, name, suffix),
+                      _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name))
     out.append('<li role="separator" class="pr-dlbtn__sep"></li>')
     out.append('<li role="none"><a role="menuitem" tabindex="-1" class="pr-dlbtn__other" href="%s">Other downloads</a></li>' % page)
     out.append("</ul>")

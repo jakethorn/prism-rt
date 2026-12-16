@@ -1457,10 +1457,14 @@ body:has(.pr-home) .md-main {
 }
 .pr-dlbtn__menu em {
   margin-left: auto;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
   color: #a6acba;
-  font-size: 0.64rem;
+  font-size: 0.6rem;
   font-style: normal;
   font-weight: 400;
+  white-space: nowrap;
 }
 .pr-dlbtn__menu a:hover,
 .pr-dlbtn__menu a:focus-visible {
