@@ -111,9 +111,8 @@ def downloads_html(version, root):
                           for key, name, bundle in _WHEEL_BUNDLES)
                + "</p>")
     out.append('<p class="pr-downloads__row"><span>Also</span> '
-               '<a class="pr-sb" href="%slinux-x86_64-cli.tar.gz">Linux &middot; CLI only</a> '
                '<a class="pr-sb" href="%sSHA256SUMS.txt">SHA256SUMS</a> '
-               '<a class="pr-sb" href="%s/releases/tag/v%s">Release notes</a></p>' % (base, base, GITHUB, version))
+               '<a class="pr-sb" href="%s/releases/tag/v%s">All release files</a></p>' % (base, GITHUB, version))
     out.append("</div>")
     return "\n".join(out)
 
