@@ -1,6 +1,11 @@
 """MkDocs hooks for the PrismRT site (mkdocs.yml, `hooks:`).
 
-The site reuses docs/ in place. Five things need help:
+The site reuses docs/ in place. Six things need help:
+
+* The download buttons (home page and Install page) name the release assets of
+  the version that CMakeLists.txt states (project VERSION plus
+  PRISM_VERSION_SUFFIX, as tools/ci/package_version.py reads it), so no page
+  writes a version. PRISM_SITE_VERSION overrides it for a preview build.
 
 * The full-size images live in a separate repository. tools/docs/fetch_images.py
   checks it out into docs/images/ at the commit that docs/images.lock pins; the
@@ -49,7 +54,56 @@ _OUTSIDE = re.compile(r"(?<!images/)((?:examples/python|assets/logo)/[A-Za-z0-9_
 _FETCHED = re.compile(r"images/.+\.(?:png|jpe?g|webp|mp4)$", re.I)
 
 
+def release_version(root):
+    """The version of the release the download links point at."""
+    override = os.environ.get("PRISM_SITE_VERSION")
+    if override:
+        return override
+    with open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8") as fh:
+        text = fh.read()
+    base = re.search(r"^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M | re.I)
+    suffix = re.search(r'^set\(PRISM_VERSION_SUFFIX\s+"([^"]*)"\)', text, re.M)
+    if not base:
+        raise ValueError("CMakeLists.txt names no project VERSION")
+    return base.group(1) + (suffix.group(1) if suffix else "")
+
+
+_PACKAGES = (  # (OS key for the script, name, what it holds, file suffix)
+    ("windows", "Windows", "x86_64 &middot; usdview and command line", "windows-x86_64.zip"),
+    ("linux", "Linux", "x86_64 &middot; usdview and command line", "linux-x86_64.tar.gz"),
+    ("", "Linux, command line", "x86_64 &middot; command line and Python, no usdview", "linux-x86_64-cli.tar.gz"),
+    ("macos", "macOS", "Apple silicon &middot; usdview and command line", "macos-arm64.tar.gz"),
+)
+_WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS, Apple silicon", "macos-arm64"))
+
+
+def downloads_html(version):
+    """The download area: one button per package, the wheel bundles, checksums and release notes."""
+    base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
+    out = ['<div class="pr-downloads" id="download">',
+           '<p class="pr-downloads__version">Version %s</p>' % version,
+           '<ul class="pr-downloads__main">']
+    for key, name, what, suffix in _PACKAGES:
+        out.append('<li><a class="pr-dl" href="%s%s"%s><strong>%s</strong><span>%s</span></a></li>'
+                   % (base, suffix, ' data-os="%s"' % key if key else "", name, what))
+    out.append("</ul>")
+    out.append('<p class="pr-downloads__row"><span>Python wheels, all four of a platform in one zip:</span> '
+               + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
+               + "</p>")
+    out.append('<p class="pr-downloads__row"><span>From PyPI:</span> <code>pip install prismrt</code></p>')
+    out.append('<p class="pr-downloads__row"><a href="%sSHA256SUMS.txt">SHA256SUMS</a> '
+               '<a href="%s/releases/tag/v%s">Release notes</a> '
+               '<a href="%s/releases">All releases</a></p>' % (base, GITHUB, version, GITHUB))
+    out.append("</div>")
+    return "\n".join(out)
+
+
+_DOWNLOADS_MARK = "{{ downloads }}"
+
+
 def on_config(config):
+    root = os.path.dirname(os.path.abspath(config.config_file_path))
+    config.extra["version"] = release_version(root)
     # Fetch the pinned images, or check those already there (no network then).
     root = os.path.dirname(os.path.abspath(config.config_file_path))
     path = os.path.join(root, "tools", "docs", "fetch_images.py")
@@ -62,6 +116,8 @@ def on_config(config):
         from mkdocs.exceptions import PluginError
         raise PluginError("fetch_images.py: " + str(e))
     return config
+
+
 _INLINE = re.compile(r"(\]\()([^)\s]+)(\))")
 _REFDEF = re.compile(r"^(\s{0,3}\[[^\]]+\]:\s*)(\S+)", re.M)
 
@@ -76,6 +132,7 @@ def on_env(env, config, files):
         return highlight(text.strip(), get_lexer_by_name(language), HtmlFormatter(nowrap=True)).rstrip()
 
     env.filters["pr_code"] = code
+    env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"])
     return env
 
 
@@ -238,6 +295,7 @@ def _from_root(target):
 
 def on_page_markdown(markdown, page, config, files):
     base = page.file.src_uri
+    markdown = markdown.replace(_DOWNLOADS_MARK, downloads_html(config.extra["version"]))
     if base in _ROOT_PAGES:
         # Read the file here, so that its links are rewritten with the page's.
         with open(os.path.join(_repo_root, _ROOT_PAGES[base]), encoding="utf-8") as fh:

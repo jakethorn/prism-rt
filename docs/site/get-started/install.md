@@ -10,6 +10,10 @@ Download a package for usdview and the command line, or install the Python wheel
 
 The packages install nothing and need no environment variables. They contain the dependency versions listed in [Supported versions](../supported-versions.md). Each package is named `prismrt-<version>-<os>-<arch>`, and it extracts to the folder `prismrt-<version>`. `prismrt-<version>-SHA256SUMS.txt` on the release page lists the checksum of every file (`sha256sum -c` on Linux, `shasum -a 256 -c` on macOS).
 
+## Download
+
+{{ downloads }}
+
 ## Requirements
 
 | | Windows | Linux | macOS |

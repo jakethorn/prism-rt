@@ -307,6 +307,28 @@
     });
   }
 
+  /* ---- Download buttons --------------------------------------------------
+     Marks the package for the visitor's system (the buttons are plain links
+     and work without this). */
+
+  function system() {
+    var data = navigator.userAgentData;
+    var text = ((data && data.platform) || "") + " " + (navigator.userAgent || "");
+    if (/android|iphone|ipad|ipod|cros/i.test(text)) return "";
+    if (/win/i.test(text) && !/darwin/i.test(text)) return "windows";
+    if (/mac/i.test(text)) return "macos";
+    if (/linux|x11/i.test(text)) return "linux";
+    return "";
+  }
+
+  var mine = system();
+  if (mine) {
+    document.querySelectorAll('.pr-dl[data-os="' + mine + '"]').forEach(function (link) {
+      link.classList.add("pr-dl--mine");
+      link.appendChild(el("em", "pr-dl__tag")).textContent = "Your system";
+    });
+  }
+
   document.querySelectorAll(".pr-compare").forEach(compare);
   // Figures in the documents open in the viewer too: wrap each image that has no link of its own.
   document.querySelectorAll(".md-typeset figure img").forEach(function (img) {
