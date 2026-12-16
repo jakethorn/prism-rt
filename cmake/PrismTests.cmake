@@ -1595,3 +1595,11 @@ endif()
 add_test(NAME prism_check_dists_licences_test
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/packaging/check_dists_test.py")
 set_tests_properties(prism_check_dists_licences_test PROPERTIES PASS_REGULAR_EXPRESSION "licence check: ok")
+
+# A process exiting with guarded background work pending keeps its exit status.
+add_executable(prism_exit_status_test tests/unit/core/exit_status.cpp)
+target_link_libraries(prism_exit_status_test PRIVATE PrismRT::core)
+add_test(NAME prism_exit_status_test
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/core/exit_status.py"
+        $<TARGET_FILE:prism_exit_status_test>)
+set_tests_properties(prism_exit_status_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")

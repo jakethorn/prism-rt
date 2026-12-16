@@ -15,8 +15,11 @@
 // marks the process as exiting, material work abandons at its next
 // checkpoint (its result is never used), and the destructor waits for it at
 // most kExitWait. Work still running then (one call that cannot be
-// interrupted) ends with the process: _Exit, without static destruction, and
-// with status 0. An exit handler covers an exit from another thread, for the
+// interrupted) ends the process with _Exit, without static destruction, when
+// the program gave its exit status with SetExitStatus (the command line
+// tool). In a host, whose status the exit handlers cannot read and must not
+// replace, the exit waits up to kHostExitWait and then goes on with the
+// host's own status. An exit handler covers an exit from another thread, for the
 // statics created before Arm().
 //
 // Windows: ExitProcess ends the background threads before prism's DLLs are
@@ -30,6 +33,12 @@
 namespace prism::exit_guard {
 
 inline constexpr auto kExitWait = std::chrono::seconds(2);
+inline constexpr auto kHostExitWait = std::chrono::seconds(30);
+
+// The status the program exits with, for a program that owns its exit (a
+// main that returns it): work still running after kExitWait then ends the
+// process with this status instead of waiting on.
+PRISM_INTERNAL_API void SetExitStatus(int status);
 
 // True once the process exits (macOS, Linux, after Arm()): material work
 // abandons at its checkpoints.

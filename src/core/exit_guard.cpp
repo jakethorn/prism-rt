@@ -23,6 +23,8 @@ struct State {
     std::mutex mutex;
     std::condition_variable ended;
     int64_t running = 0;
+    std::atomic<bool> hasStatus{false};
+    std::atomic<int> status{0};
 };
 State& Shared()
 {
@@ -46,10 +48,18 @@ void OnExit()
     if (state.exiting.exchange(true)) return;
     std::unique_lock lock(state.mutex);
     if (state.ended.wait_for(lock, kExitWait, [&] { return state.running == 0; })) return;
-    std::fputs("PrismRT: background work still running at exit; exiting without "
-               "static destruction\n", stderr);
-    std::fflush(nullptr);
-    std::_Exit(0);
+    if (state.hasStatus.load()) {
+        // A program that knows its exit status (the CLI) ends with it, without
+        // static destruction.
+        std::fputs("PrismRT: background work still running at exit; exiting without "
+                   "static destruction\n", stderr);
+        std::fflush(nullptr);
+        std::_Exit(state.status.load());
+    }
+    // A host's exit status is not ours to replace, and an exit handler does not
+    // receive it: wait for the work (it abandons at its next checkpoint) and let
+    // the exit go on with the host's status.
+    state.ended.wait_for(lock, kHostExitWait, [&] { return state.running == 0; });
 }
 
 // Destroyed first when the main thread calls exit(): before the exit handlers
@@ -64,6 +74,13 @@ struct MainThreadGuard {
 bool Exiting()
 {
     return Shared().exiting.load(std::memory_order_relaxed);
+}
+
+void SetExitStatus(int status)
+{
+    State& state = Shared();
+    state.status.store(status);
+    state.hasStatus.store(true);
 }
 
 void Arm()

@@ -4,6 +4,12 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixes
+
+- **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
+
 ## 1.0.0 - 2026-12-14
 
 The first public release.
