@@ -188,11 +188,10 @@ struct ShapeStorage {
     // The materials of the key, alive while the entry is: their addresses
     // are part of the key.
     std::vector<std::shared_ptr<Material>> keyMaterials;
-    // The last per-triangle binding made (BindingOf) and its slot materials:
-    // placements of the shape with the same materials share the table.
-    std::vector<Material*> bindingMaterials;
-    TriangleMaterials bindingTriangles;
-    bool bindingMade = false;
+    // The per-triangle bindings made (BindingOf) by their slot materials:
+    // placements of the shape with the same materials share the table, also
+    // when placements of other materials come between them.
+    std::map<std::vector<Material*>, TriangleMaterials> bindings;
     // How it was converted, to convert it again at another time when the
     // mesh deforms (point samples or velocities; docs/motion_blur.md).
     struct Conversion {
