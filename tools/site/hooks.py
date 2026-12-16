@@ -127,7 +127,7 @@ def download_button_html(version, root, page):
                    '<span>%s</span><em>%s</em></a></li>'
                    % (base, suffix, key, _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name, _ARCH[key]))
     out.append('<li role="separator" class="pr-dlbtn__sep"></li>')
-    out.append('<li role="none"><a role="menuitem" tabindex="-1" class="pr-dlbtn__other" href="%s">Other releases</a></li>' % page)
+    out.append('<li role="none"><a role="menuitem" tabindex="-1" class="pr-dlbtn__other" href="%s">Other downloads</a></li>' % page)
     out.append("</ul>")
     out.append("</div>")
     return "\n".join(out)
