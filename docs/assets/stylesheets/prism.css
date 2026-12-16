@@ -1974,6 +1974,7 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
   vertical-align: middle;
 }
 .pr-downloads__row {
+  --pr-sbh: 1.9rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1986,8 +1987,10 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  box-sizing: border-box;
+  height: var(--pr-sbh);
   margin: 0;
-  padding: 0.2rem 0.65rem;
+  padding: 0 0.65rem;
   border: 1px solid var(--pr-border);
   border-radius: 6px;
   background: var(--pr-surface);
@@ -2006,11 +2009,14 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
 
 .pr-chipwrap {
   display: inline-flex;
+  align-items: center;
   margin-left: 0.4rem;
   padding-left: 0.8rem;
   border-left: 1px solid var(--pr-border);
 }
 .pr-chip {
+  box-sizing: border-box;
+  height: var(--pr-sbh);
   display: inline-flex;
   align-items: stretch;
   overflow: hidden;
