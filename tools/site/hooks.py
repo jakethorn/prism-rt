@@ -109,9 +109,6 @@ def downloads_html(version, root):
 
 
 _ARCH = {"windows": "x86_64", "linux": "x86_64", "macos": "Apple silicon"}
-_CARET = ('<svg class="pr-dlbtn__chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" '
-          'focusable="false"><path d="M2 4.2 6 8l4-3.8" fill="none" stroke="currentColor" stroke-width="1.8" '
-          'stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
 def download_button_html(version, root, page):
@@ -122,7 +119,7 @@ def download_button_html(version, root, page):
            '<div class="pr-dlbtn__top">',
            '<a class="pr-dlbtn__main" href="%s"><span class="pr-dlbtn__label">Download v%s</span></a>' % (page, version),
            '<button type="button" class="pr-dlbtn__caret" aria-haspopup="menu" aria-expanded="false" '
-           'aria-controls="pr-dlmenu" aria-label="Download for another system" hidden>%s</button>' % _CARET,
+           'aria-controls="pr-dlmenu" aria-label="Download for another system" hidden>%s</button>' % _icon(root, "chevron-down", 16, "pr-dlbtn__chevron"),
            "</div>",
            '<ul class="pr-dlbtn__menu" id="pr-dlmenu" role="menu" aria-label="Download for" hidden>']
     for key, name, what, suffix in _PACKAGES:

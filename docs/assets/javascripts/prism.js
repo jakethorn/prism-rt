@@ -344,6 +344,12 @@
 
     function show(open, focus) {
       menu.hidden = !open;
+      menu.classList.remove("pr-dlbtn__menu--up");
+      if (open) {
+        // Opens downward; upward only when the viewport has no room below.
+        var low = menu.getBoundingClientRect().bottom > window.innerHeight;
+        if (low && caret.getBoundingClientRect().top > menu.offsetHeight) menu.classList.add("pr-dlbtn__menu--up");
+      }
       caret.setAttribute("aria-expanded", open ? "true" : "false");
       if (open && focus) items[focus === "last" ? items.length - 1 : 0].focus();
     }

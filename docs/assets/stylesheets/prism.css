@@ -1189,7 +1189,7 @@ body:has(.pr-home) .md-main {
    hero is dark in both colour schemes so the text always has contrast. */
 .pr-hero {
   position: relative;
-  overflow: hidden;
+  z-index: 2;
   background: #0b0c10;
   color: var(--pr-on-image);
   isolation: isolate;
@@ -1403,6 +1403,9 @@ body:has(.pr-home) .md-main {
   display: none;
 }
 .pr-dlbtn__chevron {
+  display: block;
+  width: 1rem;
+  height: 1rem;
   transition: transform 0.12s;
 }
 .pr-dlbtn__caret[aria-expanded="true"] .pr-dlbtn__chevron {
@@ -1424,7 +1427,7 @@ body:has(.pr-home) .md-main {
 .pr-dlbtn__menu {
   position: absolute;
   z-index: 5;
-  bottom: calc(100% + 0.3rem);
+  top: calc(100% + 0.3rem);
   left: -1px;
   min-width: 14rem;
   margin: 0;
@@ -1434,6 +1437,10 @@ body:has(.pr-home) .md-main {
   border-radius: 8px;
   background: #13151b;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.pr-dlbtn__menu.pr-dlbtn__menu--up {
+  top: auto;
+  bottom: calc(100% + 0.3rem);
 }
 .pr-dlbtn__menu li {
   margin: 0;
