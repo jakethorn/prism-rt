@@ -678,3 +678,24 @@ prism_link_internal_headers("${CMAKE_CURRENT_SOURCE_DIR}")
 
 # The CMake package (find_package(Prism CONFIG)); after every link above.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrismPackage.cmake")
+
+# The executables no package ships (tests and test tools) link with --no-as-needed, after any
+# --as-needed in CMAKE_EXE_LINKER_FLAGS: GNU ld is very slow on --as-needed links that name
+# many shared libraries they do not use, as the tests do with OpenUSD's whole library list.
+# The command line keeps the flags it is given.
+if(UNIX AND NOT APPLE)
+    function(_prism_unshipped_executables_no_as_needed directory)
+        get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_target IN LISTS _targets)
+            get_target_property(_type ${_target} TYPE)
+            if(_type STREQUAL "EXECUTABLE" AND NOT _target STREQUAL "PrismRT")
+                target_link_options(${_target} PRIVATE "LINKER:--no-as-needed")
+            endif()
+        endforeach()
+        get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdirectory IN LISTS _subdirectories)
+            _prism_unshipped_executables_no_as_needed("${_subdirectory}")
+        endforeach()
+    endfunction()
+    _prism_unshipped_executables_no_as_needed("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

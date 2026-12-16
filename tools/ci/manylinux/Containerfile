@@ -294,7 +294,8 @@ RUN export PRISM_IMAGE_DEPS_PREFIX=$(echo /deps/image-deps-*) PRISM_TBB_ROOT=$(e
 # (FindPython takes python3.12-config from PATH, which would otherwise be the
 # image's CPython without a libpython) and linked --as-needed: pxr's library
 # list names OpenUSD's GL libraries, which the command line and libprism_usd
-# then need not load (they run without libGL or libX11), then the package: the script's own checks
+# then need not load (they run without libGL or libX11; the tests and test tools
+# link --no-as-needed after it, CMakeLists.txt), then the package: the script's own checks
 # (the Cornell box and the scene plugin fixtures through the command line, pxr
 # and prismrt; usdview's modules, Qt and the delegate through the private
 # Python, offscreen) run on the CPU, with no Vulkan driver reachable.
