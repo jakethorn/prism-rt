@@ -120,7 +120,13 @@ void TestMatrices()
           "default working space is linear Rec.709, got " + byDefault->workingSpace());
     Check(aces->materialXSpace() == "acescg", "ACEScg's MaterialX name");
     Check(aces->display() == "sRGB - Display", "default display: " + aces->display());
-    Check(aces->view() == "ACES 2.0 - SDR 100 nits (Rec.709)", "default view: " + aces->view());
+    // The built-in config with no view requested: Un-tone-mapped; a view asked for wins.
+    Check(aces->view() == "Un-tone-mapped", "default view: " + aces->view());
+    auto aces2 = prism::color::ColorManagement::Create({"", "acescg", "", "ACES 2.0 - SDR 100 nits (Rec.709)"});
+    Check(aces2->view() == "ACES 2.0 - SDR 100 nits (Rec.709)", "an explicit view wins: " + aces2->view());
+    // The same default for a display other than the default one.
+    auto gamma = prism::color::ColorManagement::Create({"", "acescg", "Gamma 2.2 Rec.709 - Display", ""});
+    Check(gamma->view() == "Un-tone-mapped", "default view of another display: " + gamma->view());
     Check(!aces->rec709(), "ACEScg converts");
     auto const& m = aces->fromRec709();
     for (int i = 0; i < 9; ++i)
@@ -357,6 +363,23 @@ void TestDefaultConfigFallback(std::filesystem::path const& directory)
     warnings.clear();
     auto kept = ColorManagement::CreateOrFallback({simple.string(), "", "Display", "Raw"}, true, warn);
     Check(kept->view() == "Raw" && warnings.empty(), "a view the config has is kept, silently");
+    // A config of the user's own keeps its default view even when it has Un-tone-mapped.
+    const auto own = directory / "own_default_view.ocio";
+    std::ofstream(own) <<
+        "ocio_profile_version: 2\n\nname: prism-test-own\nroles:\n  default: ACEScg\n"
+        "  scene_linear: ACEScg\n  data: Raw\n\ndisplays:\n  Display:\n    - !<View> {name: Standard, colorspace: sRGB}\n"
+        "    - !<View> {name: Un-tone-mapped, colorspace: Raw}\n\n"
+        "colorspaces:\n  - !<ColorSpace>\n    name: ACEScg\n    encoding: scene-linear\n    isdata: false\n"
+        "  - !<ColorSpace>\n    name: Linear Rec.709 (sRGB)\n    aliases: [lin_rec709]\n    encoding: scene-linear\n    isdata: false\n"
+        "    from_scene_reference: !<MatrixTransform> {matrix: [1.70505, -0.62179, -0.08326, 0, -0.13026, 1.1408, "
+        "-0.01055, 0, -0.024, -0.12897, 1.15297, 0, 0, 0, 0, 1]}\n"
+        "  - !<ColorSpace>\n    name: sRGB\n    encoding: sdr-video\n    isdata: false\n"
+        "    from_scene_reference: !<ExponentWithLinearTransform> {gamma: 2.4, offset: 0.055, direction: inverse}\n"
+        "  - !<ColorSpace>\n    name: Raw\n    encoding: data\n    isdata: true\n";
+    warnings.clear();
+    auto ownDefault = ColorManagement::CreateOrFallback({own.string(), "", "", ""}, true, warn);
+    Check(ownDefault->view() == "Standard" && warnings.empty(),
+          "a config of the user's own keeps its default view: " + ownDefault->view());
 }
 
 void TestViews()
@@ -370,7 +393,7 @@ void TestViews()
         Check(Near(pixels[i], expected[i], 2e-6f), "gamma 2.2 view of value " + std::to_string(i) +
               ": " + std::to_string(pixels[i]) + " vs " + std::to_string(expected[i]));
 
-    auto aces = prism::color::ColorManagement::Create({"", "acescg", "", ""});
+    auto aces = prism::color::ColorManagement::Create({"", "acescg", "", "ACES 2.0 - SDR 100 nits (Rec.709)"});
     float grey[] = {0.0f, 0.0f, 0.0f, 0.18f, 0.18f, 0.18f, 1.0f, 1.0f, 1.0f, 100.0f, 100.0f, 100.0f};
     aces->ApplyView(grey, 4, 3);
     Check(grey[0] == 0.0f, "ACES view of black");

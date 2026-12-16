@@ -48,6 +48,14 @@ void OutputSpace()
         check(renderer.color().outputSpace == renderer.color().workingSpace, "'Working' is the working space");
     }
     {
+        // The built-in config and no view: Un-tone-mapped, as in usdview; a view asked for wins.
+        prism::Renderer renderer(Options(""));
+        check(renderer.color().view == "Un-tone-mapped", "default view: " + renderer.color().view);
+        prism::RendererOptions aces = Options("");
+        aces.color.view = "ACES 2.0 - SDR 100 nits (Rec.709)";
+        check(prism::Renderer(aces).color().view == aces.color.view, "an explicit view wins");
+    }
+    {
         prism::Renderer renderer(Options("acescg"));
         const prism::ColorInfo color = renderer.color();
         check(!color.outputSpace.empty() && color.outputSpace != color.workingSpace,

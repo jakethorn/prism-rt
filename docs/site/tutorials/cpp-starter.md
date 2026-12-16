@@ -27,7 +27,7 @@ It writes `out_1.ppm` with a red ball and `out_2.ppm` with a green ball. The sec
 <figure class="pr-compare" markdown="span">
   ![A red ball on a blue-grey floor](../../images/guides/cpp_hello_1.jpg){ loading=lazy data-label="out_1.ppm" }
   ![The same ball, now green](../../images/guides/cpp_hello_2.jpg){ loading=lazy data-label="out_2.ppm" }
-  <figcaption markdown="span">The two images, rendered with `samples = 1024`; the example's 64 leave visible grain. The PPM writer of the example applies a plain sRGB curve, so the colours differ from the ACES 2.0 SDR view of the command line and `prism.io.write`.</figcaption>
+  <figcaption markdown="span">The two images, rendered with `samples = 1024`; the example's 64 leave visible grain. The PPM writer of the example applies a plain sRGB curve, so the colours differ from the Un-tone-mapped view of the command line and `prism.io.write`.</figcaption>
 </figure>
 
 ## CMake
@@ -115,7 +115,7 @@ The commit updates only the material. The session then starts a new image.
 
 ## Write images
 
-`session.aov()` returns linear float pixels, and the example writes them as PPM with a plain sRGB curve, so they look different from the images of the command line and Python, which use the ACES 2.0 SDR view. To write PNG or EXR files, use the `io` component and `prism::io::Write`, as in [this program](../../sdk.md#a-complete-program).
+`session.aov()` returns linear float pixels, and the example writes them as PPM with a plain sRGB curve, so they look different from the images of the command line and Python, which use the Un-tone-mapped view. To write PNG or EXR files, use the `io` component and `prism::io::Write`, as in [this program](../../sdk.md#a-complete-program).
 
 ## Load a USD file
 

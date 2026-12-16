@@ -125,6 +125,31 @@ def test_default_working_space_is_linear_rec709():
     assert "709" in color.working_space, color.working_space
 
 
+def test_default_view_is_un_tone_mapped_with_the_built_in_config(tmp_path):
+    """With the built-in config and no view the display view is Un-tone-mapped (the view of
+    usdview); a view that is asked for wins; a config of the user's own keeps its default view."""
+    plain = prism.Renderer(env=False, log=False, disable_vulkan=True).color()
+    assert plain.view == "Un-tone-mapped"
+    aces = prism.Renderer(env=False, log=False, disable_vulkan=True,
+                          view="ACES 2.0 - SDR 100 nits (Rec.709)").color()
+    assert aces.view == "ACES 2.0 - SDR 100 nits (Rec.709)"
+    config = tmp_path / "own.ocio"
+    config.write_text(
+        "ocio_profile_version: 2\n\nname: own\nroles:\n  default: ACEScg\n  scene_linear: ACEScg\n  data: Raw\n\n"
+        "displays:\n  Display:\n    - !<View> {name: Standard, colorspace: sRGB}\n"
+        "    - !<View> {name: Un-tone-mapped, colorspace: Raw}\n\n"
+        "colorspaces:\n  - !<ColorSpace>\n    name: ACEScg\n    encoding: scene-linear\n    isdata: false\n"
+        "  - !<ColorSpace>\n    name: Linear Rec.709 (sRGB)\n    aliases: [lin_rec709]\n    encoding: scene-linear\n"
+        "    isdata: false\n"
+        "    from_scene_reference: !<MatrixTransform> {matrix: [1.70505, -0.62179, -0.08326, 0, -0.13026, 1.1408, "
+        "-0.01055, 0, -0.024, -0.12897, 1.15297, 0, 0, 0, 0, 1]}\n"
+        "  - !<ColorSpace>\n    name: sRGB\n    encoding: sdr-video\n    isdata: false\n"
+        "    from_scene_reference: !<ExponentWithLinearTransform> {gamma: 2.4, offset: 0.055, direction: inverse}\n"
+        "  - !<ColorSpace>\n    name: Raw\n    encoding: data\n    isdata: true\n")
+    own = prism.Renderer(env=False, log=False, disable_vulkan=True, color_config=str(config)).color()
+    assert own.view == "Standard"
+
+
 def test_output_space_and_exposure_are_settings(renderer):
     """ColorOptions.output_space and RenderSettings.exposure exist in every front end:
     the output space resolves in Renderer.color(), an unknown one is an error."""

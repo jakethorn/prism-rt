@@ -305,9 +305,22 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images AND TARGET prism_co
         ENVIRONMENT "${_prism_color_env}" FIXTURES_SETUP prism_color_view)
     add_test(NAME prism_color_view_once_test
         COMMAND prism_color_management_test --check-view "${prism_parity_color_acescg_dir}/cli/image.exr"
-            "${_prism_color}/cli_view.png" ACEScg "sRGB - Display" "ACES 2.0 - SDR 100 nits (Rec.709)")
+            "${_prism_color}/cli_view.png" ACEScg "sRGB - Display" "Un-tone-mapped")
     set_tests_properties(prism_color_view_once_test PROPERTIES
         ENVIRONMENT "${_prism_color_env}" FIXTURES_REQUIRED "prism_color_view;prism_parity_color_acescg")
+    # With the built-in config and no view the 8-bit output is Un-tone-mapped (the test above); a
+    # view that is asked for wins; a config of the user's own keeps its own default view.
+    add_test(NAME prism_color_view_explicit_render
+        COMMAND PrismRT --scene "${_prism_color_fixture}" --camera /World/Camera
+            --width 128 --height 64 --spp 4 --max-depth 1 ${_prism_fixed_sampling} --device cpu --working-space acescg
+            --view "ACES 2.0 - SDR 100 nits (Rec.709)" --output "${_prism_color}/cli_view_aces.png")
+    set_tests_properties(prism_color_view_explicit_render PROPERTIES
+        ENVIRONMENT "${_prism_color_env}" FIXTURES_SETUP prism_color_view_explicit)
+    add_test(NAME prism_color_view_explicit_test
+        COMMAND prism_color_management_test --check-view "${prism_parity_color_acescg_dir}/cli/image.exr"
+            "${_prism_color}/cli_view_aces.png" ACEScg "sRGB - Display" "ACES 2.0 - SDR 100 nits (Rec.709)")
+    set_tests_properties(prism_color_view_explicit_test PROPERTIES
+        ENVIRONMENT "${_prism_color_env}" FIXTURES_REQUIRED "prism_color_view_explicit;prism_parity_color_acescg")
 
     # Hydra output space (docs/color_management.md, "Output space"): a stock
     # Hdx host in sRGB mode, with no Prism settings, shows the ColorChecker as

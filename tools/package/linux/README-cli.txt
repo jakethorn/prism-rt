@@ -56,8 +56,9 @@ Colour
 ------
 PrismRT renders in linear Rec.709 by default (prism_render.sh
 --working-space acescg renders in ACEScg). PNG and JPEG images are written
-through OpenColorIO with the config's default view (ACES 2.0 SDR for an sRGB
-display); EXR images keep the linear working space. The OpenColorIO config
+through OpenColorIO with the Un-tone-mapped view of the built-in config (the
+config's own default view for a config of your own; --view "ACES 2.0 - SDR 100
+nits (Rec.709)" selects ACES 2.0 SDR); EXR images keep the linear working space. The OpenColorIO config
 is the one the OCIO environment variable names, ocio://studio-config-latest
 when it is unset.
 

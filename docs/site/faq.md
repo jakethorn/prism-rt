@@ -52,12 +52,12 @@ PrismRT --scene scene.usda --camera /Camera --device cpu --adaptive-threshold 0 
 
 ## Why are the PNG colours different from the EXR?
 
-EXR files hold linear colour. PNG and JPEG files go through a display and view, by default ACES 2.0 SDR. See [Colour management](../color_management.md).
+EXR files hold linear colour. PNG and JPEG files go through a display and view: by default the sRGB display and the `Un-tone-mapped` view (the view of usdview), or ACES 2.0 SDR with `--view "ACES 2.0 - SDR 100 nits (Rec.709)"`. See [Colour management](../color_management.md).
 
 <figure class="pr-compare" markdown="span">
-  ![A sunlit Paris street through the ACES 2.0 SDR view](../images/guides/view_aces.jpg){ loading=lazy data-label="PNG: ACES 2.0 SDR" }
-  ![The same street without tone mapping, with clipped highlights](../images/guides/view_untonemapped.jpg){ loading=lazy data-label="EXR: Un-tone-mapped view" }
-  <figcaption markdown="span">The same render as a PNG (ACES 2.0 SDR) and as the EXR in the Un-tone-mapped view.
+  ![A sunlit Paris street through the ACES 2.0 SDR view](../images/guides/view_aces.jpg){ loading=lazy data-label="PNG: ACES 2.0 SDR view" }
+  ![The same street without tone mapping, with clipped highlights](../images/guides/view_untonemapped.jpg){ loading=lazy data-label="Un-tone-mapped view (default)" }
+  <figcaption markdown="span">The same render through the ACES 2.0 SDR view and through the default Un-tone-mapped view.
     <span data-k="Device">Vulkan, 256 samples per pixel, denoised</span>
     <span data-k="Author">Amazon Lumberyard</span>
     <span data-k="Licence">[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</span>
@@ -73,7 +73,7 @@ Not the usdview in the PrismRT packages: they include no OpenUSD file format plu
 
 OpenUSD 26.08 cannot display OpenColorIO views that use lookup textures: the viewport is black on Windows and Linux, and darker on macOS. This affects every renderer in usdview and usdrecord. The images that PrismRT writes are correct.
 
-- Use the `Un-tone-mapped` view, the default of the launchers.
+- Use the `Un-tone-mapped` view, the default of the launchers and of PrismRT's written images.
 - Or use the `sRGB` colour correction mode.
 - Or render the final image with the command line.
 
