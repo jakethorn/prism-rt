@@ -87,6 +87,10 @@ usdview also starts with "Enable Default Dome Light" on, so a scene without ligh
 is not black (PrismRT ignores it when the scene has lights of its own). Set
 PRISM_USDVIEW_DEFAULT_DOME_LIGHT=off to start with it off, or saved to keep
 usdview's last setting.
+usdview's Hydra Settings > More... dialog has no scroll bar, so the launcher
+sets PRISM_HYDRA_SETTINGS=basic: the dialog lists PrismRT's everyday settings,
+and Prism > Render Settings... lists all of them. Set PRISM_HYDRA_SETTINGS=all
+before the launcher to list every setting in the dialog.
 
 Cache
 -----

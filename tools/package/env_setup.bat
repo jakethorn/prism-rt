@@ -2,10 +2,11 @@ rem Shared by the package launchers (call "%~dp0env_setup.bat"). Everything is
 rem relative to this file, so the folder can be extracted anywhere. Inherited
 rem PRISM_*, PXR_*, PYTHON* and Qt settings are cleared so a developer
 rem machine cannot change what the package loads. The user settings this
-rem package documents are kept: PRISM_CACHE_DIR, PRISM_DEVICE and the
-rem PRISM_USDVIEW_* settings below.
+rem package documents are kept: PRISM_CACHE_DIR, PRISM_DEVICE, PRISM_HYDRA_SETTINGS
+rem and the PRISM_USDVIEW_* settings below.
 set "_prism_keep_CACHE_DIR=%PRISM_CACHE_DIR%"
 set "_prism_keep_DEVICE=%PRISM_DEVICE%"
+set "_prism_keep_HYDRA_SETTINGS=%PRISM_HYDRA_SETTINGS%"
 set "_prism_keep_USDVIEW_COLOR_CORRECTION=%PRISM_USDVIEW_COLOR_CORRECTION%"
 set "_prism_keep_USDVIEW_OCIO_DISPLAY=%PRISM_USDVIEW_OCIO_DISPLAY%"
 set "_prism_keep_USDVIEW_OCIO_VIEW=%PRISM_USDVIEW_OCIO_VIEW%"
@@ -16,6 +17,8 @@ if defined _prism_keep_CACHE_DIR set "PRISM_CACHE_DIR=%_prism_keep_CACHE_DIR%"
 set "_prism_keep_CACHE_DIR="
 if defined _prism_keep_DEVICE set "PRISM_DEVICE=%_prism_keep_DEVICE%"
 set "_prism_keep_DEVICE="
+if defined _prism_keep_HYDRA_SETTINGS set "PRISM_HYDRA_SETTINGS=%_prism_keep_HYDRA_SETTINGS%"
+set "_prism_keep_HYDRA_SETTINGS="
 if defined _prism_keep_USDVIEW_COLOR_CORRECTION set "PRISM_USDVIEW_COLOR_CORRECTION=%_prism_keep_USDVIEW_COLOR_CORRECTION%"
 set "_prism_keep_USDVIEW_COLOR_CORRECTION="
 if defined _prism_keep_USDVIEW_OCIO_DISPLAY set "PRISM_USDVIEW_OCIO_DISPLAY=%_prism_keep_USDVIEW_OCIO_DISPLAY%"

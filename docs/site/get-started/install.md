@@ -130,6 +130,7 @@ The launchers are in the package's folder. They end in `.bat` on Windows and in 
 | `PRISM_DEVICE` | `auto`, `cpu`, `vulkan` or `metal` |
 | `PRISM_CACHE_DIR` | [Cache](../../caches.md) folder |
 | `PRISM_USDVIEW_COLOR_CORRECTION`, `PRISM_USDVIEW_OCIO_DISPLAY`, `PRISM_USDVIEW_OCIO_VIEW`, `PRISM_USDVIEW_DEFAULT_DOME_LIGHT` | Colour and default light of usdview at start. See [usdview](../../hydra.md#launcher-variables) |
+| `PRISM_HYDRA_SETTINGS` | `all` or `basic`: the settings the Hydra delegate lists to hosts. The usdview launchers set `basic`. See [usdview](../../hydra.md#launcher-variables) |
 | `PRISM_PYTHON` | The Python that `prism_python.sh` of the Linux command-line package runs |
 | `PRISM_METAL_IR_CONVERTER` | Path of Apple's `libmetalirconverter.dylib`, for source builds with the converter path |
 | `OCIO` | OpenColorIO config, default `ocio://studio-config-latest` |

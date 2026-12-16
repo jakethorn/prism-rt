@@ -2,6 +2,8 @@
 setlocal EnableExtensions DisableDelayedExpansion
 call "%~dp0env_setup.bat"
 if errorlevel 1 exit /b 1
+rem usdview's Hydra Settings dialog has no scroll bar: list the everyday settings there.
+if not defined PRISM_HYDRA_SETTINGS set "PRISM_HYDRA_SETTINGS=basic"
 
 rem No scene (or only options) given: open the bundled Cornell box through its camera
 rem (usdview's free camera starts inside the sky for this scene).

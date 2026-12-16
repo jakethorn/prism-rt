@@ -1,8 +1,9 @@
 """Prism > Render Settings...: every PrismRT render setting, editable live.
 
 usdview's own Renderer > Hydra Settings > More... dialog lists the delegate's
-render setting descriptors in one form without a scroll bar, so PrismRT lists
-only its everyday settings there. This window lists all of them: one tab per
+render setting descriptors in one form without a scroll bar, so the usdview
+launchers set PRISM_HYDRA_SETTINGS=basic and PrismRT lists only its everyday
+settings there. This window lists all of them: one tab per
 settings group (each tab scrolls), a search box across all groups, an editor
 per type (enumerated strings as combo boxes) and a per-setting button that sets
 the default.

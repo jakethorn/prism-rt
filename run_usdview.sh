@@ -4,6 +4,8 @@
 set -e
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$project_root/prism_env.sh"
+# usdview's Hydra Settings dialog has no scroll bar: list the everyday settings there.
+export PRISM_HYDRA_SETTINGS="${PRISM_HYDRA_SETTINGS:-basic}"
 
 usdview="${PRISM_USDVIEW:-}"
 if [ -z "$usdview" ] && [ -n "${PRISM_USD_ROOT:-}" ] && [ -f "$PRISM_USD_ROOT/bin/usdview" ]; then

@@ -8,6 +8,8 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ($BuildDir) { $env:PRISM_BUILD_DIR = $BuildDir }
 . (Join-Path $projectRoot "prism_env.ps1")
+# usdview's Hydra Settings dialog has no scroll bar: list the everyday settings there.
+if (-not $env:PRISM_HYDRA_SETTINGS) { $env:PRISM_HYDRA_SETTINGS = "basic" }
 
 $usdview = $env:PRISM_USDVIEW
 if ($usdview -and -not (Test-Path -LiteralPath $usdview)) { $usdview = $null }

@@ -43,8 +43,9 @@ Environment: the Prism menu's "Environment..." entry authors an HDR dome light
 in the session layer (see environment.py); it replaces the default dome and, by
 default, the stage's own dome lights while it is on.
 
-Render settings: usdview's Hydra Settings > More... dialog shows PrismRT's
-everyday settings (the delegate's descriptors); the Prism menu's "Render
+Render settings: usdview's Hydra Settings > More... dialog shows the delegate's
+descriptors, which the usdview launchers limit to PrismRT's everyday settings
+(PRISM_HYDRA_SETTINGS=basic); the Prism menu's "Render
 Settings..." window lists every setting by group, with search, while PrismRT
 renders the viewport (see render_settings.py).
 

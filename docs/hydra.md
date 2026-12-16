@@ -27,7 +27,7 @@ The first render of a scene compiles its materials and takes longer. While a GPU
 
 ### Settings
 
-**Renderer > Hydra Settings > More...** shows the everyday settings, such as the samples, the device, denoising, the backdrop and the exposure; usdview lists them in one form without a scroll bar, so the others are left out there. **Prism > Render Settings...** shows every setting: one tab per group, a search box across all groups, a list of choices for the settings that have them and a **Default** button per setting. A change applies as it is made, and like one made in usdview's own dialog it takes precedence over the scene's `RenderSettings` prim. The window is available while PrismRT renders the viewport. [Render settings](hydra_settings.md) describes every setting. Useful ones are:
+**Renderer > Hydra Settings > More...** shows the everyday settings, such as the samples, the device, denoising, the backdrop and the exposure. usdview lists the delegate's settings in one form without a scroll bar, so the usdview launchers set `PRISM_HYDRA_SETTINGS=basic`, which limits the delegate's list to the everyday settings; without it the delegate lists every setting, as other Hydra hosts see it. **Prism > Render Settings...** shows every setting: one tab per group, a search box across all groups, a list of choices for the settings that have them and a **Default** button per setting. A change applies as it is made, and like one made in usdview's own dialog it takes precedence over the scene's `RenderSettings` prim. The window is available while PrismRT renders the viewport. [Render settings](hydra_settings.md) describes every setting. Useful ones are:
 
 | Setting | Use |
 | --- | --- |
@@ -62,6 +62,7 @@ Set these before you start usdview:
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `PRISM_DEVICE` | `auto` | `auto`, `cpu`, `vulkan` or `metal` |
+| `PRISM_HYDRA_SETTINGS` | `all` (`basic` in the usdview launchers) | The settings the delegate lists to Hydra hosts: `all` lists every setting, `basic` only the everyday ones. Case is ignored; another value is warned about once and means `all`. Every setting works by its key either way, and `prism:device:settingDescriptors` always lists them all |
 | `PRISM_USDVIEW_DEFAULT_DOME_LIGHT` | `on` | `off` starts without the default dome. `saved` keeps the last setting of usdview |
 | `PRISM_USDVIEW_COLOR_CORRECTION` | `openColorIO` | Colour correction mode: `openColorIO`, `sRGB`, `disabled` or `saved` |
 | `PRISM_USDVIEW_OCIO_VIEW` | `Un-tone-mapped` when `OCIO` is not set, else the config's default view | OpenColorIO view. `default` selects the default view of the config |
