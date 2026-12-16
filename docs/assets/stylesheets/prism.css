@@ -1330,6 +1330,20 @@ body:has(.pr-home) .md-main {
 .pr-install__copy:hover {
   background: rgba(255, 255, 255, 0.14);
 }
+.pr-home a.pr-install__pypi {
+  align-self: stretch;
+  width: var(--pr-control);
+  display: grid;
+  place-items: center;
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+.pr-home a.pr-install__pypi:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.pr-home a.pr-install__pypi:focus-visible {
+  outline-offset: -4px;
+}
 .no-js .pr-install__copy {
   display: none;
 }

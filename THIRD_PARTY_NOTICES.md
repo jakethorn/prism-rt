@@ -117,7 +117,7 @@ The packages with usdview (Windows, macOS and Linux) also bundle a private Pytho
 
 The scenes, materials and images bundled in the tree that come from other projects (the Standard Shader Ball, CC BY 4.0, and a MaterialX example material, Apache-2.0) are listed with their sources in [assets/ATTRIBUTION.md](assets/ATTRIBUTION.md) and [resources/shaderball/ATTRIBUTION.md](resources/shaderball/ATTRIBUTION.md).
 
-The project site (not part of the packages) uses three icons from [Tabler Icons](https://tabler.io/icons) (`brand-windows`, `brand-apple`, `brand-linux`), MIT, Copyright (c) 2020-2026 Pawel Kuna. The icons and the licence text are in `overrides/.icons/tabler/`.
+The project site (not part of the packages) uses four icons from [Tabler Icons](https://tabler.io/icons) (`brand-windows`, `brand-apple`, `brand-linux`, `brand-python`), MIT, Copyright (c) 2020-2026 Pawel Kuna. The icons and the licence text are in `overrides/.icons/tabler/`.
 
 ## Tools used only to build
 

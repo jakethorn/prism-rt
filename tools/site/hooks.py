@@ -174,6 +174,7 @@ def on_env(env, config, files):
 
     env.filters["pr_code"] = code
     env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"], _repo_root_of(config))
+    env.globals["pr_icon"] = lambda name, size=16: _icon(_repo_root_of(config), name, size, "pr-install__icon")
     env.globals["pr_download_button"] = lambda page: download_button_html(
         config.extra["version"], _repo_root_of(config), page)
     return env
