@@ -63,6 +63,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -97,6 +101,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -156,6 +164,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -213,6 +225,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -258,6 +274,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -299,6 +319,10 @@ jobs:
           fetch-depth: 0
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
 
       - name: Versions from tools/deps.json
         id: deps
