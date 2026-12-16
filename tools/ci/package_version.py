@@ -17,9 +17,11 @@ build the same way.
 Without --ref, the build is a local one: a release build is one of a commit that the tag
 v<version> points at.
 
---check LABEL exits 1 unless LABEL is <version> or <version>-dev-g<commit> for the commit; the
-package scripts check a label they are given with it.
+--check LABEL exits 1 unless LABEL is <version> or <version>-dev-g<commit> for the commit, the
+check the package scripts make on a version they are given.
 """
+from __future__ import annotations
+
 import argparse
 import re
 import subprocess
