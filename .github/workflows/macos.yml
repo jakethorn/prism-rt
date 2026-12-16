@@ -168,6 +168,15 @@ jobs:
           tools/ci/build_usd_stack_macos.sh --source-dir "$WORK/usd" --prefix "$USD" \
             --tbb-root "$BASE/onetbb-$tbb_version" --ocio-root "$(echo "$BASE"/image-deps-*)" \
             --python "$USD/venv/bin/python" --jobs "$JOBS" --skip-pip-install
+          # The wheels' OpenUSD: without Python, so they load in every CPython
+          # from 3.12 on, against the same OpenSubdiv and MaterialX. The first
+          # source tree goes first to leave the runner disk space.
+          rm -rf "$WORK/usd"
+          tools/ci/build_usd_stack_macos.sh --source-dir "$WORK/usd-wheel" --osd-prefix "$USD/osd" \
+            --materialx-prefix "$USD/mtlx" --usd-prefix "$USD/usd-wheel" \
+            --tbb-root "$BASE/onetbb-$tbb_version" --ocio-root "$(echo "$BASE"/image-deps-*)" \
+            --python "$USD/venv/bin/python" --jobs "$JOBS" --usd-only --no-python
+
       - name: Save cache
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -366,6 +375,13 @@ jobs:
           echo "PRISM_USD_PBRT_ROOT=$(echo "$PLUGINS"/usd-pbrt-*)" >> "$GITHUB_ENV"
           echo "PRISM_USD_MITSUBA_ROOT=$(echo "$PLUGINS"/usd-mitsuba-*)" >> "$GITHUB_ENV"
 
+      # The wheels carry the scene plugins built against their OpenUSD.
+      - name: Build the scene plugins for the wheels
+        run: |
+          "$USD/venv/bin/python" tools/build_scene_plugins.py --fetch --root "$PLUGINS-wheel" \
+            --work-dir "$WORK/plugins-wheel" --usd-root "$USD/usd-wheel" --python "$USD/venv/bin/python" \
+            --jobs "$JOBS"
+
       # The release packages and wheels must not contain or load Apple's
       # Metal shader converter: fail if its headers or library are anywhere
       # the build could find them.
@@ -411,17 +427,45 @@ jobs:
           ctest --test-dir build-mac --output-on-failure --timeout 1800 \
             -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
 
+      # The wheels come from their own build against the OpenUSD without Python
+      # and its scene plugins; they carry no Hydra delegate.
       - name: Wheels
         run: |
-          cmake --build build-mac --target prismrt_wheel
+          PRISM_OPENUSD_ROOT=$USD/usd-wheel PRISM_USD_ROOT=$USD/usd-wheel \
+          PRISM_USD_PBRT_ROOT=$(echo "$PLUGINS-wheel"/usd-pbrt-*) \
+          PRISM_USD_MITSUBA_ROOT=$(echo "$PLUGINS-wheel"/usd-mitsuba-*) \
+            cmake -S . -B build-wheel -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DPRISM_BUILD_HYDRA=OFF -DPRISM_EMBED_BUILD_PATHS=OFF -DPRISM_PYTHON_WHEEL_SPLIT=ON \
+            -DPRISM_METAL_SHADER_CONVERTER=OFF \
+            "-DPRISM_SPIRV_CROSS_ROOT=$PRISM_SPIRV_CROSS_ROOT" "-DPython3_EXECUTABLE=$USD/venv/bin/python" \
+            "-DPython3_ROOT_DIR=$PRISM_PYTHON_PREFIX"
+          cmake --build build-wheel --target prismrt_wheel --parallel "$JOBS"
           mkdir -p "$OUT/wheels"
-          cp build-mac/python_wheel/dist/*.whl "$OUT/wheels/"
+          cp build-wheel/python_wheel/dist/*.whl "$OUT/wheels/"
           python3 tools/ci/check_dists.py "$OUT/wheels" --platform macosx_14_0_arm64
 
       - name: Test the wheels
         run: |
           "$USD/venv/bin/python" tests/python/wheel_install_test.py --wheel-dir "$OUT/wheels" \
             --build-dir build-mac --compare build-mac/hydra/plugin/prism_compare_images --work-dir "$RUNNER_TEMP/wheel-test"
+
+      - name: Python versions for the wheel test
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.12
+            3.13
+            3.14
+            3.15
+
+      # Every CPython from 3.12 on: renders, the same pixels on each, and no
+      # Python library or symbol outside the extension modules.
+      - name: Test the wheels on every CPython
+        run: |
+          pythons=""
+          for version in 3.12 3.13 3.14 3.15; do pythons="$pythons $(command -v "python$version")"; done
+          # shellcheck disable=SC2086
+          sh tools/ci/test_wheels_macos.sh "$OUT/wheels" "$RUNNER_TEMP/wheel-versions" $pythons
 
       - name: Package
         run: |
