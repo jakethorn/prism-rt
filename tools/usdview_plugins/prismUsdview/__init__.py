@@ -22,14 +22,14 @@ Colour correction: PrismRT's colour AOV is linear in its output space (linear
 Rec.709 by default, docs/color_management.md "Output space"), which usdview's
 sRGB mode shows correctly. usdview starts in its openColorIO mode when $OCIO
 is set (the launchers set ocio://studio-config-latest), for the config's view
-(ACES 2.0 SDR, like the CLI's 8-bit images); the extension sets its OCIO input
+(the launchers choose Un-tone-mapped, like the CLI's 8-bit images); the extension sets its OCIO input
 colour space to the colour space PrismRT reports for the AOV
 (prism:color:aovColorSpace) whenever that changes, so both modes are
 right. usdview saves the mode in its state file and starts in sRGB
 otherwise. Set PRISM_USDVIEW_COLOR_CORRECTION to sRGB, disabled or
 openColorIO to choose another start-up mode, or to "saved" to keep usdview's
 saved one. The view is the config's default (for the studio config ACES 2.0
-SDR on sRGB, like the CLI's 8-bit images) unless PRISM_USDVIEW_OCIO_DISPLAY
+SDR on sRGB) unless PRISM_USDVIEW_OCIO_DISPLAY
 or PRISM_USDVIEW_OCIO_VIEW choose another (see startup_ocio_view).
 
 Default dome light: usdview's Lights > "Enable Default Dome Light" starts

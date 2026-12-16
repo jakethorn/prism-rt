@@ -8,7 +8,8 @@
 // generator's colour transforms), light colours and blackbody temperatures
 // (authored as linear Rec.709), and textures prepared with a colour space.
 // Linear outputs (EXR, Hydra AOVs, the API's images) are in the working space unless an output space is set; 8-bit outputs
-// go through the configured display and view (ACES 2.0 SDR on sRGB).
+// go through the configured display and view (with the built-in config and no view set,
+// Un-tone-mapped on sRGB).
 
 #include "color/untagged_color.h"
 #include "core/internal_export.h"
