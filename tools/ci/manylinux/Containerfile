@@ -156,7 +156,8 @@ RUN mkdir -p /logs/wheels && python3 -I /src/repair_wheels.py /build/python_whee
 #     tools/ci/manylinux/test_wheels.sh: the split install and the CPU
 #     renders of tests/python/wheel_install_test.py --wheel-dir, the same
 #     pixels on every version, the CPU fallback without a Vulkan loader, no
-#     library linking libpython and no build-machine path in the libraries
+#     library linking libpython, no Python symbol outside prismrt's stable-ABI
+#     extension modules and no build-machine path in the libraries
 #     (BUILD_PATHS, separated by ":"). NumPy comes from PyPI.
 FROM ${BASE_IMAGE} AS test
 ARG BUILD_PATHS=
@@ -165,6 +166,7 @@ COPY --from=wheels /wheelhouse/ /wheelhouse/
 COPY source/tests/python/wheel_install_test.py source/tests/python/wheel_render.py \
      source/tests/python/wheel_default_dome.py /src/prismrt/tests/python/
 COPY source/tests/gltf/ /src/prismrt/tests/gltf/
+COPY source/tests/obj/ /src/prismrt/tests/obj/
 COPY source/tests/hydra/fixtures/scene_plugins/ /src/prismrt/tests/hydra/fixtures/scene_plugins/
 COPY source/assets/scenes/CornellBox.usda /src/prismrt/assets/scenes/
 COPY source/assets/materials/standard_surface_marble_solid.mtlx /src/prismrt/assets/materials/
