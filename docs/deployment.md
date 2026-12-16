@@ -9,7 +9,7 @@ How to make the PrismRT packages, change a dependency version, and build with ol
 | Linux | `python3 tools/package_linux.py --build-dir build-linux --out <folder>` |
 | Linux, for glibc 2.28 and later | `tools/build_wheels_manylinux.sh --package --pbrt-source ... <folder>` ([below](#command-line-package-manylinux)) |
 
-Each script makes one archive from a finished build.
+Each script makes one archive from a finished build, named `prismrt-<version>-<os>-<arch>[-<variant>]`: `prismrt-<version>-windows-x86_64.zip`, `prismrt-<version>-linux-x86_64.tar.gz`, `prismrt-<version>-linux-x86_64-cli.tar.gz` and `prismrt-<version>-macos-arm64.tar.gz`. The archive's top-level folder has the same name. `<version>` is the version of `CMakeLists.txt` for a release build, and `<version>-dev-g<commit>` for any other (`tools/ci/package_version.py`). A local build is a release build when the tag `v<version>` points at the commit. In CI, the workflow passes the version (`-PackageVersion`, `--package-version`, or `--ref` for `tools/build_wheels_manylinux.sh`): builds of `main` and of the tag `v<version>` are release builds, because a release publishes the packages of `main`'s run.
 
 ## Redistributing PrismRT
 
@@ -162,7 +162,7 @@ The workflows run on GitHub's hosted runners, which have no GPU. `ci.yml` runs o
 | `windows.yml`, `macos.yml` | Build and cache the dependencies in separate jobs, then build PrismRT, run the CPU tests (`ctest -LE gpu`), and make and test the package and the four split wheels |
 | `linux.yml` | Runs `tools/build_wheels_manylinux.sh` in parts. The image layers are the cache, kept in a registry with `--cache-from` and `--cache-to`. Makes the wheels, both packages, and runs the CPU tests in the usdview build |
 | `ci.yml` | Runs the three platform workflows with the full test suite on every push to `main` (never cancelled by a later push) and on request. The packages and wheels of a `main` run are kept for 90 days, those of other runs for 14. The platform workflows attest the build provenance of every package and wheel |
-| `pypi-release.yml` | Runs on a `vX.Y.Z` tag. Builds nothing: takes the packages and wheels of the `ci.yml` run of the tag's commit on `main` (see below), checks the twelve wheels (`tools/ci/check_dists.py`, `twine check`), uploads them to PyPI with trusted publishing and attaches the packages and wheels to a draft release |
+| `pypi-release.yml` | Runs on a `vX.Y.Z` tag. Builds nothing: takes the packages and wheels of the `ci.yml` run of the tag's commit on `main` (see below), checks the twelve wheels (`tools/ci/check_dists.py`, `twine check`), uploads them to PyPI with trusted publishing and attaches the packages, the wheels and their checksums to a draft release (see below) |
 
 The dependency caches of a run on the default branch serve the other branches and tags. The macOS cache keys come from `tools/ci/cache_key.py`, the Windows ones from `tools/ci/export_deps.ps1`.
 
@@ -174,7 +174,9 @@ The dependency caches of a run on the default branch serve the other branches an
 
 The release looks for a successful `ci.yml` run for the push of exactly the tag's commit to `main`, whose seven artifacts (`package-windows`, `package-linux-cli`, `package-linux-usdview`, `package-macos` and `wheels-windows`, `wheels-linux`, `wheels-macos`) have not expired. It stops at once, before any upload, when there is none: the commit is not on `main` (a squash or rebase after the CI run gives a commit that never ran), the run failed or was never made, or its artifacts are older than 90 days.
 
-Before publishing, `tools/ci/verify_attestations.sh` runs `gh attestation verify` on every file: it must be attested by the platform workflow that built it (`windows.yml`, `linux.yml` or `macos.yml`; a reusable workflow signs as itself, not as `ci.yml`), on that commit and on `main`. Packages built outside a tag are named `<version>-g<commit>`; the release drops the suffix when it attaches them, which does not change the files.
+Before publishing, `tools/ci/verify_attestations.sh` runs `gh attestation verify` on every file: it must be attested by the platform workflow that built it (`windows.yml`, `linux.yml` or `macos.yml`; a reusable workflow signs as itself, not as `ci.yml`), on that commit and on `main`.
+
+`tools/ci/release_assets.py` makes the release's assets. The four packages are attached as `main`'s run built them, already named by the version. The four wheels of each platform go into one zip, `prismrt-<version>-python-<os>-<arch>.zip` (`windows-x86_64`, `linux-x86_64`, `macos-arm64`), whose top-level folder has its name; the wheels keep their own names, as on PyPI. `prismrt-<version>-SHA256SUMS.txt` lists the SHA-256 of every other asset (`sha256sum -c`). The checks make the same assets, so a rehearsal catches a misnamed package.
 
 Two other inputs cover the cases without a usable `main` run. `rebuild` builds everything on the tag and runs no tests. `from-run` publishes the files of an earlier `rebuild` run on the same tag (kept for 14 days). `check-sha`, `rebuild` and `from-run` exclude each other.
 
