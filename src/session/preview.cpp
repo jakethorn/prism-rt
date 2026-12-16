@@ -210,14 +210,6 @@ bool ProgressiveEngine::AdvanceDevicePreparation(std::shared_ptr<device::RenderD
         progress::Bind progressBinding(&m_renderer->progress());
         const auto start = std::chrono::steady_clock::now();
         load_profile::Scope profile("device.prepare");
-        // Diagnostics, as in the CLI: print the scene's GPU programs (DXC
-        // only, no GPU work; run with PRISM_DEVICE=cpu) and exit.
-        if (const char *report = std::getenv("PRISM_GPU_PROGRAM_REPORT"); report && *report == '1') {
-            if (!device::ReportGpuPrograms(*prepared, std::cout, m_renderer->varyingEmitters().get()))
-                std::cerr << "PrismRT: this build has no Vulkan device\n";
-            std::cout.flush();
-            std::_Exit(0);
-        }
         // Test hook: stretches the preparation to exercise the CPU preview
         // that covers it.
         if (const char *delay = std::getenv("PRISM_TEST_GPU_PREPARATION_DELAY_MS"); delay && *delay)

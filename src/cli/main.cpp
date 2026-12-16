@@ -1,6 +1,7 @@
 #include "standalone_cli.h"
 
 #include <prism/renderer.h>
+#include "core/exit_guard.h"
 #include "core/process_exit.h"
 
 #include <cstdio>
@@ -20,5 +21,6 @@ int main(int argc, char** argv)
     // sometimes lost on Vulkan runs that still exited with 0.
     std::cout.flush();
     std::fflush(stdout);
+    prism::exit_guard::SetExitStatus(result);
     return result;
 }
