@@ -14,6 +14,7 @@
 #include <bit>
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <map>
@@ -487,6 +488,36 @@ GpuSceneData BuildGpuScene(SceneManager& scene, bool causticPass, GpuSceneData* 
 
     std::vector<uint32_t> table;
     const bool culling = scene.cullsBackFaces();
+    // A placement's material table depends only on its geometry, its binding
+    // (fallback and triangle table) and, with culling, whether the placement
+    // is single-sided: getMaterial does not depend on the instance id, and
+    // SceneManager::culledBackFace reads nothing else of the placement.
+    // Placements of equal keys take the first one's table and culling flag,
+    // which registered their materials already; the build stays identical.
+    struct TableKey {
+        Geometry* geometry = nullptr;
+        bool bound = false;
+        Material* fallback = nullptr;
+        const void* triangles = nullptr;
+        bool instanced = false;
+        bool singleSided = false;
+        bool operator==(TableKey const&) const = default;
+    };
+    struct TableKeyHash {
+        size_t operator()(TableKey const& key) const noexcept
+        {
+            size_t hash = std::hash<const void*>()(key.geometry);
+            for (size_t value : {std::hash<const void*>()(key.fallback), std::hash<const void*>()(key.triangles),
+                                 size_t(key.bound) | size_t(key.instanced) << 1 | size_t(key.singleSided) << 2})
+                hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+            return hash;
+        }
+    };
+    struct TableResult {
+        uint32_t offset = 0;
+        bool cullsBackFaces = false;
+    };
+    std::unordered_map<TableKey, TableResult, TableKeyHash> tables;
     for (int id : placements) {
         Geometry* geometry = scene.geometry.at(id);
         if (!geometry) continue;
@@ -536,10 +567,23 @@ GpuSceneData BuildGpuScene(SceneManager& scene, bool causticPass, GpuSceneData* 
             }
         }
 
+        auto binding = scene.placement_materials.find(id);
+        const bool bound = binding != scene.placement_materials.end();
+        const bool cullsTriangles = culling && proto.info.x == kProtoTriangles;
+        const TableKey key{geometry, bound, bound ? binding->second.fallback : nullptr,
+                           bound ? binding->second.triangles.storage() : nullptr, instanced,
+                           cullsTriangles && scene.single_sided_placements.contains(id)};
+        if (auto known = tables.find(key); known != tables.end()) {
+            instance.info.z = known->second.offset;
+            if (known->second.cullsBackFaces) instance.info.y |= kInstanceCullBackFaces;
+            data.instances.push_back(instance);
+            data.instanceTransforms.push_back(transform);
+            continue;
+        }
+
         // SceneManager::getMaterial for every primitive of the placement.
         const uint32_t primitives = proto.info.w;
         table.assign(primitives, 0);
-        auto binding = scene.placement_materials.find(id);
         const unsigned instanceId = instanced ? unsigned(id) : RTC_INVALID_GEOMETRY_ID;
         // Runs of one material look its record up once.
         Material* runMaterial = nullptr;
@@ -569,14 +613,17 @@ GpuSceneData BuildGpuScene(SceneManager& scene, bool causticPass, GpuSceneData* 
             table[prim] = runRecord;
         }
         // prism:geometry:honorDoubleSided: single-sided, non-transmissive triangles.
-        if (culling && proto.info.x == kProtoTriangles) {
+        bool cullsBackFaces = false;
+        if (cullsTriangles) {
             for (uint32_t prim = 0; prim < primitives; ++prim) {
                 if (!scene.culledBackFace(id, int(prim))) continue;
                 table[prim] |= kPrimitiveCullBackFace;
-                instance.info.y |= kInstanceCullBackFaces;
+                cullsBackFaces = true;
             }
         }
+        if (cullsBackFaces) instance.info.y |= kInstanceCullBackFaces;
         instance.info.z = builder.primitiveMaterials(table);
+        tables.emplace(key, TableResult{instance.info.z, cullsBackFaces});
         data.instances.push_back(instance);
         data.instanceTransforms.push_back(transform);
     }

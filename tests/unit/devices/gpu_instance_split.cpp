@@ -163,6 +163,34 @@ int main()
         check(split.splitRecords() == 1 && split.extraCount[0] == 1, "a shadow-linked instance stays whole");
     }
 
+    {
+        // Records of one prototype and table classify once per set of tests
+        // that split them. Record 0 is opaque (split by culling alone), record
+        // 1 is not (split by both), record 2 as record 1; record 3 has another
+        // table of the same classes.
+        GpuSceneData d = Scene();
+        d.primitiveMaterials = {0u | kCull, 1u, 0u | kCull, 1u, 0u | kCull, 1u, 0u | kCull, 1u};
+        Add(d, 0, 0, kInstanceOpaque | kInstanceCullBackFaces);
+        Add(d, 0, 0, kInstanceCullBackFaces);
+        Add(d, 0, 0, kInstanceCullBackFaces);
+        Add(d, 0, 4, kInstanceCullBackFaces);
+        SplitOptions both;
+        both.opacity = both.culling = true;
+        const InstanceSplit split = PlanInstanceSplit(d, both);
+        auto const& e = split.entries;
+        check(split.splitRecords() == 4 && split.parts.size() == 2, "four split records over two parts");
+        check(e[0].opaque && e[0].culling == Culling::None && e[4].record == 0 && e[4].opaque &&
+                  e[4].culling == Culling::Hardware,
+              "the opaque record: both entries opaque, its culled triangles culled in hardware");
+        bool same = true;
+        for (uint32_t r : {1u, 2u, 3u}) {
+            InstanceSplit::Entry const& extra = e[split.extraFirst[r]];
+            same = same && !e[r].opaque && e[r].culling == Culling::None && e[r].part == e[0].part &&
+                extra.record == r && extra.opaque && extra.culling == Culling::Hardware && extra.part == e[4].part;
+        }
+        check(same, "records split by opacity too: a cutout part and an opaque culled part, shared");
+    }
+
     SplitOptions culling;
     culling.culling = true;
     {

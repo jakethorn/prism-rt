@@ -54,6 +54,9 @@ public:
     bool empty() const { return !m_table; }
     // The table's length (primitives past it have no material of their own).
     size_t size() const { return m_table ? m_table->size() : 0; }
+    // The table's storage: bindings that share it have equal tables (null
+    // when there is none). set() never writes to storage another binding uses.
+    const void *storage() const { return m_table.get(); }
 
     void set(size_t primitive, Material *material)
     {
