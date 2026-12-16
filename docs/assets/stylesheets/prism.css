@@ -2072,3 +2072,16 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
     border-left: 0;
   }
 }
+
+.pr-downloads__row--end {
+  justify-content: flex-end;
+}
+.pr-chipwrap {
+  flex: 1 1 14rem;
+}
+.pr-chipwrap .pr-chip {
+  flex: 1;
+}
+.pr-downloads a.pr-chip__text {
+  flex: 1;
+}
