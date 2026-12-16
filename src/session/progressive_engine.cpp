@@ -262,19 +262,8 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
             ? std::clamp(settings.previewMaxDimension, 16, 1024) : (gpuPreview ? 512 : 96);
         int previewMaxDimension = maxDimension;
         if (settings.adaptivePreview) {
-            std::lock_guard lock(m_mutex);
-            if (m_stats.previewCostMilliseconds <= 0.0) {
-                // Without a measurement, start below the maximum.
-                previewMaxDimension = std::min(maxDimension, gpuPreview ? 256 : 96);
-            } else {
-                const double ratio = std::sqrt(
-                    static_cast<double>(std::clamp(settings.previewTargetMs, 1, 1000)) /
-                    m_stats.previewCostMilliseconds);
-                previewMaxDimension = std::clamp(
-                    static_cast<int>(std::lround(std::max(m_stats.previewWidth, m_stats.previewHeight) *
-                        std::clamp(ratio, 0.5, 2.0))),
-                    16, maxDimension);
-            }
+            previewMaxDimension = AdaptivePreviewDimension(m_previewMeasurement, settings.previewTargetMs,
+                                                           maxDimension, gpuPreview);
         }
         auto const previewStart = std::chrono::steady_clock::now();
         PreviewResult const preview = RenderPreview(scene, run.view, settings, previewMaxDimension, outputs, target,
@@ -295,6 +284,8 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
             m_stats.previewHeight = preview.height;
             if (preview.published) {
                 m_stats.previewCostMilliseconds = preview.traceMilliseconds + preview.publicationMilliseconds;
+                m_previewMeasurement = {true, gpuPreview, preview.traceMilliseconds,
+                                        preview.publicationMilliseconds, preview.width, preview.height};
                 firstPreview = m_stats.previewPublishes++ == 0;
             }
         }

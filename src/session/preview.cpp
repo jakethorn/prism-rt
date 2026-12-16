@@ -45,6 +45,17 @@ bool WaitForDeviceJob(std::future<T> &job, ProgressiveTarget const &target)
 
 } // namespace
 
+int AdaptivePreviewDimension(PreviewMeasurement const &last, int targetMilliseconds, int maxDimension, bool gpu)
+{
+    if (!last.valid || last.gpu != gpu || last.width == 0 || last.height == 0)
+        return std::min(maxDimension, gpu ? 256 : 96);
+    const double target = static_cast<double>(std::clamp(targetMilliseconds, 1, 1000));
+    const double budget = std::max(target - last.publicationMilliseconds, target * 0.25);
+    const double ratio = std::sqrt(budget / std::max(last.traceMilliseconds, 0.01));
+    return std::clamp(static_cast<int>(std::lround(std::max(last.width, last.height) * std::clamp(ratio, 0.5, 2.0))),
+                      16, maxDimension);
+}
+
 PreviewResult RenderPreview(SceneManager &scene, ProgressiveView const &view, ProgressiveSettings const &settings,
                             int previewMaxDimension, std::vector<ProgressiveOutput> const &outputs,
                             ProgressiveTarget &target, Frame const &frame, std::atomic<uint64_t> &colorTracedPixels,
