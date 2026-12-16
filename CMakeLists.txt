@@ -57,6 +57,12 @@ if(MSVC)
     add_compile_definitions(_USE_MATH_DEFINES)
     # USD template-heavy sources exceed the default object section limit.
     add_compile_options(/bigobj)
+    # Visual Studio projects compile their files one at a time without /MP
+    # (--parallel only runs projects side by side); Ninja runs one compiler per
+    # file and is parallel per file already.
+    if(CMAKE_GENERATOR MATCHES "Visual Studio")
+        add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/MP>)
+    endif()
     # RelWithDebInfo (the configuration that matches the dependency builds)
     # defaults to /Ob1, which expands only functions marked inline; the CPU
     # render loop calls many small unmarked helpers, so it takes Release's

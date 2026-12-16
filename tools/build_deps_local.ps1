@@ -158,9 +158,8 @@ $pythonInfo = Get-PrismPythonInfo (Get-PrismPythonExe $PythonRoot)
 $pySuffix = $pythonInfo.Suffix
 $stackWorkDir = "$($WorkDir.TrimEnd('\'))$pySuffix"
 
-# OpenUSD's MSVC flags add /MP (one compiler per core in every project), so
-# MSBuild's /m alone does not bound the load: _CL_ is appended last and wins.
-if ($Jobs -gt 0) { $env:_CL_ = "/MP1" }
+# Files compile in parallel within each project, up to -Jobs at a time.
+Set-PrismParallelCompile -Jobs $Jobs
 
 $ocioVersion = Get-PrismImageDepVersion opencolorio
 if (-not $OcioRoot) { throw "No image libraries' prefix: pass -OcioRoot or set PRISM_IMAGE_DEPS_PREFIX" }

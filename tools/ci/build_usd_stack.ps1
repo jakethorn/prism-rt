@@ -13,6 +13,11 @@
   tools/build_deps_local.ps1 runs this same script on a development machine;
   -UsdOnly rebuilds OpenUSD alone against existing OpenSubdiv and MaterialX
   prefixes. OpenUSD is built unmodified.
+
+  -NoGpu -NoPython build the OpenUSD the wheels ship, as the Linux wheels'
+  (tools/build_usd_linux.sh --no-gpu --no-python): no Storm, GL, hgi, usdview,
+  OpenColorIO plugin or Python bindings, so no library links a
+  version-specific Python and the stable-ABI wheels load on every CPython.
 #>
 param(
     [string] $Prefix = "",
@@ -36,7 +41,13 @@ param(
     [switch] $KeepPdb,
     # Build OpenUSD only; OpenSubdiv and MaterialX must already be installed in
     # their prefixes.
-    [switch] $UsdOnly
+    [switch] $UsdOnly,
+    # No Storm, GL, hgi, usdview, OpenColorIO plugin, execution system or
+    # command-line tools: the imaging libraries PrismRT uses (hd, hio,
+    # usdImaging, hdMtlx) only.
+    [switch] $NoGpu,
+    # No Python bindings (and no usdview): the libraries link no Python.
+    [switch] $NoPython
 )
 $ErrorActionPreference = "Stop"
 Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) "deps.psm1") -Force
@@ -75,10 +86,13 @@ New-Item -ItemType Directory -Force -Path $osdPrefix, $mtlxPrefix, $usdPrefix, $
 # The work tree's path in the binaries (__FILE__) and the PDB paths trimmed; also the oneTBB and
 # OpenColorIO prefixes, whose headers OpenUSD's macros name.
 Set-PrismBuildPathTrim -WorkDir $SourceDir
+Set-PrismParallelCompile -Jobs $Jobs
 foreach ($headerRoot in @($TbbRoot, $OcioRoot)) {
     $env:CL = ("/d1trimfile:{0}\ {1}" -f [IO.Path]::GetFullPath($headerRoot).TrimEnd('\'), $env:CL).Trim()
 }
-if ($PythonRoot) {
+if ($NoPython) {
+    $python = ""; $pyVersion = "none"
+} elseif ($PythonRoot) {
     # An explicit interpreter may be another version than deps.json's; its
     # modules (usdview's PySide6 and PyOpenGL) must be installed in it.
     $pythonRoot = [IO.Path]::GetFullPath($PythonRoot)
@@ -88,8 +102,8 @@ if ($PythonRoot) {
     $python = (Get-Command python).Source
     $pythonRoot = Split-Path -Parent $python
 }
-$pyVersion = (& $python -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim()
-if (-not $PythonRoot -and $pyVersion -ne $deps.python.version) {
+if ($python) { $pyVersion = (& $python -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim() }
+if ($python -and -not $PythonRoot -and $pyVersion -ne $deps.python.version) {
     throw "Python $($deps.python.version) expected (tools/deps.json), found $pyVersion at $python (or pass -PythonRoot)"
 }
 $tbbDir = Fwd (Join-Path $TbbRoot "lib\cmake\tbb")
@@ -124,15 +138,19 @@ Write-Host "OpenUSD $UsdTag -> $usdPrefix"
 Write-Host "oneTBB $TbbRoot, Python $pyVersion $python"
 Write-Host "OpenColorIO $ocioVersion $OcioRoot"
 
-# usdview is only built when its Python modules are importable.
-if (-not $SkipPipInstall) {
+# usdview is only built when its Python modules are importable; it needs Storm
+# and the bindings.
+$usdview = -not ($NoGpu -or $NoPython)
+if ($usdview -and -not $SkipPipInstall) {
     $requirements = Get-PrismPipRequirements
     Run "pip modules for the usdview build" {
         python -m pip install --disable-pip-version-check @requirements
     }
 }
-Run "check the usdview Python modules" {
-    python -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
+if ($usdview) {
+    Run "check the usdview Python modules" {
+        python -c "import PySide6, OpenGL; print('PySide6', PySide6.__version__, 'PyOpenGL', OpenGL.__version__)"
+    }
 }
 
 if (-not $UsdOnly) {
@@ -166,27 +184,37 @@ Run "build MaterialX" { cmake --build "$mtlxSrc\build" --target install --config
 # usdrecord); OCIO_LOCATION makes OpenUSD's FindOpenColorIO module find -OcioRoot's.
 $usdSrc = Join-Path $SourceDir "OpenUSD"
 Clone "https://github.com/PixarAnimationStudios/OpenUSD" $UsdTag $usdSrc
+$gpu = if ($NoGpu) { "OFF" } else { "ON" }
+$pythonOptions = @(if ($NoPython) { "-DPXR_ENABLE_PYTHON_SUPPORT=OFF" } else {
+    "-DPXR_ENABLE_PYTHON_SUPPORT=ON", "-DPython3_EXECUTABLE=$(Fwd $python)", "-DPython3_ROOT_DIR=$(Fwd $pythonRoot)",
+    "-DPXR_PYTHON_INSTALL_DIR=lib/python" })
 Run "configure OpenUSD" {
-    cmake -S $usdSrc -B "$usdSrc\build" @generator "-DCMAKE_INSTALL_PREFIX=$(Fwd $usdPrefix)" `
-        "-DPython3_EXECUTABLE=$(Fwd $python)" "-DPython3_ROOT_DIR=$(Fwd $pythonRoot)" `
+    cmake -S $usdSrc -B "$usdSrc\build" @generator "-DCMAKE_INSTALL_PREFIX=$(Fwd $usdPrefix)" @pythonOptions `
         "-DTBB_DIR=$tbbDir" -DPXR_FIND_TBB_IN_CONFIG=ON `
-        -DPXR_PYTHON_INSTALL_DIR=lib/python `
         "-DOpenSubdiv_DIR=$(Fwd $osdPrefix)/lib/cmake/OpenSubdiv" `
         "-DOPENSUBDIV_INCLUDE_DIR=$(Fwd $osdPrefix)/include/opensubdiv" `
         "-DMaterialX_DIR=$(Fwd $mtlxPrefix)/lib/cmake/MaterialX" `
         -DPXR_BUILD_TESTS=OFF -DPXR_BUILD_EXAMPLES=OFF -DPXR_BUILD_TUTORIALS=OFF `
         -DPXR_BUILD_DOCUMENTATION=OFF -DPXR_BUILD_HTML_DOCUMENTATION=OFF `
-        -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON -DPXR_BUILD_USDVIEW=ON `
-        -DPXR_BUILD_GPU_SUPPORT=ON -DPXR_ENABLE_PYTHON_SUPPORT=ON `
-        -DPXR_ENABLE_MATERIALX_SUPPORT=ON -DPXR_BUILD_USD_TOOLS=ON `
-        -DPXR_BUILD_OPENCOLORIO_PLUGIN=ON "-DOCIO_LOCATION=$(Fwd $OcioRoot)"
+        -DPXR_BUILD_IMAGING=ON -DPXR_BUILD_USD_IMAGING=ON "-DPXR_BUILD_USDVIEW=$(if ($usdview) { 'ON' } else { 'OFF' })" `
+        "-DPXR_BUILD_GPU_SUPPORT=$gpu" "-DPXR_ENABLE_GL_SUPPORT=$gpu" `
+        -DPXR_ENABLE_MATERIALX_SUPPORT=ON "-DPXR_BUILD_USD_TOOLS=$gpu" "-DPXR_BUILD_EXEC=$gpu" `
+        "-DPXR_BUILD_OPENCOLORIO_PLUGIN=$gpu" "-DOCIO_LOCATION=$(Fwd $OcioRoot)"
 }
 Run "build OpenUSD" { cmake --build "$usdSrc\build" --target install --config $Configuration @parallel }
 
 $ocioDll = "OpenColorIO_{0}_{1}.dll" -f $ocioVersion.Split('.')[0], $ocioVersion.Split('.')[1]
-$hdx = [IO.File]::ReadAllBytes((Join-Path $usdPrefix "lib\usd_hdx.dll"))
-if (-not [Text.Encoding]::ASCII.GetString($hdx).Contains($ocioDll)) {
-    throw "usd_hdx.dll does not import ${ocioDll}: OpenUSD was built without OpenColorIO"
+if (-not $NoGpu) {
+    $hdx = [IO.File]::ReadAllBytes((Join-Path $usdPrefix "lib\usd_hdx.dll"))
+    if (-not [Text.Encoding]::ASCII.GetString($hdx).Contains($ocioDll)) {
+        throw "usd_hdx.dll does not import ${ocioDll}: OpenUSD was built without OpenColorIO"
+    }
+}
+if ($NoPython) {
+    # The point of the build: no library may name a version-specific Python DLL.
+    $linked = Get-ChildItem $usdPrefix -Recurse -File -Include *.dll, *.exe |
+        Where-Object { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)) -match 'python3\d+\.dll' }
+    if ($linked) { throw "OpenUSD built without Python links Python: $($linked.Name -join ', ')" }
 }
 if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
     throw "The OpenUSD install contains an OpenColorIO DLL; PrismRT's one (the image libraries') must be the only one."
@@ -194,14 +222,16 @@ if (Get-ChildItem $usdPrefix -Recurse -Filter "OpenColorIO*.dll" -File) {
 
 # The package script needs the usdview entry point, which the install only
 # provides as an extensionless wrapper.
-Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
+if ($usdview) {
+    Copy-Item (Join-Path $usdSrc "pxr\usdImaging\bin\usdview\usdview.py") (Join-Path $usdPrefix "lib\python\usdview.py")
+}
 Copy-Item (Join-Path $usdSrc "LICENSE.txt") (Join-Path $usdPrefix "LICENSE.txt")
 Copy-Item (Join-Path $usdSrc "NOTICE.txt") (Join-Path $usdPrefix "NOTICE.txt") -ErrorAction SilentlyContinue
 
 if (Test-Path -LiteralPath (Join-Path $usdPrefix "include\tbb")) {
     throw "The OpenUSD install contains legacy TBB headers; it was built against the wrong TBB."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $usdPrefix "lib\python\pxr\Usdviewq"))) {
+if ($usdview -and -not (Test-Path -LiteralPath (Join-Path $usdPrefix "lib\python\pxr\Usdviewq"))) {
     throw "The OpenUSD install has no usdview (pxr.Usdviewq); were PySide6 and PyOpenGL importable?"
 }
 foreach ($dir in @(if ($UsdOnly) { $usdPrefix } else { $osdPrefix; $mtlxPrefix; $usdPrefix })) {

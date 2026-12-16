@@ -194,6 +194,9 @@ def build(key: str, directory: str, plugin: str, source: Path, args, pins: dict)
             trims.append(f"/d1trimfile:{native}\\")
         environment["CL"] = (" ".join(dict.fromkeys(trims)) + " " + environment.get("CL", "")).strip()
         environment["LINK"] = ("/PDBALTPATH:%_PDB% " + environment.get("LINK", "")).strip()
+        # Files compile in parallel within each project (the plugins add no /MP);
+        # cl.exe appends _CL_ after the project's own options.
+        environment["_CL_"] = f"/MP{args.jobs}" if args.jobs > 0 else "/MP"
     else:
         maps = " ".join(dict.fromkeys(f"-ffile-prefix-map={path}={name}" for path, name in mapped))
         for variable in ("CFLAGS", "CXXFLAGS"):

@@ -1,0 +1,101 @@
+name: wheel test
+description: >
+  Tests the four split prismrt wheels on one CPython: no bundled library
+  links a version-specific Python (tools/ci/check_wheel_python.py), the
+  extension modules keep to the stable ABI (abi3audit), and
+  tests/python/wheel_install_test.py --wheel-dir installs the wheels into a
+  fresh venv and renders on the CPU (a NumPy scene, glTF, OBJ, a USD scene,
+  the pbrt-v4 and Mitsuba 3 scene plugins, the material preview, the
+  denoiser) with a sanitized environment: a minimal PATH and no PYTHON*,
+  PXR_* or PRISM_* variables, so no other Python's libraries can stand in
+  for a missing one. The caller has checked out PrismRT and put the wheels in
+  the folder `wheels`.
+
+inputs:
+  python-version:
+    description: The CPython for actions/setup-python (3.12, 3.13, ...)
+    required: true
+  allow-prereleases:
+    description: "'true' lets setup-python install a pre-release"
+    default: "false"
+  wheels:
+    description: The folder holding the four wheels
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      id: python
+      with:
+        python-version: ${{ inputs.python-version }}
+        allow-prereleases: ${{ inputs.allow-prereleases }}
+
+    # The NumPy the test repacks into the venv (tools/deps.json wheel_checks;
+    # the newest binary one on a pre-release), and abi3audit in a venv of its own.
+    - name: NumPy and abi3audit
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        PRERELEASE: ${{ inputs.allow-prereleases }}
+      run: |
+        read -r numpy abi3audit < <("$PYTHON" -I -c "import json
+        c = json.load(open('tools/deps.json'))['python']['wheel_checks']
+        print(c['numpy'], c['abi3audit'])")
+        "$PYTHON" -V
+        if [ "$PRERELEASE" = true ]; then
+          "$PYTHON" -m pip install --disable-pip-version-check --pre --only-binary=:all: numpy
+        else
+          "$PYTHON" -m pip install --disable-pip-version-check --only-binary=:all: "numpy==$numpy"
+        fi
+        "$PYTHON" -m venv "$RUNNER_TEMP/abi3audit"
+        bin="$RUNNER_TEMP/abi3audit/bin"; [ -d "$bin" ] || bin="$RUNNER_TEMP/abi3audit/Scripts"
+        "$bin/python" -m pip install --disable-pip-version-check "abi3audit==$abi3audit"
+
+    - name: No version-specific Python in the wheels; stable ABI
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        WHEELS: ${{ inputs.wheels }}
+      run: |
+        "$PYTHON" -I tools/ci/check_wheel_python.py "$WHEELS"
+        bin="$RUNNER_TEMP/abi3audit/bin"; [ -d "$bin" ] || bin="$RUNNER_TEMP/abi3audit/Scripts"
+        # prismrt's wheel holds the extension modules; the companions hold none.
+        wheel=$("$PYTHON" -I -c "import pathlib, sys; print(*pathlib.Path(sys.argv[1]).glob('prismrt-*.whl'))" "$WHEELS")
+        [ -n "$wheel" ] || { echo "no prismrt wheel in $WHEELS" >&2; exit 1; }
+        "$bin/abi3audit" --strict --assume-minimum-abi3 3.12 --verbose "$wheel"
+
+    - name: Install and render (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        WHEELS: ${{ inputs.wheels }}
+        VERSION: ${{ inputs.python-version }}
+      run: |
+        $python = $env:PYTHON
+        $arguments = @("-I", "tests/python/wheel_install_test.py", "--wheel-dir", $env:WHEELS,
+                       "--work-dir", (Join-Path $env:RUNNER_TEMP "wheel-test-$env:VERSION"))
+        # Only what Windows itself needs: no Python, OpenUSD or PrismRT
+        # folders on PATH and no variables that point at one.
+        $keep = @("SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE",
+                  "HOMEDRIVE", "HOMEPATH", "USERNAME", "COMPUTERNAME", "NUMBER_OF_PROCESSORS",
+                  "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "OS", "PATHEXT", "ComSpec", "ProgramData")
+        Get-ChildItem env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        & $python @arguments
+        if ($LASTEXITCODE) { throw "wheel test failed ($python)" }
+
+    - name: Install and render (Linux, macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        WHEELS: ${{ inputs.wheels }}
+        VERSION: ${{ inputs.python-version }}
+      run: |
+        # Only HOME, the temporary folder and the system's PATH: no Python,
+        # OpenUSD or PrismRT folders and no variables that point at one.
+        env -i HOME="$HOME" TMPDIR="$RUNNER_TEMP" PATH=/usr/bin:/bin \
+          "$PYTHON" -I tests/python/wheel_install_test.py --wheel-dir "$WHEELS" \
+          --work-dir "$RUNNER_TEMP/wheel-test-$VERSION"

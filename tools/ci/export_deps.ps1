@@ -8,6 +8,7 @@
   Environment and outputs:
     IMAGES_KEY    / images_key  image libraries cache key
     USD_STACK_KEY / usd_key   OpenSubdiv + MaterialX + OpenUSD cache key
+    USD_WHEEL_KEY / usd_wheel_key  the wheels' OpenUSD (no GPU, no Python) cache key
     MDL_SDK_KEY   / mdl_key   MDL SDK cache key
     OIDN_KEY      / oidn_key  Open Image Denoise cache key
     PRISM_DEP_<NAME>          one per version (ONETBB, EMBREE, PYTHON, NANOBIND, ...)
@@ -20,6 +21,7 @@ $d = Get-PrismDeps
 $values = [ordered]@{
     IMAGES_KEY                = Get-PrismCacheKey -Stack images
     USD_STACK_KEY             = Get-PrismCacheKey -Stack usd
+    USD_WHEEL_KEY             = Get-PrismCacheKey -Stack usd-wheel
     MDL_SDK_KEY               = Get-PrismCacheKey -Stack mdl
     OIDN_KEY                  = Get-PrismCacheKey -Stack oidn
     PRISM_DEP_OPENIMAGEIO     = Get-PrismImageDepVersion openimageio
@@ -38,6 +40,7 @@ $values = [ordered]@{
 $outputs = [ordered]@{
     images_key = $values.IMAGES_KEY
     usd_key = $values.USD_STACK_KEY
+    usd_wheel_key = $values.USD_WHEEL_KEY
     mdl_key = $values.MDL_SDK_KEY
     oidn_key = $values.OIDN_KEY
     python  = $d.python.version

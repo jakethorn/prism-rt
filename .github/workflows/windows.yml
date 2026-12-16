@@ -3,7 +3,10 @@ name: Windows
 # Builds PrismRT with the Vulkan device on Windows, runs the CPU tests, makes
 # the relocatable package and the four split wheels, and tests both from a
 # clean environment (docs/deployment.md, docs/python_build.md). Hosted runners
-# have no GPU: the GPU tests run on machines with one.
+# have no GPU: the GPU tests run on machines with one. The wheels come from a
+# second build against an OpenUSD without Python (usd-wheel), so one wheel
+# loads on every CPython 3.12 or later; wheel-test installs them on each
+# supported CPython.
 #
 # Called by ci.yml and pypi-release.yml, or started by hand. Every dependency
 # version comes from tools/deps.json; each job's first step
@@ -134,6 +137,64 @@ jobs:
             ${{ runner.temp }}\deps\usd
           key: ${{ steps.deps.outputs.usd_key }}
 
+  # The wheels' OpenUSD: no Storm, GL, usdview or Python bindings, so no
+  # bundled library links a version-specific Python DLL; built against the
+  # usd job's OpenSubdiv and MaterialX (the ones PrismRT links).
+  usd-wheel:
+    name: OpenUSD for the wheels (no Python)
+    needs: [images, usd]
+    runs-on: windows-2022
+    timeout-minutes: 340
+    outputs:
+      key: ${{ steps.deps.outputs.usd_wheel_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Work paths
+        run: ./tools/ci/set_windows_paths.ps1
+      - name: Versions and cache keys from tools/deps.json
+        id: deps
+        run: ./tools/ci/export_deps.ps1
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\usd-wheel
+          key: ${{ steps.deps.outputs.usd_wheel_key }}
+          lookup-only: true
+      - name: Fetch oneTBB
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./tools/ci/fetch_prebuilt.ps1 -Prefix $env:DEPS -Components tbb
+      - name: Restore the image libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\image
+          key: ${{ needs.images.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Restore the OpenUSD stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}\deps\osd
+            ${{ runner.temp }}\deps\mtlx
+            ${{ runner.temp }}\deps\usd
+          key: ${{ needs.usd.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Build OpenUSD without GPU support or Python
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./tools/ci/build_usd_stack.ps1 -UsdOnly -NoGpu -NoPython `
+            -OsdPrefix "$env:DEPS\osd" -MaterialXPrefix "$env:DEPS\mtlx" -UsdPrefix "$env:DEPS\usd-wheel" `
+            -TbbRoot "$env:DEPS\tbb\oneapi-tbb-$env:PRISM_DEP_ONETBB" `
+            -OcioRoot "$env:IMAGE_DEPS\image-deps-oiio$env:PRISM_DEP_OPENIMAGEIO-ocio$env:PRISM_DEP_OPENCOLORIO" -SourceDir "$env:WORK\usd-wheel"
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\usd-wheel
+          key: ${{ steps.deps.outputs.usd_wheel_key }}
+
   # The MDL SDK (vendored LLVM): its own job and cache, keyed on the SDK
   # version and the build script, in parallel with the usd job.
   mdl:
@@ -219,7 +280,7 @@ jobs:
 
   build:
     name: Build, test and package
-    needs: [images, usd, mdl, oidn]
+    needs: [images, usd, usd-wheel, mdl, oidn]
     runs-on: windows-2022
     timeout-minutes: 350
     steps:
@@ -252,6 +313,13 @@ jobs:
             ${{ runner.temp }}\deps\mtlx
             ${{ runner.temp }}\deps\usd
           key: ${{ needs.usd.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Restore the wheels' OpenUSD
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\deps\usd-wheel
+          key: ${{ needs.usd-wheel.outputs.key }}
           fail-on-cache-miss: true
 
       - name: Restore the MDL SDK
@@ -379,17 +447,35 @@ jobs:
             -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
           if ($LASTEXITCODE) { throw "ctest failed" }
 
+      # The wheels from a second build against the OpenUSD without Python
+      # (and the scene plugins built against it): the Python package, prism
+      # and prism_usd only, no Hydra delegate. tools/build_wheel.py fails if a
+      # bundled file links a version-specific Python DLL.
       - name: Wheels
         run: |
-          cmake --build build --config RelWithDebInfo --target prismrt_wheel
+          $usd = "$env:DEPS\usd-wheel"
+          python tools/build_scene_plugins.py --fetch --root "$env:DEPS\wheel-plugins" --usd-root $usd `
+            --work-dir "$env:OUT\wheel-plugins-work" --jobs 4
+          if ($LASTEXITCODE) { throw "scene plugin build (wheel OpenUSD) failed" }
+          $env:PRISM_OPENUSD_ROOT = $usd.Replace('\', '/')
+          $env:PRISM_USD_ROOT = $env:PRISM_OPENUSD_ROOT
+          $env:PRISM_USD_PBRT_ROOT = (Get-ChildItem "$env:DEPS\wheel-plugins" -Directory -Filter "usd-pbrt-*").FullName.Replace('\', '/')
+          $env:PRISM_USD_MITSUBA_ROOT = (Get-ChildItem "$env:DEPS\wheel-plugins" -Directory -Filter "usd-mitsuba-*").FullName.Replace('\', '/')
+          cmake -S . -B build-wheel -G "Visual Studio 17 2022" -A x64 -DPRISM_BUILD_HYDRA=OFF `
+            -DPRISM_ENABLE_VULKAN=ON -DPRISM_EMBED_BUILD_PATHS=OFF -DPRISM_PYTHON_WHEEL_SPLIT=ON `
+            "-DMDL_SDK_DIR=$env:PRISM_MDL_SDK_ROOT" "-DPython3_ROOT_DIR=$($env:pythonLocation.Replace('\', '/'))"
+          if ($LASTEXITCODE) { throw "configure (wheels) failed" }
+          cmake --build build-wheel --config RelWithDebInfo --target prismrt_wheel --parallel
           if ($LASTEXITCODE) { throw "wheel build failed" }
           New-Item -ItemType Directory -Force "$env:OUT\wheels" | Out-Null
-          Copy-Item build\python_wheel\dist\*.whl "$env:OUT\wheels"
+          Copy-Item build-wheel\python_wheel\dist\*.whl "$env:OUT\wheels"
           python tools/ci/check_dists.py "$env:OUT\wheels" --platform win_amd64
           if ($LASTEXITCODE) { throw "wheel check failed" }
 
       # The wheels just built, installed into a clean venv and rendered with a
-      # sanitized environment, against the build tree's images.
+      # sanitized environment, against the images of the build tree with the
+      # Python-enabled OpenUSD (the same pixels). wheel-test runs them on
+      # every supported CPython.
       - name: Test the wheels
         run: |
           # The build tree's reference render and prism_compare_images need the
@@ -470,3 +556,52 @@ jobs:
           path: build\Testing\Temporary\LastTest*.log
           retention-days: 7
           if-no-files-found: ignore
+
+  # The wheels on every supported CPython (.github/actions/wheel-test), each
+  # in a fresh venv with a sanitized environment. Any version failing fails
+  # the run. Free-threaded CPython (3.13t and later) cannot load stable-ABI
+  # modules and is not tested.
+  wheel-test:
+    name: Wheels on CPython ${{ matrix.python }}
+    needs: [build]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-windows
+          path: ${{ runner.temp }}/wheels
+      - uses: ./.github/actions/wheel-test
+        with:
+          python-version: ${{ matrix.python }}
+          wheels: ${{ runner.temp }}/wheels
+
+  # An early warning on the newest CPython pre-release; never fails the run.
+  wheel-test-prerelease:
+    name: Wheels on the CPython pre-release (non-blocking)
+    needs: [build]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-windows
+          path: ${{ runner.temp }}/wheels
+      - uses: ./.github/actions/wheel-test
+        with:
+          python-version: "3.16"
+          allow-prereleases: "true"
+          wheels: ${{ runner.temp }}/wheels

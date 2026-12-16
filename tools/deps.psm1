@@ -80,7 +80,7 @@ function Get-PrismFilesHash {
 #>
 function Get-PrismCacheKey {
     param(
-        [Parameter(Mandatory)] [ValidateSet("images", "usd", "mdl", "oidn")] [string] $Stack,
+        [Parameter(Mandatory)] [ValidateSet("images", "usd", "usd-wheel", "mdl", "oidn")] [string] $Stack,
         [string] $Platform = $(if ($env:ImageOS) { $env:ImageOS } else { "local" })
     )
     $d = Get-PrismDeps
@@ -99,6 +99,14 @@ function Get-PrismCacheKey {
                 "mtlx-$($d.materialx.version)", "tbb-$($d.onetbb.version)",
                 "ocio-$(Get-PrismImageDepVersion opencolorio)",
                 "py$($d.python.version)", ("pip-" + ((Get-PrismPipRequirements) -join "_").Replace("==", "")))
+        }
+        "usd-wheel" {
+            # The wheels' OpenUSD: no GPU support and no Python, against the usd stack's
+            # OpenSubdiv and MaterialX (tools/ci/build_usd_stack.ps1 -UsdOnly -NoGpu -NoPython).
+            $files = @("tools/ci/build_usd_stack.ps1", "tools/ci/fetch_prebuilt.ps1")
+            $parts = @("usd-$($d.openusd.version)-nogpu-nopython", "osd-$($d.opensubdiv.version)",
+                "mtlx-$($d.materialx.version)", "tbb-$($d.onetbb.version)",
+                "ocio-$(Get-PrismImageDepVersion opencolorio)")
         }
         "oidn" {
             $files = @("tools/ci/build_oidn.ps1")
@@ -128,4 +136,14 @@ function Set-PrismBuildPathTrim {
     $env:CCC_OVERRIDE_OPTIONS = ("+-ffile-prefix-map={0}=. +-ffile-prefix-map={1}=." -f $root.Replace('\', '/'), $root)
 }
 
-Export-ModuleMember -Function Get-PrismDeps, Get-PrismImageDepVersion, Get-PrismPythonExe, Get-PrismPythonInfo, Get-PrismPipRequirements, Get-PrismFilesHash, Get-PrismCacheKey, Set-PrismBuildPathTrim
+# MSVC compiles the files of each project in parallel (/MP), on top of the
+# projects that MSBuild runs in parallel (--parallel). cl.exe appends _CL_
+# after the project's own options, so this turns /MP on for projects that do
+# not add it and caps the ones that add a bare /MP (one compiler per core).
+# Ninja runs one compiler per file and is parallel per file without it.
+function Set-PrismParallelCompile {
+    param([int] $Jobs = 0)
+    $env:_CL_ = if ($Jobs -gt 0) { "/MP$Jobs" } else { "/MP" }
+}
+
+Export-ModuleMember -Function Get-PrismDeps, Get-PrismImageDepVersion, Get-PrismPythonExe, Get-PrismPythonInfo, Get-PrismPipRequirements, Get-PrismFilesHash, Get-PrismCacheKey, Set-PrismBuildPathTrim, Set-PrismParallelCompile

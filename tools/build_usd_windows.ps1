@@ -61,9 +61,10 @@ $env:PATH = "$PythonRoot;$(Join-Path $PythonRoot 'Scripts');" + `
 & $python -c "import PySide6, OpenGL"
 if ($LASTEXITCODE) { throw "PySide6 and PyOpenGL are needed for the usdview build" }
 
-# Keep a user-wide vcpkg out of the MSBuild projects; /MP1 bounds the compiler load.
+# Keep a user-wide vcpkg out of the MSBuild projects; files compile in
+# parallel within each project, up to -Jobs at a time.
 $env:VCPkgLocalAppDataDisabled = "1"
-if ($Jobs -gt 0) { $env:_CL_ = "/MP1" }
+Set-PrismParallelCompile -Jobs $Jobs
 New-Item -ItemType Directory -Force -Path $WorkDir, $prefix | Out-Null
 $src = Join-Path (Resolve-Path -LiteralPath $WorkDir).Path "OpenUSD"
 # The work tree's path in the binaries (__FILE__) and the PDB paths trimmed.
