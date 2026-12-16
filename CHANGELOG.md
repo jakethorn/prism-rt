@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Python 3.13 and newer.** `import prismrt.usd` failed on Python 3.13 and newer on Windows: the wheels' OpenUSD libraries were linked against Python 3.12. The wheels now carry an OpenUSD build without Python on every platform, so one wheel works on every CPython from 3.12, and each release tests the wheels on every supported Python version.
+- **Hydra: sharp previews after a scene change.** Interactive previews in usdview and other Hydra hosts could stay at a low resolution after switching scenes; the preview size now follows the tracing time of the device that renders.
 - Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
 - `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
 - Float TIFF output is scene-linear, like EXR, as documented.
