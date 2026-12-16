@@ -6,8 +6,8 @@
 
 On the CPU with a fixed seed, sample count and no adaptive sampling: a scene
 from NumPy arrays plus a textured glTF file (MaterialX through MDL, image
-textures), with --denoise the same scene denoised (<name>.npy only), and
-with --usd assets/scenes/CornellBox.usda through prismrt.usd, and with
+textures), with --denoise the same scene denoised (<name>.npy only), a
+textured OBJ file with its MTL materials (through MDL), and with --usd assets/scenes/CornellBox.usda through prismrt.usd, and with
 --scene-plugins as well a pbrt-v4 and a Mitsuba 3 scene through their USD
 plugins.
 Writes <name>.exr and <name>.npy per render and prints one JSON line: the
@@ -153,6 +153,21 @@ def main() -> int:
         np.save(os.path.join(args.out, "arrays_gltf_denoised.npy"), denoised)
         summary["files"].append("arrays_gltf_denoised")
         summary["denoiser"] = result.denoiser
+
+    # A textured OBJ file: its MTL materials become MaterialX (open_pbr_surface)
+    # compiled through MDL, with image maps read relative to the file.
+    scene = renderer.create_scene()
+    prism.obj.load(scene, os.path.join(args.source, "tests/obj/textured.obj"), name="textured_obj")
+    scene.add_environment(color=(0.25, 0.5, 0.75), name="sky")
+    scene.add_light("sphere", transform=prism.translate(0, 0, 3), intensity=10, name="key")
+    scene.add_camera(camera_to_world=prism.translate(0, 0, 6), focal_length=20, near_clip=0.1, far_clip=100,
+                     name="camera")
+    scene.commit()
+    errors = [d.message for d in scene.diagnostics() if str(d.level).endswith("Error")]
+    assert not errors, errors
+    session = renderer.create_session(scene, device="cpu", allow_fallback=False, width=48, height=48,
+                                      camera="camera", samples=8, adaptive_threshold=0.0, seed=13)
+    write("obj", renderer, session.render())
 
     if args.usd:
         import prismrt.usd as usd

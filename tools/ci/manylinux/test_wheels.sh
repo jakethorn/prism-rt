@@ -6,6 +6,7 @@
 #
 # <source dir> holds the files the wheel test reads: tests/python/
 # wheel_install_test.py, wheel_render.py and wheel_default_dome.py, tests/gltf/,
+# tests/obj/,
 # the scene plugin fixtures and the CornellBox scene and marble material from
 # assets/.
 #
@@ -17,9 +18,10 @@
 # 1. NumPy (the pinned version, from PyPI) into that CPython, which runs
 #    tests/python/wheel_install_test.py --wheel-dir: a fresh venv, the four
 #    wheels and NumPy installed with --no-index (NumPy repacked from that
-#    CPython), the CPU renders (fixed seed and sample count, no adaptive
-#    sampling: finite, not black, the same on a second run), the denoised
-#    render, every loaded module inside the venv, the base Python or the
+#    CPython), the CPU renders (arrays and glTF, OBJ, the CornellBox USD
+#    scene, the material preview, the pbrt and Mitsuba scene plugins; fixed
+#    seed and sample count, no adaptive sampling: finite, not black, the same
+#    on a second run), the denoised render, every loaded module inside the venv, the base Python or the
 #    system, and each companion's removal failing with its pip hint.
 # 2. Without a Vulkan loader: the default device falls back to the CPU and
 #    renders, and a session that names the Vulkan device raises
@@ -27,8 +29,11 @@
 # Then, once:
 # 3. Every version's renders are bit-identical to the first version's.
 # 4. No installed ELF file of the wheels links libpython (the stable ABI, and
-#    OpenUSD built without Python), and no OpenUSD Python library or pxr
-#    package is installed.
+#    OpenUSD built without Python), only prismrt's extension modules
+#    (_prism*.abi3.so) leave Python symbols (Py*, _Py*) undefined, and no
+#    OpenUSD Python library or pxr package is installed. A library outside
+#    the extensions that needs Python symbols would load only into a process
+#    that already holds them, and only for the CPython it was built against.
 # 5. No installed library of the wheels names a build-machine path: none holds
 #    any of <build paths> (separated by ":"; the driver passes the build
 #    machine's home and repository folders), and every run path is relative
@@ -147,6 +152,12 @@ for file in $(find "$site"/prismrt* -type f); do
         echo "error: $file links libpython" >&2
         bad=1
     fi
+    case ${file##*/} in _prism*.abi3.so) continue ;; esac
+    symbols=$(nm -D --undefined-only "$file" | awk '$NF ~ /^_?Py/ { print $NF }')
+    if [ -n "$symbols" ]; then
+        echo "error: $file needs Python symbols:" $symbols >&2
+        bad=1
+    fi
 done
 python_files=$(find "$site"/prismrt* \( -name 'libusd_python*' -o -name 'libboost_python*' -o -name pxr \) -print)
 if [ -n "$python_files" ]; then
@@ -155,7 +166,7 @@ if [ -n "$python_files" ]; then
 fi
 [ "$elves" -gt 0 ] || { echo "error: no ELF files under $site/prismrt*" >&2; exit 1; }
 [ "$bad" -eq 0 ] || exit 1
-echo "$elves ELF files: none links libpython; no OpenUSD Python library or pxr package"
+echo "$elves ELF files: none links libpython or needs Python symbols outside _prism*.abi3.so; no OpenUSD Python library or pxr package"
 
 echo "== 5. build-machine paths"
 libraries=$(find "$site"/prismrt* -type f -name '*.so*')
