@@ -69,19 +69,19 @@ def release_version(root):
 
 
 _PACKAGES = (  # (OS key for the script and the icon, name, what it holds, file suffix)
-    ("windows", "Windows", "x86_64 &middot; usdview and command line &middot; .zip", "windows-x86_64.zip"),
-    ("linux", "Linux", "x86_64 &middot; usdview and command line &middot; .tar.gz", "linux-x86_64.tar.gz"),
-    ("macos", "macOS", "Apple silicon &middot; usdview and command line &middot; .tar.gz", "macos-arm64.tar.gz"),
+    ("windows", "Windows", "x86_64 &middot; .zip", "windows-x86_64.zip"),
+    ("linux", "Linux", "x86_64 &middot; .tar.gz", "linux-x86_64.tar.gz"),
+    ("macos", "macOS", "Apple silicon &middot; .tar.gz", "macos-arm64.tar.gz"),
 )
 _ICONS = {"windows": "brand-windows", "linux": "brand-linux", "macos": "brand-apple"}
 
 
-def _icon(root, name):
+def _icon(root, name, size=18, cls="pr-dl__icon"):
     """A vendored Tabler icon (overrides/.icons/tabler/) as inline SVG, decorative."""
     with open(os.path.join(root, "overrides", ".icons", "tabler", name + ".svg"), encoding="utf-8") as fh:
         svg = re.sub(r"<!--.*?-->\s*", "", fh.read(), flags=re.S)
-    svg = re.sub(r"\s+", " ", svg).replace('width="24" height="24"', 'width="28" height="28"', 1)
-    return svg.replace("<svg ", '<svg class="pr-dl__icon" aria-hidden="true" focusable="false" ', 1)
+    svg = re.sub(r"\s+", " ", svg).replace('width="24" height="24"', 'width="%d" height="%d"' % (size, size), 1)
+    return svg.replace("<svg ", '<svg class="%s" aria-hidden="true" focusable="false" ' % cls, 1)
 _WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS", "macos-arm64"))
 
 
@@ -104,6 +104,33 @@ def downloads_html(version, root):
                + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
                + ' <a href="%sSHA256SUMS.txt">SHA256SUMS</a> <a href="%s/releases/tag/v%s">Release notes</a></p>'
                % (base, GITHUB, version))
+    out.append("</div>")
+    return "\n".join(out)
+
+
+_ARCH = {"windows": "x86_64", "linux": "x86_64", "macos": "Apple silicon"}
+_CARET = ('<svg class="pr-dlbtn__chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" '
+          'focusable="false"><path d="M2 4.2 6 8l4-3.8" fill="none" stroke="currentColor" stroke-width="1.8" '
+          'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def download_button_html(version, root, page):
+    """The hero's compound button. Without a script it links to the download page; prism.js points
+    the main part at the visitor's package and makes the caret open the menu of all three."""
+    base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
+    out = ['<div class="pr-dlbtn" data-page="%s">' % page,
+           '<div class="pr-dlbtn__top">',
+           '<a class="pr-dlbtn__main" href="%s"><span class="pr-dlbtn__label">Download v%s</span></a>' % (page, version),
+           '<button type="button" class="pr-dlbtn__caret" aria-haspopup="menu" aria-expanded="false" '
+           'aria-controls="pr-dlmenu" aria-label="Download for another system" hidden>%s</button>' % _CARET,
+           "</div>",
+           '<ul class="pr-dlbtn__menu" id="pr-dlmenu" role="menu" aria-label="Download for" hidden>']
+    for key, name, what, suffix in _PACKAGES:
+        out.append('<li role="none"><a role="menuitem" tabindex="-1" href="%s%s" data-os="%s">%s'
+                   '<span>%s</span><em>%s</em></a></li>'
+                   % (base, suffix, key, _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name, _ARCH[key]))
+    out.append("</ul>")
+    out.append('<a class="pr-dlbtn__other" href="%s">Other releases</a>' % page)
     out.append("</div>")
     return "\n".join(out)
 
@@ -147,6 +174,8 @@ def on_env(env, config, files):
 
     env.filters["pr_code"] = code
     env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"], _repo_root_of(config))
+    env.globals["pr_download_button"] = lambda page: download_button_html(
+        config.extra["version"], _repo_root_of(config), page)
     return env
 
 

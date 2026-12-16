@@ -325,9 +325,51 @@
   if (mine) {
     document.querySelectorAll('.pr-dl[data-os="' + mine + '"]').forEach(function (link) {
       link.classList.add("pr-dl--mine");
-      link.appendChild(el("em", "pr-dl__tag")).textContent = "Your system";
     });
   }
+
+  /* The hero's download button: the main part downloads the visitor's package, the
+     caret opens a menu of all three (links, so it is complete if this fails). */
+  document.querySelectorAll(".pr-dlbtn").forEach(function (root) {
+    var main = root.querySelector(".pr-dlbtn__main");
+    var caret = root.querySelector(".pr-dlbtn__caret");
+    var menu = root.querySelector(".pr-dlbtn__menu");
+    var items = Array.prototype.slice.call(menu.querySelectorAll("a"));
+    caret.hidden = false;
+    var own = mine && menu.querySelector('a[data-os="' + mine + '"]');
+    if (own) {
+      main.href = own.href;
+      main.insertBefore(own.querySelector("svg").cloneNode(true), main.firstChild);
+    }
+
+    function show(open, focus) {
+      menu.hidden = !open;
+      caret.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && focus) items[focus === "last" ? items.length - 1 : 0].focus();
+    }
+    function step(by) {
+      var at = items.indexOf(document.activeElement);
+      items[(at + by + items.length) % items.length].focus();
+    }
+    caret.addEventListener("click", function () { show(menu.hidden); });
+    caret.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); show(true, "first"); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); show(true, "last"); }
+    });
+    menu.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); step(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); step(-1); }
+      else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === "Tab") show(false);
+    });
+    root.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !menu.hidden) { show(false); caret.focus(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!root.contains(e.target)) show(false);
+    });
+  });
 
   document.querySelectorAll(".pr-compare").forEach(compare);
   // Figures in the documents open in the viewer too: wrap each image that has no link of its own.

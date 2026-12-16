@@ -20,7 +20,7 @@
         <h1><img src="{{ 'assets/prism-logo-white.png' | url }}" width="640" height="141" alt="PrismRT"></h1>
         <p class="pr-lede">A path tracer for OpenUSD, glTF and OBJ scenes with MaterialX materials, on the CPU and the GPU.</p>
         <div class="pr-actions">
-          <a class="pr-btn pr-btn--primary" href="#download">Download</a>
+          {{ pr_download_button(('get-started/install/' | url) ~ '#download') | safe }}
           <a class="pr-btn" href="{{ 'quickstart/' | url }}">Quickstart</a>
           <div class="pr-install">
             <code>pip install prismrt</code>
@@ -30,11 +30,6 @@
       </div>
       <p class="pr-credit"><strong>{{ home.hero.title }}</strong> <span data-k="Credit">{{ home.hero.credit }}</span> <a class="pr-gallery__open" href="{{ home.hero.src | url }}" data-image=".pr-hero__bg">Full image</a></p>
     </div>
-  </section>
-
-  <section class="pr-section pr-downloads-section">
-    <h2 class="pr-h2">Download</h2>
-    {{ pr_downloads() | safe }}
   </section>
 
   <section class="pr-section pr-facts">
