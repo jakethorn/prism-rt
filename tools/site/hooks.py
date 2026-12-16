@@ -129,8 +129,9 @@ def download_button_html(version, root, page):
         out.append('<li role="none"><a role="menuitem" tabindex="-1" href="%s%s" data-os="%s">%s'
                    '<span>%s</span><em>%s</em></a></li>'
                    % (base, suffix, key, _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name, _ARCH[key]))
+    out.append('<li role="separator" class="pr-dlbtn__sep"></li>')
+    out.append('<li role="none"><a role="menuitem" tabindex="-1" class="pr-dlbtn__other" href="%s">Other releases</a></li>' % page)
     out.append("</ul>")
-    out.append('<a class="pr-dlbtn__other" href="%s">Other releases</a>' % page)
     out.append("</div>")
     return "\n".join(out)
 
@@ -174,7 +175,6 @@ def on_env(env, config, files):
 
     env.filters["pr_code"] = code
     env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"], _repo_root_of(config))
-    env.globals["pr_icon"] = lambda name, size=16: _icon(_repo_root_of(config), name, size, "pr-install__icon")
     env.globals["pr_download_button"] = lambda page: download_button_html(
         config.extra["version"], _repo_root_of(config), page)
     return env
