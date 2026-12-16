@@ -219,21 +219,16 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      # Through the package-test stage: the archive in the manylinux image
+      # without OpenGL, X11 or a Vulkan loader (tools/ci/package_no_gpu_test.sh),
+      # then the archive written and scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package --until package
+          args: --package
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      # The package-test stage on the layers built above (the same --jobs):
-      # the archive in the manylinux image without OpenGL, X11 or a Vulkan
-      # loader (tools/ci/package_no_gpu_test.sh), then the archive written.
-      - name: Test the package without a GPU
-        run: |
-          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package \
-            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
-            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-cli
@@ -271,20 +266,16 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      # Through the package-usdview-test stage: the package's command line
+      # without OpenGL, X11 or a Vulkan loader, then the archive written and
+      # scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package --usdview --until package-usdview
+          args: --package --usdview
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      # The package-usdview-test stage on the layers built above: its command
-      # line without OpenGL, X11 or a Vulkan loader, then the archive written.
-      - name: Test the package's command line without a GPU
-        run: |
-          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package --usdview \
-            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
-            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-usdview
