@@ -64,7 +64,7 @@ New-Item -ItemType Directory -Force -Path $downloads, $prefix, (Join-Path $prefi
 $env:VCPkgLocalAppDataDisabled = "1"
 $env:MSBUILDDISABLENODEREUSE = "1"
 $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch 'vcpkg' -and -not $_.StartsWith((Resolve-Path -LiteralPath $Root).Path, [StringComparison]::OrdinalIgnoreCase) }) -join ';'
-if ($Jobs -gt 0) { $env:_CL_ = "/MP1" }
+Set-PrismParallelCompile -Jobs $Jobs
 if ($Nasm) { $env:PATH = "$(Split-Path -Parent $Nasm);$env:PATH" }
 $haveNasm = [bool](Get-Command nasm -ErrorAction SilentlyContinue)
 if (-not $haveNasm) { Write-Warning "nasm not found: libjpeg-turbo is built without SIMD" }

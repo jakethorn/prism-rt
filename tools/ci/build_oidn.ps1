@@ -42,6 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 Set-PrismBuildPathTrim -WorkDir $WorkDir
+Set-PrismParallelCompile -Jobs $Jobs
 
 function Get-Verified([string] $url, [string] $file, [string] $sha256) {
     if (-not (Test-Path -LiteralPath $file)) {

@@ -86,6 +86,7 @@ New-Item -ItemType Directory -Force -Path $osdPrefix, $mtlxPrefix, $usdPrefix, $
 # The work tree's path in the binaries (__FILE__) and the PDB paths trimmed; also the oneTBB and
 # OpenColorIO prefixes, whose headers OpenUSD's macros name.
 Set-PrismBuildPathTrim -WorkDir $SourceDir
+Set-PrismParallelCompile -Jobs $Jobs
 foreach ($headerRoot in @($TbbRoot, $OcioRoot)) {
     $env:CL = ("/d1trimfile:{0}\ {1}" -f [IO.Path]::GetFullPath($headerRoot).TrimEnd('\'), $env:CL).Trim()
 }

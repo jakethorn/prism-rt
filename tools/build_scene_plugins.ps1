@@ -61,6 +61,7 @@ if (-not $Root) {
 }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 Set-PrismBuildPathTrim -WorkDir $WorkDir
+Set-PrismParallelCompile -Jobs $Jobs
 $Root = [IO.Path]::GetFullPath($Root)
 if (-not $UsdRoot) { throw "Pass -UsdRoot or set PRISM_USD_ROOT (. .\prism_local_env.ps1)." }
 if (-not $TbbRoot -and $env:PRISM_TBB_REDIST) {

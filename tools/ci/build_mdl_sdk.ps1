@@ -65,6 +65,7 @@ $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 # The work tree's path in the binaries (__FILE__), the PDB paths and the paths in clang's bitcode
 # (the libbsdf/libmdlrt runtime libraries) trimmed.
 Set-PrismBuildPathTrim -WorkDir $WorkDir
+Set-PrismParallelCompile -Jobs $Jobs
 $Prefix = [IO.Path]::GetFullPath($Prefix)
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $ciDir = Split-Path -Parent $MyInvocation.MyCommand.Path

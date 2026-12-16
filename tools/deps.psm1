@@ -136,4 +136,14 @@ function Set-PrismBuildPathTrim {
     $env:CCC_OVERRIDE_OPTIONS = ("+-ffile-prefix-map={0}=. +-ffile-prefix-map={1}=." -f $root.Replace('\', '/'), $root)
 }
 
-Export-ModuleMember -Function Get-PrismDeps, Get-PrismImageDepVersion, Get-PrismPythonExe, Get-PrismPythonInfo, Get-PrismPipRequirements, Get-PrismFilesHash, Get-PrismCacheKey, Set-PrismBuildPathTrim
+# MSVC compiles the files of each project in parallel (/MP), on top of the
+# projects that MSBuild runs in parallel (--parallel). cl.exe appends _CL_
+# after the project's own options, so this turns /MP on for projects that do
+# not add it and caps the ones that add a bare /MP (one compiler per core).
+# Ninja runs one compiler per file and is parallel per file without it.
+function Set-PrismParallelCompile {
+    param([int] $Jobs = 0)
+    $env:_CL_ = if ($Jobs -gt 0) { "/MP$Jobs" } else { "/MP" }
+}
+
+Export-ModuleMember -Function Get-PrismDeps, Get-PrismImageDepVersion, Get-PrismPythonExe, Get-PrismPythonInfo, Get-PrismPipRequirements, Get-PrismFilesHash, Get-PrismCacheKey, Set-PrismBuildPathTrim, Set-PrismParallelCompile
