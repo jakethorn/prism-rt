@@ -313,6 +313,16 @@ struct VulkanDevice::Impl {
     std::mutex kernelCompilingMutex;
     std::shared_ptr<const gpu::MdlShaderCode> kernelCompiling;
     void startAovSpirv(std::shared_ptr<const gpu::MdlShaderCode> const& base);
+    // The callable layout: the code of the scene's callable pipeline without
+    // the light AOVs (`callableBase`, null for the compute kernel), and the
+    // variant's raygen shader compiling in the background for `aovWarmBase`
+    // (warmLightAovs), both under kernelCompilingMutex. The variant's
+    // callables are the scene's, so the raygen shader is its only new
+    // shader: prepareLightAovs then links it at once.
+    std::shared_ptr<const gpu::MdlShaderCode> callableBase, aovWarmBase;
+    std::shared_future<std::shared_ptr<const vulkan::ShaderBuild>> aovWarm;
+    void warmLightAovs(std::shared_ptr<const gpu::MdlShaderCode> const& base);
+    bool lightAovsPending();
     void joinAovSpirv(std::shared_ptr<const gpu::MdlShaderCode> const* base);
     // The material set's plan (prepareMaterials); its layout reason is why the
     // scene's materials use the per-program layout (callables), for the log.

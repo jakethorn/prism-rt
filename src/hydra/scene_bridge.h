@@ -144,7 +144,8 @@ struct RenderSettings {
     bool adaptivePreview = true;
     bool domeLightCameraVisibility = true;
     int previewTargetMs = 33;
-    // 0: automatic (512 on GPU devices, 96 on the CPU).
+    // 0: automatic (96 on the CPU; on GPU devices the full resolution with
+    // adaptive previews, else 512).
     int previewMaxDimension = 0;
     int refinementDelayMs = 100;
     int resourceRevision = 0;

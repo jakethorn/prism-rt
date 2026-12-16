@@ -304,6 +304,11 @@ public:
     // guides): a device may build what they need alongside the scene's
     // kernel when it prepares a scene. Any thread; optional.
     virtual void ExpectLightAovs() {}
+    // Whether what frames with the light AOVs need is still being built in
+    // the background (ExpectLightAovs): such a frame would wait for it
+    // inside its render call. A caller that must stay responsive (a viewport)
+    // waits here first, where it can stop. Any thread; optional.
+    virtual bool LightAovsPending() const { return false; }
     // Before the device is destroyed (a front end's teardown): ends running
     // preparation work early (shader compiles, uploads; a single driver call
     // already running finishes) and makes later preparation fail at once, so

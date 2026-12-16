@@ -595,7 +595,8 @@ bool CpuDevice::RenderPreview(SceneManager& scene, PreviewRequest const& request
         }
     }
         });
-    return !cancelled.load(std::memory_order_relaxed) && !stopRequested();
+    // A stop after the last row leaves a complete preview.
+    return !cancelled.load(std::memory_order_relaxed);
 }
 
 RTCRayHit CpuDevice::Intersect(SceneManager& scene, prism::PathRay const& ray)

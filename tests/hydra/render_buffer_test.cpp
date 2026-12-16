@@ -481,6 +481,64 @@ int main() {
             if (reinterpret_cast<const float *>(color.Capture().pixels->data())[0] != 1.0f)
                 throw std::runtime_error("PublishCleared kept the accumulation");
         }
+        // Previews publish through the working storage, recycling the image a
+        // preview replaced: every pixel of each preview is written, a mapped
+        // image is never written, and passes and previews alternate.
+        {
+            PrismRenderBuffer recycled(SdfPath("/recycledPreview"), nullptr);
+            if (!recycled.Allocate(GfVec3i(8, 4, 1), HdFormatFloat32Vec4, false))
+                throw std::runtime_error("preview allocation failed");
+            auto preview = [&](float v) {
+                recycled.PublishPreviewFloat(2, 1, {v, v, v, 1.0f, v, v, v, 1.0f}, 4, {}, true);
+            };
+            auto shows = [&](float v, const void **where = nullptr) {
+                const auto *data = static_cast<const float *>(recycled.Map());
+                if (where) *where = data;
+                bool same = data != nullptr;
+                for (size_t p = 0; same && p < 32; ++p)
+                    same = data[p * 4] == v && data[p * 4 + 1] == v && data[p * 4 + 2] == v && data[p * 4 + 3] == 1.0f;
+                recycled.Unmap();
+                return same;
+            };
+            const void *first = nullptr, *third = nullptr;
+            preview(1.0f);
+            if (!shows(1.0f, &first)) throw std::runtime_error("first preview incomplete");
+            preview(2.0f);
+            if (!shows(2.0f)) throw std::runtime_error("second preview incomplete");
+            preview(3.0f);
+            if (!shows(3.0f, &third)) throw std::runtime_error("recycled preview incomplete");
+            if (third != first) throw std::runtime_error("preview storage was not recycled");
+            // A mapped preview stays as it was through later publications.
+            const auto *held = static_cast<const float *>(recycled.Map());
+            preview(4.0f);
+            preview(5.0f);
+            preview(6.0f);
+            bool intact = true;
+            for (size_t p = 0; p < 32; ++p) intact &= held[p * 4] == 3.0f;
+            recycled.Unmap();
+            if (!intact) throw std::runtime_error("a preview wrote into a mapped image");
+            if (!shows(6.0f)) throw std::runtime_error("preview after a mapped one incomplete");
+            // A pass after previews writes every pixel; a preview after it too.
+            const float pass[4] = {7.0f, 7.0f, 7.0f, 1.0f};
+            recycled.BeginFrame(VtValue(), false);
+            for (unsigned y = 0; y < 4; ++y) for (unsigned x = 0; x < 8; ++x)
+                recycled.WriteFloat(x, y, pass, 4, false);
+            recycled.Publish();
+            if (!shows(7.0f)) throw std::runtime_error("pass after previews incomplete");
+            preview(8.0f);
+            if (!shows(8.0f)) throw std::runtime_error("preview after a pass incomplete");
+            // Block-expanded previews (ids) cover the buffer too.
+            PrismRenderBuffer ids(SdfPath("/recycledIds"), nullptr);
+            ids.Allocate(GfVec3i(5, 3, 1), HdFormatInt32, false);
+            for (int round = 0; round < 3; ++round) {
+                ids.PublishPreviewInt(2, 2, {round, round, round, round}, 1);
+                const auto *data = static_cast<const int *>(ids.Map());
+                bool all = true;
+                for (size_t p = 0; p < 15; ++p) all &= data[p] == round;
+                ids.Unmap();
+                if (!all) throw std::runtime_error("id preview incomplete");
+            }
+        }
         std::cout << "Mapped storage survives publication, nested maps, and resize\n";
     } catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

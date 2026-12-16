@@ -373,6 +373,12 @@ static void _StoreIntComponent(HdFormat format, uint8_t *dst, size_t c, int v)
     }
 }
 
+// Previews fill the working pixels and publish them as a pass does
+// (_PublishWorking): the storage the previous publication replaced is
+// recycled instead of allocating, zero-filling and faulting in a full-size
+// image for every output at every preview, which cost more than the preview's
+// tracing in large viewports. Nothing reads the working pixels between
+// publications: the next pass overwrites every one (BeginFrame).
 void PrismRenderBuffer::PublishPreviewFloat(
     unsigned int previewWidth, unsigned int previewHeight,
     std::vector<float> const &values, size_t components, Frame frame, bool smooth)
@@ -381,10 +387,47 @@ void PrismRenderBuffer::PublishPreviewFloat(
         values.size() < static_cast<size_t>(previewWidth) * previewHeight *
                             components) return;
     if (_width == 0 || _height == 0 || _format == HdFormatInvalid) return;
-    auto published = std::make_shared<std::vector<uint8_t>>(
-        static_cast<size_t>(_width) * _height * HdDataSizeOfFormat(_format));
-    const size_t arity = HdGetComponentCount(_format);
     const size_t stride = HdDataSizeOfFormat(_format);
+    _workingPixels.resize(static_cast<size_t>(_width) * _height * stride);
+    uint8_t *const pixels = _workingPixels.data();
+    if (smooth) {
+        // Bilinear magnification between preview pixel centers. The source
+        // columns and weight of each buffer column are the same on every row.
+        std::vector<unsigned int> columns(static_cast<size_t>(_width) * 2);
+        std::vector<float> weights(_width);
+        for (unsigned int x = 0; x < _width; ++x) {
+            const float fx = std::clamp((x + 0.5f) * previewWidth / _width - 0.5f,
+                                        0.0f, float(previewWidth - 1));
+            const unsigned int x0 = static_cast<unsigned int>(fx);
+            columns[2 * x] = x0;
+            columns[2 * x + 1] = std::min(x0 + 1, previewWidth - 1);
+            weights[x] = fx - float(x0);
+        }
+        const size_t channels = std::min<size_t>(components, 4);
+        tbb::parallel_for(0u, _height, [&](unsigned int y) {
+            const float fy = std::clamp((y + 0.5f) * previewHeight / _height - 0.5f,
+                                        0.0f, float(previewHeight - 1));
+            const unsigned int y0 = static_cast<unsigned int>(fy);
+            const unsigned int y1 = std::min(y0 + 1, previewHeight - 1);
+            const float ty = fy - float(y0);
+            const float *row0 = values.data() + static_cast<size_t>(y0) * previewWidth * components;
+            const float *row1 = values.data() + static_cast<size_t>(y1) * previewWidth * components;
+            uint8_t *dst = pixels + static_cast<size_t>(y) * _width * stride;
+            float value[4] = {};
+            for (unsigned int x = 0; x < _width; ++x, dst += stride) {
+                const size_t c0 = columns[2 * x] * components, c1 = columns[2 * x + 1] * components;
+                const float tx = weights[x];
+                for (size_t c = 0; c < channels; ++c) {
+                    const float top = std::lerp(row0[c0 + c], row0[c1 + c], tx);
+                    const float bottom = std::lerp(row1[c0 + c], row1[c1 + c], tx);
+                    value[c] = std::lerp(top, bottom, ty);
+                }
+                _Encode(dst, value, channels, true);
+            }
+        });
+        _PublishWorking(std::move(frame));
+        return;
+    }
     std::vector<uint8_t> encoded(
         static_cast<size_t>(previewWidth) * previewHeight * stride);
     for (size_t pixel = 0;
@@ -393,63 +436,8 @@ void PrismRenderBuffer::PublishPreviewFloat(
         const float *src = values.data() + pixel * components;
         _Encode(dst, src, components, true);
     }
-    if (smooth) {
-        // Bilinear magnification between preview pixel centers.
-        const auto source = [&](unsigned int x, unsigned int y) {
-            return values.data() + (static_cast<size_t>(y) * previewWidth + x) * components;
-        };
-        tbb::parallel_for(0u, _height, [&](unsigned int y) {
-            const float fy = std::clamp((y + 0.5f) * previewHeight / _height - 0.5f,
-                                        0.0f, float(previewHeight - 1));
-            const unsigned int y0 = static_cast<unsigned int>(fy);
-            const unsigned int y1 = std::min(y0 + 1, previewHeight - 1);
-            const float ty = fy - float(y0);
-            std::vector<float> value(components);
-            for (unsigned int x = 0; x < _width; ++x) {
-                const float fx = std::clamp((x + 0.5f) * previewWidth / _width - 0.5f,
-                                            0.0f, float(previewWidth - 1));
-                const unsigned int x0 = static_cast<unsigned int>(fx);
-                const unsigned int x1 = std::min(x0 + 1, previewWidth - 1);
-                const float tx = fx - float(x0);
-                for (size_t c = 0; c < components; ++c) {
-                    const float top = std::lerp(source(x0, y0)[c], source(x1, y0)[c], tx);
-                    const float bottom = std::lerp(source(x0, y1)[c], source(x1, y1)[c], tx);
-                    value[c] = std::lerp(top, bottom, ty);
-                }
-                uint8_t *dst = published->data() + (static_cast<size_t>(y) * _width + x) * stride;
-                _Encode(dst, value.data(), components, true);
-            }
-        });
-        std::lock_guard lock(_mutex);
-        _pixels = std::move(published);
-        _frame = std::move(frame);
-        _ClearRefinement();
-        _hasPublished = true;
-        return;
-    }
-    // Each preview row fills its own block of buffer rows.
-    tbb::parallel_for(0u, previewHeight, [&](unsigned int py) {
-        std::vector<uint8_t> expandedRow(static_cast<size_t>(_width) * stride);
-        const unsigned int y0 = py * _height / previewHeight;
-        const unsigned int y1 = (py + 1) * _height / previewHeight;
-        for (unsigned int px = 0; px < previewWidth; ++px) {
-            const unsigned int x0 = px * _width / previewWidth;
-            const unsigned int x1 = (px + 1) * _width / previewWidth;
-            const uint8_t *src = encoded.data() +
-                (static_cast<size_t>(py) * previewWidth + px) * stride;
-            for (unsigned int x = x0; x < x1; ++x)
-                std::memcpy(expandedRow.data() + static_cast<size_t>(x) * stride,
-                            src, stride);
-        }
-        for (unsigned int y = y0; y < y1; ++y)
-            std::memcpy(published->data() + static_cast<size_t>(y) * _width * stride,
-                        expandedRow.data(), expandedRow.size());
-    });
-    std::lock_guard lock(_mutex);
-    _pixels = std::move(published);
-    _frame = std::move(frame);
-    _ClearRefinement();
-    _hasPublished = true;
+    _ExpandPreview(previewWidth, previewHeight, encoded);
+    _PublishWorking(std::move(frame));
 }
 
 void PrismRenderBuffer::PublishPreviewInt(
@@ -460,8 +448,6 @@ void PrismRenderBuffer::PublishPreviewInt(
         values.size() < static_cast<size_t>(previewWidth) * previewHeight *
                             components) return;
     if (_width == 0 || _height == 0 || _format == HdFormatInvalid) return;
-    auto published = std::make_shared<std::vector<uint8_t>>(
-        static_cast<size_t>(_width) * _height * HdDataSizeOfFormat(_format));
     const size_t arity = HdGetComponentCount(_format);
     const size_t stride = HdDataSizeOfFormat(_format);
     std::vector<uint8_t> encoded(
@@ -475,29 +461,34 @@ void PrismRenderBuffer::PublishPreviewInt(
             _StoreIntComponent(_format, dst, c, v);
         }
     }
+    _ExpandPreview(previewWidth, previewHeight, encoded);
+    _PublishWorking(std::move(frame));
+}
+
+void PrismRenderBuffer::_ExpandPreview(unsigned int previewWidth, unsigned int previewHeight,
+                                       std::vector<uint8_t> const &encoded)
+{
+    const size_t stride = HdDataSizeOfFormat(_format);
+    _workingPixels.resize(static_cast<size_t>(_width) * _height * stride);
+    uint8_t *const pixels = _workingPixels.data();
     // Each preview row fills its own block of buffer rows.
     tbb::parallel_for(0u, previewHeight, [&](unsigned int py) {
-        std::vector<uint8_t> expandedRow(static_cast<size_t>(_width) * stride);
         const unsigned int y0 = py * _height / previewHeight;
         const unsigned int y1 = (py + 1) * _height / previewHeight;
+        if (y0 == y1) return;
+        uint8_t *const first = pixels + static_cast<size_t>(y0) * _width * stride;
         for (unsigned int px = 0; px < previewWidth; ++px) {
             const unsigned int x0 = px * _width / previewWidth;
             const unsigned int x1 = (px + 1) * _width / previewWidth;
             const uint8_t *src = encoded.data() +
                 (static_cast<size_t>(py) * previewWidth + px) * stride;
             for (unsigned int x = x0; x < x1; ++x)
-                std::memcpy(expandedRow.data() + static_cast<size_t>(x) * stride,
-                            src, stride);
+                std::memcpy(first + static_cast<size_t>(x) * stride, src, stride);
         }
-        for (unsigned int y = y0; y < y1; ++y)
-            std::memcpy(published->data() + static_cast<size_t>(y) * _width * stride,
-                        expandedRow.data(), expandedRow.size());
+        for (unsigned int y = y0 + 1; y < y1; ++y)
+            std::memcpy(pixels + static_cast<size_t>(y) * _width * stride, first,
+                        static_cast<size_t>(_width) * stride);
     });
-    std::lock_guard lock(_mutex);
-    _pixels = std::move(published);
-    _frame = std::move(frame);
-    _ClearRefinement();
-    _hasPublished = true;
 }
 
 void PrismRenderBuffer::SetOutputTransform(OutputTransform const &transform)
@@ -719,6 +710,15 @@ void PrismRenderBuffer::PublishCleared(VtValue const &value)
 void PrismRenderBuffer::Publish(Frame frame)
 {
     const auto start = std::chrono::steady_clock::now();
+    _PublishWorking(std::move(frame));
+    _publishNanoseconds.fetch_add(static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - start).count()),
+        std::memory_order_relaxed);
+}
+
+void PrismRenderBuffer::_PublishWorking(Frame frame)
+{
     auto next = std::make_shared<std::vector<uint8_t>>(std::move(_workingPixels));
     const auto size = next->size();
     std::shared_ptr<std::vector<uint8_t>> previous;
@@ -740,10 +740,6 @@ void PrismRenderBuffer::Publish(Frame frame)
     else
         _workingPixels.resize(size);
     _workingPixels.resize(size);
-    _publishNanoseconds.fetch_add(static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now() - start).count()),
-        std::memory_order_relaxed);
 }
 
 PXR_NAMESPACE_CLOSE_SCOPE
