@@ -1,12 +1,25 @@
 # Every source of the delegate's folder (the core's glob leaves out src/hydra/).
 file(GLOB_RECURSE PRISM_HYDRA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+# The plug-in's registrations (the renderer plugin and the colour-space
+# adapters) go into hdPrism only. The rest compiles once, into an object
+# library that the plug-in and prism_hydra_scene_bridge_test both link.
+set(PRISM_HYDRA_PLUGIN_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/light_color_space_adapter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mtlx_color_space_adapter.cpp")
+set(PRISM_HYDRA_SHARED_SOURCES ${PRISM_HYDRA_SOURCES})
+list(REMOVE_ITEM PRISM_HYDRA_SHARED_SOURCES ${PRISM_HYDRA_PLUGIN_SOURCES})
 
-add_library(hdPrism SHARED ${PRISM_HYDRA_SOURCES})
-target_link_libraries(hdPrism PRIVATE prism prism_usd hd hdx ${PXR_LIBRARIES} prism_internal_headers)
-target_include_directories(hdPrism PRIVATE ${PXR_INCLUDE_DIRS} ${Python3_INCLUDE_DIRS})
-if(MSVC)
-    target_compile_options(hdPrism PRIVATE "/Zc:preprocessor" "${PRISM_TRIM_SOURCE_PATH_OPTION}")
-endif()
+add_library(prism_hydra_objects OBJECT ${PRISM_HYDRA_SHARED_SOURCES})
+add_library(hdPrism SHARED ${PRISM_HYDRA_PLUGIN_SOURCES} $<TARGET_OBJECTS:prism_hydra_objects>)
+set_target_properties(prism_hydra_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+foreach(_target prism_hydra_objects hdPrism)
+    target_link_libraries(${_target} PRIVATE prism prism_usd hd hdx ${PXR_LIBRARIES} prism_internal_headers)
+    target_include_directories(${_target} PRIVATE ${PXR_INCLUDE_DIRS} ${Python3_INCLUDE_DIRS})
+    if(MSVC)
+        target_compile_options(${_target} PRIVATE "/Zc:preprocessor" "${PRISM_TRIM_SOURCE_PATH_OPTION}")
+    endif()
+endforeach()
 
 set(PRISM_HYDRA_PLUGIN_DIR "${CMAKE_BINARY_DIR}/hydra/plugin")
 set(PRISM_HYDRA_RESOURCES_DIR "${CMAKE_BINARY_DIR}/hydra/resources")

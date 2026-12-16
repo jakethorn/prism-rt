@@ -569,7 +569,6 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/selection_filter_test.cpp")
     add_test(NAME prism_hydra_selection_filter_test COMMAND prism_hydra_selection_filter_test)
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
-    file(GLOB PRISM_HYDRA_BRIDGE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/hydra/bridge/*.cpp")
     add_executable(prism_hydra_scene_bridge_test
         tests/hydra/scene_bridge_test.cpp
         tests/hydra/double_primvar_integration_test.cpp
@@ -595,21 +594,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/scene_bridge_test.cpp")
     tests/hydra/progressive_integration_test.cpp
         tests/hydra/progress_status_test.cpp
         tests/hydra/gpu_preparation_preview_test.cpp
-        src/hydra/scene_bridge.cpp
-        src/hydra/scene_bridge_prepare.cpp
-        src/hydra/scene_bridge_render.cpp
-        ${PRISM_HYDRA_BRIDGE_SOURCES}
-        src/hydra/render_buffer.cpp
-        src/hydra/task_delegate.cpp
-        src/hydra/render_settings_descriptors.cpp
-        src/hydra/render_pass.cpp
-        src/hydra/transport_filter.cpp
-        src/hydra/implicit_mesh_scene_index.cpp
-        src/hydra/backdrop_scene_index.cpp
-        src/hydra/native_tasks.cpp
-        src/hydra/selection_tasks.cpp
-        src/hydra/pick_task.cpp
-        src/hydra/presentation_tasks.cpp)
+        # The delegate's sources, as hdPrism compiled them (src/hydra/CMakeLists.txt).
+        $<TARGET_OBJECTS:prism_hydra_objects>)
     target_sources(prism_hydra_scene_bridge_test PRIVATE
         tests/hydra/multisampled_presentation_test.cpp
         tests/contract/contract_dump.cpp
