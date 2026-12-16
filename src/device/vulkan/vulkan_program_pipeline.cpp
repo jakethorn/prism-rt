@@ -355,6 +355,11 @@ bool VulkanDevice::Impl::compilePipeline(std::shared_ptr<const gpu::MdlShaderCod
         if (error) *error = "preparation cancelled";
         return false;
     }
+    if (!code.lightAovs) {
+        // The callable pipeline sets it again (buildCallablePipeline).
+        std::lock_guard lock(kernelCompilingMutex);
+        callableBase.reset();
+    }
     if (code.perProgram) return buildCallablePipeline(shared, programPlan.layoutReason, error);
     // Callables a kernel of programs translated alone falls back to: its
     // per-program layout, with the kernel's features (CallableFallbackCode).
@@ -636,6 +641,17 @@ bool VulkanDevice::Impl::buildCallablePipeline(std::shared_ptr<const gpu::MdlSha
     callables = found->second.get();
     pipeline = callables->pipeline();
     pipelineCode = shared;
+    if (!code.lightAovs) {
+        {
+            std::lock_guard lock(kernelCompilingMutex);
+            callableBase = shared;
+        }
+        // Frames will ask for the light AOVs: their variant's raygen shader
+        // compiles in the background, so that the frame that first needs the
+        // variant does not compile it inside its render call (a viewport
+        // could not stop it there), and the device renders meanwhile.
+        if (expectLightAovs.load() && !cancelled.load()) warmLightAovs(shared);
+    }
     return true;
 }
 

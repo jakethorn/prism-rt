@@ -324,6 +324,12 @@ public:
     // (at most CompileThreads() at once, DXC limited as for scenes), for a
     // later shader() of the same source. Only with libraries.
     void prefetch(std::string source, ProgramForm form);
+    // Starts compiling the raygen shader of `source` on a thread of its own
+    // and returns without waiting: a later shader() of the same source takes
+    // it. The future is ready once the shader is (invalid without libraries,
+    // where there is nothing to keep). Unlike a prediction, it neither ends
+    // the predictions nor is cancelled by them.
+    std::shared_future<std::shared_ptr<const ShaderBuild>> warmRaygen(std::string source);
     // Callables prefetched, and those of them finished (statistics).
     uint32_t prefetched() const { return m_prefetched.load(); }
     uint32_t prefetchedDone() const { return m_prefetchedDone.load(); }

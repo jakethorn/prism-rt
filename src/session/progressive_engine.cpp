@@ -251,6 +251,20 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
     // last sample, so they skip the coarse preview and the refinement delay
     // after it, which came before every first sample (docs/hydra_settings.md);
     // so does an accumulation whose target keeps its image meanwhile.
+    // What the light AOVs need may still compile in the background
+    // (LightAovsPending, such as the variant's shaders after a scene's first
+    // load): a frame that reads them would wait for it inside its render
+    // call, where a stop cannot end the wait. Wait here instead.
+    auto lightAovsReady = [&] {
+        while (activeDevice->LightAovsPending()) {
+            if (target.StopRequested()) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return true;
+    };
+    const bool previewLightAovs = std::any_of(outputs.begin(), outputs.end(), [](ProgressiveOutput const &output) {
+        return output.bound && output::LightAov(output.kind);
+    });
     if (firstSample == 0 && hasColor && !settings.textureStreamingPrepass && !target.SkipPreview()) {
         // The preview runs on the render thread. The front end captured its
         // outputs after stopping their previous user.
@@ -270,6 +284,7 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
             previewMaxDimension = AdaptivePreviewDimension(m_previewMeasurement, settings.previewTargetMs,
                                                            maxDimension, gpuPreview);
         }
+        if (previewLightAovs && !lightAovsReady()) return Outcome::Stopped;
         auto const previewStart = std::chrono::steady_clock::now();
         PreviewResult const preview = RenderPreview(scene, run.view, settings, previewMaxDimension, outputs, target,
                                                     frame, colorTracedPixels, *activeDevice);
@@ -325,6 +340,7 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
         }
         if (target.StopRequested()) return Outcome::Stopped;
     }
+    if (!lightAovsReady()) return Outcome::Stopped;
     if (firstSample == 0) {
         for (size_t index = 0; index < outputs.size(); ++index)
             if (outputs[index].bound) target.BeginFrame(index, outputs[index].kind == AovKind::Unknown);
@@ -578,7 +594,9 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 }
             }
-            if (AdvanceDevicePreparation(renderDevice, run.scene)) {
+            // The GPU takes over once what its passes need is built: its
+            // light AOV shaders may still compile after its preparation.
+            if (AdvanceDevicePreparation(renderDevice, run.scene) && !renderDevice->LightAovsPending()) {
                 previewingGpu = false;
                 activeDevice = renderDevice.get();
                 gpuPreviewHandoverSample.store(static_cast<uint64_t>(sample));

@@ -65,6 +65,7 @@ protected:
     uint64_t MaxBufferBytes() const override;
     bool PrepareLightAovs(std::string* error) override;
     void ExpectLightAovs() override;
+    bool LightAovsPending() const override;
     bool GuidesOnlyAovs() const override;
     void BeginCostProfile(uint32_t pixels) override;
     void EndCostProfile(unsigned width, unsigned height) override;

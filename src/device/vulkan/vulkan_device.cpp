@@ -1057,6 +1057,35 @@ void VulkanDevice::Impl::startAovSpirv(std::shared_ptr<const gpu::MdlShaderCode>
     });
 }
 
+void VulkanDevice::Impl::warmLightAovs(std::shared_ptr<const gpu::MdlShaderCode> const& base)
+{
+    if (!callableShaders || cancelled.load()) return;
+    {
+        std::lock_guard lock(kernelCompilingMutex);
+        if (aovWarmBase == base && aovWarm.valid()) return;
+    }
+    // The raygen shader prepareLightAovs' build of the variant asks for
+    // (buildCallablePipeline, MaterialCallSources).
+    gpu::MdlShaderCode const& code = *base;
+    const vulkan::ReorderMode reorder = vulkan::ResolveReorderMode(rayTracing.reorder, code.programCount);
+    const uint32_t programs = uint32_t(code.perProgram ? code.programs.size() : code.programDispatch.size());
+    std::string source, error;
+    if (!vulkan::RaygenSource(reorder, programs, code.varyingEmitters, &source, &error, true, code.nestedDielectrics,
+                              code.kernelFeatures))
+        return; // the variant's build reports it
+    auto warm = callableShaders->warmRaygen(std::move(source));
+    std::lock_guard lock(kernelCompilingMutex);
+    aovWarmBase = base;
+    aovWarm = std::move(warm);
+}
+
+bool VulkanDevice::Impl::lightAovsPending()
+{
+    std::lock_guard lock(kernelCompilingMutex);
+    return callableBase && aovWarmBase == callableBase && aovWarm.valid() &&
+        aovWarm.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+}
+
 void VulkanDevice::Impl::joinAovSpirv(std::shared_ptr<const gpu::MdlShaderCode> const* base)
 {
     aovSpirv.Join(base);
@@ -1300,7 +1329,15 @@ void VulkanDevice::ExpectLightAovs()
         compiling = m_impl->kernelCompiling;
     }
     if (compiling) m_impl->startAovSpirv(compiling);
+    // A callable pipeline built before the hint (denoising turned on later).
+    std::shared_ptr<const gpu::MdlShaderCode> callable;
+    {
+        std::lock_guard lock(m_impl->kernelCompilingMutex);
+        callable = m_impl->callableBase;
+    }
+    if (callable) m_impl->warmLightAovs(callable);
 }
+bool VulkanDevice::LightAovsPending() const { return m_impl->lightAovsPending(); }
 void VulkanDevice::BeginCostProfile(uint32_t pixels)
 {
     std::string error;
