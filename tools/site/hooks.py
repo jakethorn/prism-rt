@@ -82,7 +82,9 @@ def _icon(root, name, size=18, cls="pr-dl__icon"):
         svg = re.sub(r"<!--.*?-->\s*", "", fh.read(), flags=re.S)
     svg = re.sub(r"\s+", " ", svg).replace('width="24" height="24"', 'width="%d" height="%d"' % (size, size), 1)
     return svg.replace("<svg ", '<svg class="%s" aria-hidden="true" focusable="false" ' % cls, 1)
-_WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS", "macos-arm64"))
+_WHEEL_BUNDLES = (("windows", "Windows", "windows-x86_64"), ("linux", "Linux", "linux-x86_64"),
+                  ("macos", "macOS", "macos-arm64"))
+_SHORT_ARCH = {"windows": "x64", "linux": "x64", "macos": "Apple Silicon"}
 
 
 def _label(version, key, name, suffix):
@@ -93,23 +95,25 @@ def _label(version, key, name, suffix):
 def downloads_html(version, root):
     """The download area: one button per system, the pip line and the other release files."""
     base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
-    out = ['<div class="pr-downloads" id="download">',
-           '<p class="pr-downloads__version">Version %s</p>' % version,
+    out = ['<div class="pr-downloads" id="download-files">',
            '<ul class="pr-downloads__main">']
     for key, name, what, suffix in _PACKAGES:
+        label = _label(version, key, name, suffix)
         out.append('<li><a class="pr-dl" href="%s%s" data-os="%s" title="%s" aria-label="%s">%s'
-                   '<span class="pr-dl__text"><strong>%s</strong><span>%s</span></span></a></li>'
-                   % (base, suffix, key, _label(version, key, name, suffix), _label(version, key, name, suffix),
-                      _icon(root, _ICONS[key]), name, what))
+                   '<span class="pr-dl__text"><strong>%s <span class="pr-dl__arch">&middot; %s</span></strong>'
+                   '<span class="pr-dl__what">%s</span></span></a></li>'
+                   % (base, suffix, key, label, label, _icon(root, _ICONS[key]), name, _SHORT_ARCH[key], what))
     out.append("</ul>")
-    out.append('<p class="pr-downloads__row"><span>From PyPI:</span> <code>pip install prismrt</code></p>')
-    out.append('<p class="pr-downloads__row pr-downloads__other"><span>Other downloads:</span> '
-               '<a href="%slinux-x86_64-cli.tar.gz">Linux, command line only</a> '
-               % base
-               + "Python wheels: "
-               + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
-               + ' <a href="%sSHA256SUMS.txt">SHA256SUMS</a> <a href="%s/releases/tag/v%s">Release notes</a></p>'
-               % (base, GITHUB, version))
+    out.append('<p class="pr-downloads__row"><span>From PyPI</span> <code>pip install prismrt</code></p>')
+    out.append('<p class="pr-downloads__row"><span>Python wheels</span> '
+               + " ".join('<a class="pr-sb" href="%spython-%s.zip">%s%s</a>'
+                          % (base, bundle, _icon(root, _ICONS[key], 14, "pr-sb__icon"), name)
+                          for key, name, bundle in _WHEEL_BUNDLES)
+               + "</p>")
+    out.append('<p class="pr-downloads__row"><span>Also</span> '
+               '<a class="pr-sb" href="%slinux-x86_64-cli.tar.gz">Linux &middot; CLI only</a> '
+               '<a class="pr-sb" href="%sSHA256SUMS.txt">SHA256SUMS</a> '
+               '<a class="pr-sb" href="%s/releases/tag/v%s">Release notes</a></p>' % (base, base, GITHUB, version))
     out.append("</div>")
     return "\n".join(out)
 
@@ -465,6 +469,10 @@ def _open_link(m):
 
 
 def on_page_content(html, page, config, files):
+    if page.file.src_uri == "site/get-started/install.md":
+        # The version beside the Download heading, added after the table of contents is built.
+        html = html.replace('<h2 id="download">Download',
+                            '<h2 id="download">Download <span class="pr-version">v%s</span>' % config.extra["version"], 1)
     def size(m):
         tag = m.group(0)
         if _attr(tag, "width") or _attr(tag, "height"):
