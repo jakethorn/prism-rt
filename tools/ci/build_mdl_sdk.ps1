@@ -187,7 +187,11 @@ $patchOut = Join-Path $Prefix "patches"
 if (Test-Path -LiteralPath $patchOut) { Remove-Item -LiteralPath $patchOut -Recurse -Force }
 
 # 6. Guard: the point of this build is that nothing imports the CUDA driver.
-$dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+# Any Visual Studio's dumpbin. vswhere -products * finds the Build Tools too, which install under Program Files (x86).
+$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+$vsPath = "$(& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)".Trim()
+if (-not $vsPath) { throw "Visual Studio not found by $vswhere; dumpbin.exe is needed to check the nvcuda imports." }
+$dumpbin = Get-ChildItem (Join-Path $vsPath "VC\Tools\MSVC") -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
 if (-not $dumpbin) { throw "dumpbin.exe not found; cannot verify the build has no nvcuda import." }
 $bad = @()
