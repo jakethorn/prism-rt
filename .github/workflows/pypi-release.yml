@@ -27,9 +27,13 @@ name: Release
 # uploads the wheels with attestations. The companions go first, since
 # prismrt pins them.
 #
-# Packages built outside a tag carry -g<commit> in their file names; the
-# release job drops it when it attaches them, which changes no byte of the
-# files, so their provenance still holds. The wheels carry the final version.
+# The assets are named prismrt-<version>-<os>-<arch>[-<variant>]: the four
+# packages as main's run built them (a build of main or of the tag is named by
+# the version, top-level folder included; tools/ci/package_version.py), the
+# four wheels of each platform in one zip, prismrt-<version>-python-<os>-<arch>
+# .zip, and prismrt-<version>-SHA256SUMS.txt (tools/ci/release_assets.py). The
+# packages are attached unchanged, so their provenance still holds; the wheels
+# keep their own names on PyPI and in the zips.
 #
 # Other ways to run it:
 # - rebuild builds everything on the tag (the tests are not run) and
@@ -118,9 +122,11 @@ jobs:
             [ "$PUBLISH" != true ] || { echo "::error::check-sha does not publish; tag the commit and run on the tag"; exit 1; }
             SHA=$CHECK_SHA
           fi
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "source-ref=$source_ref" >> "$GITHUB_OUTPUT"
+          {
+            echo "mode=$mode"
+            echo "sha=$SHA"
+            echo "source-ref=$source_ref"
+          } >> "$GITHUB_OUTPUT"
           echo "Mode: $mode, commit $SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Check the earlier run
         id: earlier
@@ -165,6 +171,8 @@ jobs:
           identical | behind) ;;
           *) echo "::error::commit $SHA is not on main (compare status: $status). Release a commit of main: main's CI runs for those only."; exit 1 ;;
           esac
+          # $ENV.SHA is jq's, not the shell's.
+          # shellcheck disable=SC2016
           run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&status=success&per_page=100" \
             --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "main" and .head_sha == $ENV.SHA and .conclusion == "success")] | sort_by(.created_at) | last | .id // empty')
           [ -n "$run" ] || { echo "::error::no successful ci.yml run for the push of $SHA to main. Wait for it, rerun its failed jobs, or fix main and tag the new commit (rebuild: true builds on the tag instead)."; exit 1; }
@@ -172,7 +180,7 @@ jobs:
             --jq '.artifacts[] | select(.expired == false) | .name')
           missing=
           for name in package-windows package-linux-cli package-linux-usdview package-macos wheels-windows wheels-linux wheels-macos; do
-            printf '%s\n' "$names" | grep -qx "$name" || missing="$missing $name"
+            grep -qx "$name" <<< "$names" || missing="$missing $name"
           done
           [ -z "$missing" ] || { echo "::error::run $run lacks these artifacts, missing or expired:$missing. Run ci.yml again for the commit, or use rebuild: true."; exit 1; }
           echo "run-id=$run" >> "$GITHUB_OUTPUT"
@@ -285,6 +293,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/twine"
           "$RUNNER_TEMP/twine/bin/python" -m pip install --disable-pip-version-check "twine==$twine"
           "$RUNNER_TEMP/twine/bin/twine" check --strict dist/*.whl
+      # The release's assets, made as the release job makes them: the packages
+      # named by the commit's version, the wheel zips and the checksums.
+      - name: Release assets
+        run: |
+          version=$(python3 -I -c "import sys; sys.path.insert(0, 'tools'); from build_wheel import read_version; print(read_version())")
+          python3 -I tools/ci/release_assets.py --version "$version" --packages packages --wheels dist \
+            --out "$RUNNER_TEMP/assets"
 
   pypi:
     name: Publish to PyPI
@@ -400,22 +415,12 @@ jobs:
           SHA: ${{ needs.version.outputs.sha }}
           SOURCE_REF: ${{ needs.version.outputs.source-ref }}
         run: sh tools/ci/verify_attestations.sh "$GITHUB_REPOSITORY" "$SHA" "$SOURCE_REF" packages wheels
-      # A package built outside the tag is named <version>-g<commit>; the
-      # release names it by the version. Only the name changes.
-      - name: Name the packages by the version
+      # The packages as built (named by the tag's version), the wheels of each
+      # platform in one zip and the checksums of every asset.
+      - name: Release assets
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          mkdir assets
-          for file in packages/*; do
-            name=$(basename "$file" | sed -E 's/-g[0-9a-f]{7}(\.(zip|tar\.gz))$/\1/')
-            case $name in *"-${TAG#v}."*) ;; *) echo "::error::$name does not carry the version ${TAG#v}"; exit 1 ;; esac
-            [ ! -e "assets/$name" ] || { echo "::error::two packages are named $name"; exit 1; }
-            cp "$file" "assets/$name"
-          done
-          cp wheels/*.whl assets/
-          ls -l assets
-          [ "$(find assets -name "PrismRT-*" | wc -l)" -eq 4 ] || { echo "::error::expected 4 packages"; exit 1; }
+        run: python3 -I tools/ci/release_assets.py --version "${TAG#v}" --packages packages --wheels wheels --out assets
       - name: Draft release with the assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -24,9 +24,9 @@ for dir in "$@"; do
   for file in "$dir"/*; do
     [ -f "$file" ] || continue
     case $(basename "$file") in
-    *win_amd64*.whl | PrismRT-windows-*) workflow=windows.yml ;;
-    *manylinux*.whl | PrismRT-linux-*) workflow=linux.yml ;;
-    *macosx*.whl | PrismRT-macos-*) workflow=macos.yml ;;
+    *win_amd64.whl | prismrt-*-windows-x86_64.zip) workflow=windows.yml ;;
+    *manylinux*.whl | prismrt-*-linux-x86_64.tar.gz | prismrt-*-linux-x86_64-cli.tar.gz) workflow=linux.yml ;;
+    *macosx*.whl | prismrt-*-macos-arm64.tar.gz) workflow=macos.yml ;;
     *) echo "error: $file: no platform workflow builds this file" >&2; failed=1; continue ;;
     esac
     count=$((count + 1))
