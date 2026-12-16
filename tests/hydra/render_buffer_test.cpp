@@ -437,6 +437,49 @@ int main() {
             denoised.Allocate(GfVec3i(2, 1, 1), HdFormatFloat32Vec4, false);
             if (denoised.HasDenoisedPresentation(second))
                 throw std::runtime_error("reallocation kept the denoised display");
+            // A restart of the same frame's accumulation (texture streaming)
+            // drops it too.
+            for (unsigned x = 0; x < 2; ++x) denoised.WriteFloat(x, 0, raw, 4, false);
+            denoised.Publish(second);
+            denoised.SetDenoisedPresentation(std::make_shared<std::vector<uint8_t>>(*shown), second);
+            denoised.BeginFrame(VtValue(GfVec4f(0)));
+            if (denoised.HasDenoisedPresentation(second))
+                throw std::runtime_error("a restarted accumulation kept the denoised display");
+        }
+        {
+            // A render that made no image publishes the no-image value
+            // everywhere, without a frame, while a mapper keeps its pixels.
+            PrismRenderBuffer ids(SdfPath("/ids"), nullptr);
+            ids.Allocate(GfVec3i(3, 2, 1), HdFormatInt32, false);
+            const int id = 7;
+            for (unsigned y = 0; y < 2; ++y)
+                for (unsigned x = 0; x < 3; ++x) ids.WriteInt(x, y, &id, 1);
+            ids.Publish(std::make_shared<prism::hydra::PublishedFrame>());
+            const auto *pinned = static_cast<const int *>(ids.Map());
+            ids.PublishCleared(VtValue(-1));
+            if (pinned[0] != 7) throw std::runtime_error("clearing changed the mapped pixels");
+            ids.Unmap();
+            const auto view = ids.Capture();
+            const auto *cleared = reinterpret_cast<const int *>(view.pixels->data());
+            if (view.frame || std::any_of(cleared, cleared + 6, [](int v) { return v != -1; }))
+                throw std::runtime_error("PublishCleared left an earlier image");
+            PrismRenderBuffer color(SdfPath("/clearedColor"), nullptr);
+            color.Allocate(GfVec3i(2, 1, 1), HdFormatFloat32Vec4, false);
+            const float rgba[4] = {1, 1, 1, 1};
+            for (unsigned x = 0; x < 2; ++x) color.WriteFloat(x, 0, rgba, 4, true);
+            auto frame = std::make_shared<prism::hydra::PublishedFrame>();
+            color.Publish(frame);
+            color.SetDenoisedPresentation(std::make_shared<std::vector<uint8_t>>(*color.CapturePublished().pixels), frame);
+            color.PublishCleared(VtValue(GfVec4f(0)));
+            const auto shownColor = color.CapturePresentation();
+            const auto *values = reinterpret_cast<const float *>(shownColor.pixels->data());
+            if (std::any_of(values, values + 8, [](float v) { return v != 0.0f; }))
+                throw std::runtime_error("PublishCleared kept a presentation copy of the earlier image");
+            // The accumulation starts over.
+            for (unsigned x = 0; x < 2; ++x) color.WriteFloat(x, 0, rgba, 4, true);
+            color.Publish(frame);
+            if (reinterpret_cast<const float *>(color.Capture().pixels->data())[0] != 1.0f)
+                throw std::runtime_error("PublishCleared kept the accumulation");
         }
         std::cout << "Mapped storage survives publication, nested maps, and resize\n";
     } catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -15,8 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <stdexcept>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -116,6 +118,31 @@ private:
     std::shared_ptr<prism::device::RenderDevice> renderDevice;
 };
 
+// The value an AOV holds where a render made no image: what a render of an
+// empty scene writes (transparent colour, primary-ray misses), so a host
+// that saves a converged frame never gets an earlier render's pixels.
+// Unsupported AOVs take the binding's clear value.
+VtValue _NoImageValue(HdRenderPassAovBinding const &binding)
+{
+    switch (_AovKind(binding.aovName)) {
+    case AovKind::Depth: return VtValue(1.0f);
+    case AovKind::CameraDepth: return VtValue(std::numeric_limits<float>::infinity());
+    case AovKind::PrimId: case AovKind::ElementId: case AovKind::InstanceId: return VtValue(-1);
+    case AovKind::Unknown:
+        if (!binding.clearValue.IsEmpty()) return binding.clearValue;
+        [[fallthrough]];
+    default: return VtValue(GfVec4f(0.0f));
+    }
+}
+
+// Publishes the no-image value in every bound buffer (render thread).
+void _PublishNoImage(HdRenderPassAovBindingVector const &bindings)
+{
+    for (HdRenderPassAovBinding const &binding : bindings)
+        if (auto *buffer = dynamic_cast<PrismRenderBuffer *>(binding.renderBuffer))
+            buffer->PublishCleared(_NoImageValue(binding));
+}
+
 } // namespace bridge
 
 void SceneBridge::Render()
@@ -173,6 +200,10 @@ void SceneBridge::Render()
     }
     bindings = std::move(uniqueBindings);
     if (!snapshot || !snapshot->scene || width == 0 || height == 0) {
+        // While a scene is being prepared the previous frame stays on show,
+        // unconverged. Otherwise there is no image to make: the buffers
+        // converge empty instead of presenting an earlier render as this one.
+        if (!preparing) _PublishNoImage(bindings);
         for (HdRenderPassAovBinding const &binding : bindings)
             if (auto *buffer = dynamic_cast<PrismRenderBuffer *>(binding.renderBuffer))
                 buffer->SetConverged(!preparing);
@@ -202,6 +233,12 @@ void SceneBridge::Render()
         };
         std::vector<DisplayTarget> displays;
         uint64_t presentationRevision = 0;
+        // The accumulation's frame (CurrentFrame).
+        Frame currentFrame;
+        // Test hook (PRISM_TEST_RENDER_FAILURE): fail once this many frames
+        // were published; 0 or less: never.
+        int failAfterFrames = 0;
+        int framesPublished = 0;
         // Working space to output space (empty: none), for the traced AOVs.
         PrismRenderBuffer::OutputTransform transform;
 
@@ -257,12 +294,17 @@ void SceneBridge::Render()
                 initialFrame->height = height;
                 frame = std::move(initialFrame);
             }
+            currentFrame = frame;
             return frame;
         }
         void FramePublished(Frame const &frame) override
         {
-            std::lock_guard lock(impl.mutex);
-            impl.lastPublishedFrame = Published(frame);
+            {
+                std::lock_guard lock(impl.mutex);
+                impl.lastPublishedFrame = Published(frame);
+            }
+            if (failAfterFrames > 0 && ++framesPublished >= failAfterFrames)
+                throw std::runtime_error("PRISM_TEST_RENDER_FAILURE: forced render failure");
         }
         int RefinementDelay(std::chrono::steady_clock::time_point &start) override
         {
@@ -288,7 +330,15 @@ void SceneBridge::Render()
                 impl.refinedCameraKnown = true;
                 impl.refinedGeneration = generation;
             }
-            buffers[output]->BeginFrame(bindings[output].clearValue, clearWorking);
+            PrismRenderBuffer *buffer = buffers[output];
+            // A new accumulation: the denoised AOV shows its preview, then its
+            // denoises. Without a preview of this accumulation (offline
+            // renders, edits that skip it) it holds no image until the first
+            // denoise, never an earlier render's.
+            if (_AovKind(bindings[output].aovName) == AovKind::Denoised &&
+                buffer->CapturePublished().frame != Published(currentFrame))
+                buffer->PublishCleared(_NoImageValue(bindings[output]));
+            buffer->BeginFrame(bindings[output].clearValue, clearWorking);
         }
         void WriteFloat(size_t output, unsigned x, unsigned y, const float *values, size_t count,
                         bool accumulate) override
@@ -480,25 +530,39 @@ void SceneBridge::Render()
     run.diagnosticsLabel = "hydra";
     // A run that fails (an image over the GPU's buffer limits, a device that
     // breaks down) must not leave the render thread: an exception out of its
-    // callback ends the process. The failure is reported, the render counts as
-    // finished (the host stops waiting for it) and a change of the view or the
-    // size starts a new run.
+    // callback ends the process. The failure is reported, the buffers hold no
+    // image (never the previous render's pixels, nor this run's partial ones),
+    // the render counts as finished (the host stops waiting for it) and a
+    // change of the view or the size starts a new run, from its first sample.
+    // Test hook: PRISM_TEST_RENDER_FAILURE=N fails the run once it has
+    // published N frames (0: before it starts).
     bool finished = false;
     try {
+        if (const char *failure = std::getenv("PRISM_TEST_RENDER_FAILURE"); failure && *failure) {
+            target.failAfterFrames = std::atoi(failure);
+            if (target.failAfterFrames <= 0)
+                throw std::runtime_error("PRISM_TEST_RENDER_FAILURE: forced render failure");
+        }
         finished = SessionAccess::runHosted(_impl->session, run, target);
         std::lock_guard lock(_impl->mutex);
         if (finished) _impl->renderFailure.clear();
     } catch (std::exception const &error) {
         TF_WARN("PrismRT: the render failed: %s", error.what());
         _impl->progress.SetError(std::string("render failed: ") + error.what());
+        _PublishNoImage(bindings);
+        // The cleared buffers hold no accumulation (nor the geometric AOVs
+        // that only the first sample writes): the next run starts over.
+        SessionAccess::restartAccumulation(_impl->session);
         {
             std::lock_guard lock(_impl->mutex);
             _impl->renderFailure = error.what();
+            _impl->renderSeconds = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - _impl->startTime).count();
         }
         for (HdRenderPassAovBinding const &binding : bindings)
             if (auto *buffer = dynamic_cast<PrismRenderBuffer *>(binding.renderBuffer))
-                buffer->SetConverged(true);
-        _converged.store(true);
+                buffer->SetConverged(!preparing);
+        _converged.store(!preparing);
         return;
     }
     if (!finished) return;
