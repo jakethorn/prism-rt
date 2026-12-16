@@ -156,6 +156,13 @@ private:
     // Replicates one encoded clear pixel over the whole working image.
     void _FillWorking(VtValue const &clearValue);
     void _ClearRefinement();
+    // Publishes the working pixels; they then hold recycled storage of the
+    // buffer's size, or new zero-filled storage while the replaced
+    // publication is still held (a mapper, a presentation).
+    void _PublishWorking(Frame frame);
+    // Fills the working pixels with each encoded preview pixel's block.
+    void _ExpandPreview(unsigned int previewWidth, unsigned int previewHeight,
+                        std::vector<uint8_t> const &encoded);
 
     unsigned int _width = 0;
     unsigned int _height = 0;
