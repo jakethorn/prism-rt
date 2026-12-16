@@ -189,6 +189,9 @@ COPY --from=wheels /wheelhouse/ /
 #     3.12 with NumPy) run on the CPU, with no Vulkan driver reachable.
 FROM prism AS package
 ARG JOBS=10
+# The version in the archive's name (tools/ci/package_version.py, given by
+# tools/build_wheels_manylinux.sh: this clone has no tags).
+ARG PACKAGE_VERSION
 # Every default target (PrismRT, and tinyobjloader, which cmake --install
 # installs too); this configuration adds no tests.
 RUN mkdir -p /logs/package \
@@ -196,7 +199,7 @@ RUN mkdir -p /logs/package \
     || { tail -n 60 /logs/package/build.log; exit 1; }
 RUN VK_DRIVER_FILES=/nonexistent.json VK_ICD_FILENAMES=/nonexistent.json \
         PRISM_PYTHON=/opt/python/cp312-cp312/bin/python3 python3 -I /src/prismrt/tools/package_linux.py --no-usdview --build-dir /build --out /package \
-        > /logs/package/package.log 2>&1 \
+        --package-version "$PACKAGE_VERSION" > /logs/package/package.log 2>&1 \
     || { tail -n 60 /logs/package/package.log; exit 1; } \
     && rm -rf /package/PrismRT
 
@@ -238,7 +241,7 @@ COPY source/tools/ci/package_no_gpu_test.sh /src/
 COPY --from=package /package/ /archive/
 RUN mkdir -p /logs/package-test \
     && { /src/package_no_gpu_test.sh --compare /opt/compare/bin/prism_compare_images --sdk /src/sdk \
-            /archive/PrismRT-linux-x86_64-cli-*.tar.gz /work/package-test > /logs/package-test/test.log 2>&1; \
+            /archive/prismrt-*-linux-x86_64-cli.tar.gz /work/package-test > /logs/package-test/test.log 2>&1; \
          status=$?; cp -r /work/package-test/logs/. /logs/package-test/ 2>/dev/null; \
          cat /logs/package-test/test.log; rm -rf /work; exit $status; }
 
@@ -318,9 +321,10 @@ RUN cp /src/prismrt/cmake/PrismLocalDependencies.cmake.example /src/prismrt/cmak
     || { tail -n 60 /logs/prism-usdview/configure.log /logs/prism-usdview/build.log; exit 1; }
 
 FROM prism-usdview AS package-usdview
+ARG PACKAGE_VERSION
 RUN mkdir -p /logs/package-usdview && VK_DRIVER_FILES=/nonexistent.json VK_ICD_FILENAMES=/nonexistent.json \
         python3 -I /src/prismrt/tools/package_linux.py --build-dir /build --out /package \
-        --python $(echo /deps/usdview/python-*) > /logs/package-usdview/package.log 2>&1 \
+        --python $(echo /deps/usdview/python-*) --package-version "$PACKAGE_VERSION" > /logs/package-usdview/package.log 2>&1 \
     || { tail -n 60 /logs/package-usdview/package.log; exit 1; } \
     && rm -rf /package/PrismRT
 
@@ -338,6 +342,6 @@ COPY source/tools/ci/package_no_gpu_test.sh /src/
 COPY --from=package-usdview /package/ /archive/
 RUN mkdir -p /logs/package-usdview-test \
     && { /src/package_no_gpu_test.sh --usdview --compare /opt/compare/bin/prism_compare_images \
-            /archive/PrismRT-linux-x86_64-*.tar.gz /work/package-usdview-test > /logs/package-usdview-test/test.log 2>&1; \
+            /archive/prismrt-*-linux-x86_64.tar.gz /work/package-usdview-test > /logs/package-usdview-test/test.log 2>&1; \
          status=$?; cp -r /work/package-usdview-test/logs/. /logs/package-usdview-test/ 2>/dev/null; \
          cat /logs/package-usdview-test/test.log; rm -rf /work; exit $status; }

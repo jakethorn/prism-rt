@@ -1,5 +1,5 @@
-PrismRT package (Windows x64)
-=============================
+PrismRT package (Windows x86_64)
+================================
 
 PrismRT is a physically-based path tracer. This package contains everything
 needed to view USD scenes in usdview with the PrismRT renderer. Nothing is
@@ -8,8 +8,8 @@ installed and no environment variables are needed.
 Quick start
 -----------
 1. Extract the whole zip to a short folder, such as the root of a drive: the
-   zip holds this PrismRT folder, so that gives C:\PrismRT (spaces are fine;
-   very long paths are not, see Known limits).
+   zip holds this folder, prismrt-<version>, so that gives C:\prismrt-<version>
+   (spaces are fine; very long paths are not, see Known limits).
 2. Double-click usdview.bat. It opens the bundled Cornell box in usdview
    rendered by PrismRT. To open your own scene, drag a .usd/.usda/.usdc/.usdz
    file onto usdview.bat, or run:  usdview.bat path\to\scene.usd
@@ -82,8 +82,8 @@ Known limits
     Scenes with more images than the Vulkan device can bind (very large
     production scenes) should be rendered with PRISM_DEVICE=cpu.
   - The first render of a new scene can pause while shaders compile.
-  - Paths: the package must be extracted to a folder of at most about 145
-    characters for usdview (166 for the command line); a deeply nested
+  - Paths: the package must be extracted to a folder of at most about 139
+    characters for usdview (160 for the command line); a deeply nested
     folder makes materials fail to load.
   - Windows may warn about the unsigned programs and .bat files the first
     time they run (SmartScreen); choose More info > Run anyway.

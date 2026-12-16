@@ -8,13 +8,17 @@ Download a package for usdview and the command line, or install the Python wheel
 | `import prismrt` in your own Python | `pip install prismrt` |
 | The C++ SDK, or your own changes | [A build from source](../../building.md) |
 
-The packages install nothing and need no environment variables. They contain the dependency versions listed in [Supported versions](../supported-versions.md). The Linux command-line package has no Python of its own: its `prism_python.sh` needs Python 3.12 or later on your system.
+The packages install nothing and need no environment variables. They contain the dependency versions listed in [Supported versions](../supported-versions.md). Each package is named `prismrt-<version>-<os>-<arch>`, and it extracts to the folder `prismrt-<version>`. `prismrt-<version>-SHA256SUMS.txt` on the release page lists the checksum of every file (`sha256sum -c` on Linux, `shasum -a 256 -c` on macOS).
+
+## Download
+
+{{ downloads }}
 
 ## Requirements
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
-| System | Windows 10 or 11, x64 | x86_64, glibc 2.28 or later | macOS 14 or later, Apple silicon |
+| System | Windows 10 or 11, x86_64 | x86_64, glibc 2.28 or later | macOS 14 or later, Apple silicon |
 | Disk space | 3 GB | 2 GB (1 GB without usdview) | 2 GB |
 | GPU (optional) | Vulkan 1.3 with `VK_KHR_ray_query` | Vulkan 1.3 with `VK_KHR_ray_query` | Apple silicon (tested on an M5) |
 
@@ -22,15 +26,15 @@ PrismRT uses the CPU if there is no suitable GPU. Vulkan has been tested only on
 
 ## Windows
 
-1. Download `PrismRT-windows-x64-<version>.zip`.
+1. Download `prismrt-<version>-windows-x86_64.zip`.
 2. Extract it to a short folder, such as the root of a drive.
-3. In the `PrismRT` folder, run `prism_render.bat`. It writes `cornell_box.png`.
+3. In the `prismrt-<version>` folder, run `prism_render.bat`. It writes `cornell_box.png`.
 
 Windows can warn about the programs, because they are not signed. Select **More info**, then **Run anyway**.
 
 ### Keep the path short
 
-Windows limits paths to 260 characters. Extract the package to a folder of at most 145 characters, or 166 if you use only the command line. If the path is too long, PrismRT stops and tells you.
+Windows limits paths to 260 characters. Extract the package to a folder of at most 139 characters, or 160 if you use only the command line. If the path is too long, PrismRT stops and tells you.
 
 To remove the limit, run this in PowerShell as an administrator and restart:
 
@@ -44,13 +48,22 @@ Explorer cannot extract long paths even with this setting. Use `tar -xf` or 7-Zi
 
 | Package | Contents |
 | --- | --- |
-| `PrismRT-linux-x86_64-<version>.tar.gz` | usdview, the command line, and Python |
-| `PrismRT-linux-x86_64-cli-<version>.tar.gz` | The command line, and `prismrt` for a Python 3.12 or later that you have |
+| `prismrt-<version>-linux-x86_64.tar.gz` | usdview, the command line, and a Python of its own with `prismrt` and `pxr` |
+| `prismrt-<version>-linux-x86_64-cli.tar.gz` | The command line, and the `prismrt` Python module for a Python 3.12 or later that you have. No usdview and no Python of its own |
 
 ```sh
-tar -xzf PrismRT-linux-x86_64-<version>.tar.gz
-cd PrismRT
+tar -xzf prismrt-<version>-linux-x86_64.tar.gz
+cd prismrt-<version>
 ./prism_render.sh       # writes cornell_box.png
+```
+
+The command-line package installs nothing into your Python, and needs no `pip`. Its `prism_python.sh` runs a Python 3.12 or later of your system with NumPy (`python3`, or the one `PRISM_PYTHON` names) with `PYTHONPATH` set to the package's `prismrt` module:
+
+```sh
+tar -xzf prismrt-<version>-linux-x86_64-cli.tar.gz
+cd prismrt-<version>
+./prism_render.sh       # writes cornell_box.png
+./prism_python.sh -c "import prismrt; print(prismrt.__version__)"
 ```
 
 The GPU device needs the Vulkan driver of your GPU.
@@ -79,9 +92,9 @@ To find a missing library, run `ldd python/lib/python3.12/site-packages/PySide6/
 ## macOS
 
 ```sh
-tar -xzf PrismRT-macos-arm64-<version>.tar.gz
-xattr -dr com.apple.quarantine PrismRT
-cd PrismRT
+tar -xzf prismrt-<version>-macos-arm64.tar.gz
+xattr -dr com.apple.quarantine prismrt-<version>
+cd prismrt-<version>
 ./prism_render.sh       # writes cornell_box.png
 ```
 
@@ -95,11 +108,13 @@ Metal works without more software: the package compiles its shaders with SPIRV-C
 pip install prismrt
 ```
 
-The wheels need Python 3.12 or later, on Windows x64, Linux x86_64 (glibc 2.28 or later) or macOS 14 or later on Apple silicon. Continue with the [Python package](../../python.md).
+The wheels need Python 3.12 or later, on Windows x86_64, Linux x86_64 (glibc 2.28 or later) or macOS 14 or later on Apple silicon. Continue with the [Python package](../../python.md).
+
+Each release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`. To install them instead of the ones on PyPI, extract the zip and run `pip install prismrt --find-links prismrt-<version>`. pip still downloads NumPy unless it is installed.
 
 ## Launchers
 
-The launchers are in the `PrismRT` folder. They end in `.bat` on Windows and in `.sh` on Linux and macOS.
+The launchers are in the package's folder. They end in `.bat` on Windows and in `.sh` on Linux and macOS.
 
 | Launcher | Use |
 | --- | --- |
@@ -123,7 +138,7 @@ The launchers keep the variables in this table. They clear all other `PRISM_*` v
 
 ## Remove PrismRT
 
-Delete the `PrismRT` folder and the [cache folder](../../caches.md#location). For the wheel, use `pip uninstall prismrt`.
+Delete the package's folder and the [cache folder](../../caches.md#location). For the wheel, use `pip uninstall prismrt`.
 
 ## Problems
 

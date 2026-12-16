@@ -61,7 +61,7 @@ body[data-md-color-scheme="slate"] {
   --pr-link-active: var(--pr-blue-100);
   --pr-focus: var(--pr-blue-300);
 
-  --md-default-bg-color: var(--pr-bg);
+  --md-default-bg-color: var(--pr-on-link);
   --md-default-fg-color: var(--pr-text);
   --md-default-fg-color--light: var(--pr-muted);
   --md-default-fg-color--lighter: #6f7686;
@@ -109,7 +109,7 @@ body[data-md-color-scheme="default"] {
   --pr-link-active: var(--pr-blue-900);
   --pr-focus: var(--pr-blue-700);
 
-  --md-default-bg-color: var(--pr-bg);
+  --md-default-bg-color: var(--pr-on-link);
   --md-default-fg-color: var(--pr-text);
   --md-default-fg-color--light: var(--pr-muted);
   --md-default-fg-color--lighter: #6a7186;
@@ -619,7 +619,7 @@ body[data-md-color-scheme="default"] .md-header__button.md-logo .pr-logo--on-lig
 .pr-compare,
 .md-typeset figure.pr-compare {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: 1fr;
   gap: 0.6rem;
   width: 100%;
   max-width: none;
@@ -1189,7 +1189,7 @@ body:has(.pr-home) .md-main {
    hero is dark in both colour schemes so the text always has contrast. */
 .pr-hero {
   position: relative;
-  overflow: hidden;
+  z-index: 2;
   background: #0b0c10;
   color: var(--pr-on-image);
   isolation: isolate;
@@ -1330,8 +1330,149 @@ body:has(.pr-home) .md-main {
 .pr-install__copy:hover {
   background: rgba(255, 255, 255, 0.14);
 }
+.pr-home a.pr-install__text {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  color: inherit;
+  text-decoration: none;
+}
+.pr-home a.pr-install__text:hover code,
+.pr-home a.pr-install__text:focus-visible code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pr-home a.pr-install__text:focus-visible {
+  outline-offset: -4px;
+}
 .no-js .pr-install__copy {
   display: none;
+}
+/* The download button: two rows in one shape. The top row matches the height of the
+   other controls; the menu opens over the hero. */
+.pr-actions {
+  align-items: flex-start;
+}
+.pr-dlbtn {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid #ffffff;
+  border-radius: 8px;
+  background: rgba(11, 12, 16, 0.6);
+  color: #ffffff;
+}
+.pr-dlbtn__top {
+  display: flex;
+  height: calc(var(--pr-control) - 2px);
+  overflow: hidden;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0b0c10;
+}
+.pr-home .pr-dlbtn a,
+.pr-home .pr-dlbtn button {
+  color: inherit;
+  text-decoration: none;
+}
+.pr-dlbtn__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.9rem 0 1.1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pr-dlbtn__main svg,
+.pr-dlbtn__menu svg {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.pr-dlbtn__caret {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  border: 0;
+  border-left: 1px solid rgba(11, 12, 16, 0.25);
+  background: transparent;
+  color: #0b0c10;
+  cursor: pointer;
+}
+.pr-dlbtn__caret[hidden],
+.pr-dlbtn__menu[hidden] {
+  display: none;
+}
+.pr-dlbtn__chevron {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.12s;
+}
+.pr-dlbtn__caret[aria-expanded="true"] .pr-dlbtn__chevron {
+  transform: rotate(180deg);
+}
+.pr-dlbtn__main:hover,
+.pr-dlbtn__caret:hover {
+  background: #e7e9ee;
+}
+.pr-dlbtn__sep {
+  height: 1px;
+  margin: 0.3rem 0.4rem;
+  background: rgba(255, 255, 255, 0.25);
+}
+.pr-dlbtn__menu a.pr-dlbtn__other {
+  color: #c3c9d5;
+  font-weight: 400;
+}
+.pr-dlbtn__menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 0.3rem);
+  left: -1px;
+  min-width: 14rem;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 8px;
+  background: #13151b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.pr-dlbtn__menu.pr-dlbtn__menu--up {
+  top: auto;
+  bottom: calc(100% + 0.3rem);
+}
+.pr-dlbtn__menu li {
+  margin: 0;
+  padding: 0;
+}
+.pr-dlbtn__menu a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.pr-dlbtn__menu em {
+  margin-left: auto;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  color: #a6acba;
+  font-size: 0.6rem;
+  font-style: normal;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pr-dlbtn__menu a:hover,
+.pr-dlbtn__menu a:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+}
+.pr-dlbtn :focus-visible {
+  outline: 2px solid var(--pr-blue-300);
+  outline-offset: -3px;
 }
 .pr-hero :focus-visible {
   outline-color: var(--pr-blue-300);
@@ -1675,7 +1816,7 @@ body:has(.pr-404) .md-main {
 .pr-404 .pr-btn--primary {
   background: var(--pr-text);
   border-color: var(--pr-text);
-  color: var(--pr-bg);
+  color: var(--pr-on-link);
 }
 .pr-404 .pr-btn--primary:hover {
   background: var(--pr-muted);
@@ -1721,4 +1862,94 @@ body[data-md-color-scheme="slate"] .pr-404 .pr-404__big {
   }
   .pr-404 .pr-btn { justify-content: center; }
   .pr-404 .pr-404__big { order: -1; text-align: left; font-size: 7rem; }
+}
+
+/* Downloads: one button per package (tools/site/hooks.py writes the markup),
+   on the home page and the Install page. */
+.pr-downloads {
+  --pr-on-link: #ffffff;
+}
+[data-md-color-scheme="slate"] .pr-downloads {
+  --pr-on-link: #0b0c10;
+}
+.pr-downloads__version {
+  margin: 0 0 0.6rem;
+  color: var(--pr-muted);
+  font-size: 0.8rem;
+}
+.md-typeset .pr-downloads ul,
+.pr-downloads ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.6rem;
+  margin: 0 0 0.9rem;
+  margin-inline-start: 0;
+  padding: 0;
+  list-style: none;
+}
+[dir] .md-typeset .pr-downloads ul li,
+.pr-downloads li {
+  margin: 0;
+  padding: 0;
+}
+.pr-downloads a.pr-dl {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--pr-border);
+  border-radius: 8px;
+  background: var(--pr-surface);
+  color: var(--pr-text);
+  text-decoration: none;
+}
+.pr-dl__icon {
+  flex: none;
+}
+.pr-dl__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pr-downloads a.pr-dl strong {
+  font-weight: 600;
+}
+.pr-downloads a.pr-dl .pr-dl__text span {
+  color: var(--pr-muted);
+  font-size: 0.7rem;
+}
+.pr-downloads a.pr-dl:hover {
+  border-color: var(--pr-text);
+  background: var(--pr-surface-2);
+}
+.pr-downloads a.pr-dl:focus-visible {
+  outline: 2px solid var(--pr-focus);
+  outline-offset: 2px;
+}
+/* The visitor's system: the primary button of the home page, inverted for the scheme. */
+.pr-downloads a.pr-dl--mine,
+.pr-downloads a.pr-dl--mine:hover {
+  border-color: var(--pr-text);
+  background: var(--pr-text);
+  color: var(--pr-bg);
+}
+.pr-downloads a.pr-dl--mine .pr-dl__text span {
+  color: inherit;
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pr-downloads a.pr-dl { transition: background-color 0.15s, border-color 0.15s; }
+}
+.pr-downloads__row {
+  margin: 0.35rem 0;
+  font-size: 0.8rem;
+}
+.pr-downloads__row span {
+  color: var(--pr-muted);
+}
+.pr-downloads__row a {
+  margin-right: 0.9rem;
 }

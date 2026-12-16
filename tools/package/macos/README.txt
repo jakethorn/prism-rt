@@ -8,12 +8,13 @@ installed and no environment variables are needed.
 Quick start
 -----------
 1. Extract the archive (spaces in the folder name are fine):
-       tar -xzf PrismRT-macos-arm64-<version>.tar.gz
-   (<version> is the release version.)
+       tar -xzf prismrt-<version>-macos-arm64.tar.gz
+   (<version> is the release version.) This gives the folder
+   prismrt-<version>.
    A browser download is quarantined by macOS, and the package's programs are
    not notarized: clear the flag once before the first run:
-       xattr -dr com.apple.quarantine PrismRT
-2. Run ./usdview.sh in the PrismRT folder. It opens the bundled Cornell box
+       xattr -dr com.apple.quarantine prismrt-<version>
+2. Run ./usdview.sh in that folder. It opens the bundled Cornell box
    in usdview rendered by PrismRT. To open your own scene:
        ./usdview.sh path/to/scene.usd
    Other usdview options can follow the scene (./usdview.sh --help).

@@ -20,6 +20,11 @@ name: macOS
 # reach, and scans the package and every wheel before uploading them
 # (docs/metal_shader_paths.md).
 #
+# The package and the wheels are uploaded as artifacts and their build
+# provenance is attested (actions/attest-build-provenance); the artifacts of a
+# run on main are kept for 90 days, those of other runs for 14. The caller
+# must grant id-token and attestations write.
+#
 # Called by ci.yml and pypi-release.yml, or started by hand.
 
 on:
@@ -340,6 +345,10 @@ jobs:
     needs: [keys, base, usd, usd-wheel, mdl, oidn]
     runs-on: macos-26
     timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -480,7 +489,7 @@ jobs:
         if: inputs.full-tests
         run: |
           ctest --test-dir build-mac --output-on-failure --timeout 1800 \
-            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+            -j ${{ inputs.test-jobs }} -LE "gpu|ci_duplicate" -E "_vulkan|_metal"
 
       # The wheels come from their own build against the OpenUSD without Python
       # and its scene plugins; they carry no Hydra delegate.
@@ -522,43 +531,66 @@ jobs:
           # shellcheck disable=SC2086
           sh tools/ci/test_wheels_macos.sh "$OUT/wheels" "$RUNNER_TEMP/wheel-versions" $pythons
 
+      # The version in the package's name comes from the ref: the version for
+      # main and the release tag, <version>-dev-g<commit> elsewhere
+      # (tools/ci/package_version.py).
       - name: Package
+        env:
+          REF: ${{ github.ref }}
         run: |
+          version=$(python3 -I tools/ci/package_version.py --ref "$REF")
           "$USD/venv/bin/python" tools/package_macos.py --build-dir build-mac --out "$OUT/package" \
-            --python "$PRISM_PYTHON_PREFIX" --site-packages "$USD/venv/lib/python3.12/site-packages"
+            --python "$PRISM_PYTHON_PREFIX" --site-packages "$USD/venv/lib/python3.12/site-packages" \
+            --package-version "$version"
           ls -l "$OUT/package"
+          {
+            echo "PACKAGE=$OUT/package/prismrt-$version-macos-arm64.tar.gz"
+            echo "PACKAGE_FOLDER=prismrt-$version" # the archive's top-level folder
+          } >> "$GITHUB_ENV"
 
       - name: Smoke-test the package from a clean environment
         run: |
           dir="$RUNNER_TEMP/package test"
           mkdir -p "$dir"
-          tar -xzf "$OUT"/package/PrismRT-macos-arm64-*.tar.gz -C "$dir"
+          tar -xzf "$PACKAGE" -C "$dir"
+          top=$PACKAGE_FOLDER
           cd "$dir"
           env -i HOME="$HOME" PATH=/usr/bin:/bin PRISM_DEVICE=cpu PRISM_CACHE_DIR="$dir/cache" \
-            ./PrismRT/list_devices.sh
+            "./$top/list_devices.sh"
           env -i HOME="$HOME" PATH=/usr/bin:/bin PRISM_DEVICE=cpu PRISM_CACHE_DIR="$dir/cache" \
-            ./PrismRT/prism_render.sh --scene "$dir/PrismRT/bin/assets/scenes/CornellBox.usda" --camera /World/Camera \
+            "./$top/prism_render.sh" --scene "$dir/$top/bin/assets/scenes/CornellBox.usda" --camera /World/Camera \
             --spp 4 --adaptive-threshold 0 --width 128 --height 128 --output "$dir/smoke.png"
           test -s "$dir/smoke.png"
+          # VERSION.txt names the commit and the version (no dev suffix).
+          printf '%s\nversion %s\n' "$(git -C "$GITHUB_WORKSPACE" rev-parse --short=7 HEAD)" \
+            "$(python3 -I "$GITHUB_WORKSPACE/tools/ci/package_version.py" --version-only)" | cmp - "$dir/$top/VERSION.txt"
 
       - name: Scan the package and the wheels for the Metal shader converter
-        run: sh tools/ci/check_no_metal_converter.sh "$OUT"/package/PrismRT-macos-arm64-*.tar.gz "$OUT"/wheels/*.whl
+        run: sh tools/ci/check_no_metal_converter.sh "$PACKAGE" "$OUT"/wheels/*.whl
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-macos
-          path: ${{ env.OUT }}/package/PrismRT-macos-arm64-*.tar.gz
-          retention-days: 14
+          path: ${{ env.PACKAGE }}
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.PACKAGE }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels-macos
           path: ${{ env.OUT }}/wheels/*.whl
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/wheels/*.whl
 
       - name: Logs of failed tests
         if: failure()

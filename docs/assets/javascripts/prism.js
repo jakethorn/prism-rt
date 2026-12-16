@@ -307,6 +307,76 @@
     });
   }
 
+  /* ---- Download buttons --------------------------------------------------
+     Marks the package for the visitor's system (the buttons are plain links
+     and work without this). */
+
+  function system() {
+    var data = navigator.userAgentData;
+    var text = ((data && data.platform) || "") + " " + (navigator.userAgent || "");
+    if (/android|iphone|ipad|ipod|cros/i.test(text)) return "";
+    if (/win/i.test(text) && !/darwin/i.test(text)) return "windows";
+    if (/mac/i.test(text)) return "macos";
+    if (/linux|x11/i.test(text)) return "linux";
+    return "";
+  }
+
+  var mine = system();
+  if (mine) {
+    document.querySelectorAll('.pr-dl[data-os="' + mine + '"]').forEach(function (link) {
+      link.classList.add("pr-dl--mine");
+    });
+  }
+
+  /* The hero's download button: the main part downloads the visitor's package, the
+     caret opens a menu of all three (links, so it is complete if this fails). */
+  document.querySelectorAll(".pr-dlbtn").forEach(function (root) {
+    var main = root.querySelector(".pr-dlbtn__main");
+    var caret = root.querySelector(".pr-dlbtn__caret");
+    var menu = root.querySelector(".pr-dlbtn__menu");
+    var items = Array.prototype.slice.call(menu.querySelectorAll("a"));
+    caret.hidden = false;
+    var own = mine && menu.querySelector('a[data-os="' + mine + '"]');
+    if (own) {
+      main.href = own.href;
+      main.insertBefore(own.querySelector("svg").cloneNode(true), main.firstChild);
+    }
+
+    function show(open, focus) {
+      menu.hidden = !open;
+      menu.classList.remove("pr-dlbtn__menu--up");
+      if (open) {
+        // Opens downward; upward only when the viewport has no room below.
+        var low = menu.getBoundingClientRect().bottom > window.innerHeight;
+        if (low && caret.getBoundingClientRect().top > menu.offsetHeight) menu.classList.add("pr-dlbtn__menu--up");
+      }
+      caret.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && focus) items[focus === "last" ? items.length - 1 : 0].focus();
+    }
+    function step(by) {
+      var at = items.indexOf(document.activeElement);
+      items[(at + by + items.length) % items.length].focus();
+    }
+    caret.addEventListener("click", function () { show(menu.hidden); });
+    caret.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); show(true, "first"); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); show(true, "last"); }
+    });
+    menu.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); step(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); step(-1); }
+      else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === "Tab") show(false);
+    });
+    root.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !menu.hidden) { show(false); caret.focus(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!root.contains(e.target)) show(false);
+    });
+  });
+
   document.querySelectorAll(".pr-compare").forEach(compare);
   // Figures in the documents open in the viewer too: wrap each image that has no link of its own.
   document.querySelectorAll(".md-typeset figure img").forEach(function (img) {

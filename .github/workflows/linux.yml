@@ -13,6 +13,11 @@ name: Linux
 # every later job starts from their layers. Runs on pull requests only read
 # the cache.
 #
+# The package and the wheels are uploaded as artifacts and their build
+# provenance is attested (actions/attest-build-provenance); the artifacts of a
+# run on main are kept for 90 days, those of other runs for 14. The caller
+# must grant id-token and attestations write.
+#
 # Called by ci.yml and pypi-release.yml, or started by hand.
 
 on:
@@ -159,6 +164,11 @@ jobs:
     needs: [deps-plugins]
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    permissions:
+      contents: read
+      packages: write # the layer cache in the registry
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,9 +186,13 @@ jobs:
         with:
           name: wheels-linux
           path: ${{ env.OUT }}/wheelhouse/*.whl
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/wheelhouse/*.whl
       - name: Logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -195,33 +209,37 @@ jobs:
     needs: [deps-plugins]
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    permissions:
+      contents: read
+      packages: write # the layer cache in the registry
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
+      # Through the package-test stage: the archive in the manylinux image
+      # without OpenGL, X11 or a Vulkan loader (tools/ci/package_no_gpu_test.sh),
+      # then the archive written and scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package --until package
+          args: --package --ref ${{ github.ref }}
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      # The package-test stage on the layers built above (the same --jobs):
-      # the archive in the manylinux image without OpenGL, X11 or a Vulkan
-      # loader (tools/ci/package_no_gpu_test.sh), then the archive written.
-      - name: Test the package without a GPU
-        run: |
-          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package \
-            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
-            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-cli
-          path: ${{ env.OUT }}/package/PrismRT-linux-x86_64-cli-*.tar.gz
-          retention-days: 14
+          path: ${{ env.OUT }}/package/prismrt-*-linux-x86_64-cli.tar.gz
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/package/prismrt-*-linux-x86_64-cli.tar.gz
       - name: Logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -238,32 +256,37 @@ jobs:
     needs: [deps-usdview]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      packages: write # the layer cache in the registry
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
+      # Through the package-usdview-test stage: the package's command line
+      # without OpenGL, X11 or a Vulkan loader, then the archive written and
+      # scanned for build-machine paths.
       - uses: ./.github/actions/manylinux
         with:
-          args: --package --usdview --until package-usdview
+          args: --package --usdview --ref ${{ github.ref }}
           out: ${{ env.OUT }}
           cache-repo: ghcr.io/${{ github.repository_owner }}/prismrt-manylinux-cache
           push-cache: ${{ env.PUSH_CACHE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      # The package-usdview-test stage on the layers built above: its command
-      # line without OpenGL, X11 or a Vulkan loader, then the archive written.
-      - name: Test the package's command line without a GPU
-        run: |
-          tools/build_wheels_manylinux.sh --engine podman --jobs 4 --package --usdview \
-            --pbrt-source scene-plugins/usd-pbrt --mitsuba-source scene-plugins/usd-mitsuba \
-            --core-source scene-plugins/usd-pbrt/external/core "$OUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-usdview
-          path: ${{ env.OUT }}/package-usdview/PrismRT-linux-x86_64-*.tar.gz
-          retention-days: 14
+          path: ${{ env.OUT }}/package-usdview/prismrt-*-linux-x86_64.tar.gz
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}/package-usdview/prismrt-*-linux-x86_64.tar.gz
       # The build tree of the prism-usdview stage, in its image
       # (tools/ci/manylinux/test_build.sh): CTest as an unprivileged user and
       # no Vulkan driver reachable, so the CPU tests run as on a user's machine

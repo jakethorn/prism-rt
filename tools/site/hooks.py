@@ -1,6 +1,11 @@
 """MkDocs hooks for the PrismRT site (mkdocs.yml, `hooks:`).
 
-The site reuses docs/ in place. Five things need help:
+The site reuses docs/ in place. Six things need help:
+
+* The download buttons (home page and Install page) name the release assets of
+  the version that CMakeLists.txt states (project VERSION plus
+  PRISM_VERSION_SUFFIX, as tools/ci/package_version.py reads it), so no page
+  writes a version. PRISM_SITE_VERSION overrides it for a preview build.
 
 * The full-size images live in a separate repository. tools/docs/fetch_images.py
   checks it out into docs/images/ at the commit that docs/images.lock pins; the
@@ -49,7 +54,102 @@ _OUTSIDE = re.compile(r"(?<!images/)((?:examples/python|assets/logo)/[A-Za-z0-9_
 _FETCHED = re.compile(r"images/.+\.(?:png|jpe?g|webp|mp4)$", re.I)
 
 
+def release_version(root):
+    """The version of the release the download links point at."""
+    override = os.environ.get("PRISM_SITE_VERSION")
+    if override:
+        return override
+    with open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8") as fh:
+        text = fh.read()
+    base = re.search(r"^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M | re.I)
+    suffix = re.search(r'^set\(PRISM_VERSION_SUFFIX\s+"([^"]*)"\)', text, re.M)
+    if not base:
+        raise ValueError("CMakeLists.txt names no project VERSION")
+    return base.group(1) + (suffix.group(1) if suffix else "")
+
+
+_PACKAGES = (  # (OS key for the script and the icon, name, what it holds, file suffix)
+    ("windows", "Windows", "usdview + CLI &middot; .zip", "windows-x86_64.zip"),
+    ("linux", "Linux", "usdview + CLI &middot; .tar.gz", "linux-x86_64.tar.gz"),
+    ("macos", "macOS", "usdview + CLI &middot; .tar.gz", "macos-arm64.tar.gz"),
+)
+_ICONS = {"windows": "brand-windows", "linux": "brand-linux", "macos": "brand-apple"}
+
+
+def _icon(root, name, size=18, cls="pr-dl__icon"):
+    """A vendored Tabler icon (overrides/.icons/tabler/) as inline SVG, decorative."""
+    with open(os.path.join(root, "overrides", ".icons", "tabler", name + ".svg"), encoding="utf-8") as fh:
+        svg = re.sub(r"<!--.*?-->\s*", "", fh.read(), flags=re.S)
+    svg = re.sub(r"\s+", " ", svg).replace('width="24" height="24"', 'width="%d" height="%d"' % (size, size), 1)
+    return svg.replace("<svg ", '<svg class="%s" aria-hidden="true" focusable="false" ' % cls, 1)
+_WHEEL_BUNDLES = (("Windows", "windows-x86_64"), ("Linux", "linux-x86_64"), ("macOS", "macos-arm64"))
+
+
+def _label(version, key, name, suffix):
+    """What a download link says to a screen reader and in its tooltip."""
+    return "PrismRT %s for %s %s, usdview + CLI, .%s" % (version, name, _ARCH[key], suffix.split(".", 1)[1])
+
+
+def downloads_html(version, root):
+    """The download area: one button per system, the pip line and the other release files."""
+    base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
+    out = ['<div class="pr-downloads" id="download">',
+           '<p class="pr-downloads__version">Version %s</p>' % version,
+           '<ul class="pr-downloads__main">']
+    for key, name, what, suffix in _PACKAGES:
+        out.append('<li><a class="pr-dl" href="%s%s" data-os="%s" title="%s" aria-label="%s">%s'
+                   '<span class="pr-dl__text"><strong>%s</strong><span>%s</span></span></a></li>'
+                   % (base, suffix, key, _label(version, key, name, suffix), _label(version, key, name, suffix),
+                      _icon(root, _ICONS[key]), name, what))
+    out.append("</ul>")
+    out.append('<p class="pr-downloads__row"><span>From PyPI:</span> <code>pip install prismrt</code></p>')
+    out.append('<p class="pr-downloads__row pr-downloads__other"><span>Other downloads:</span> '
+               '<a href="%slinux-x86_64-cli.tar.gz">Linux, command line only</a> '
+               % base
+               + "Python wheels: "
+               + " ".join('<a href="%spython-%s.zip">%s</a>' % (base, bundle, name) for name, bundle in _WHEEL_BUNDLES)
+               + ' <a href="%sSHA256SUMS.txt">SHA256SUMS</a> <a href="%s/releases/tag/v%s">Release notes</a></p>'
+               % (base, GITHUB, version))
+    out.append("</div>")
+    return "\n".join(out)
+
+
+_ARCH = {"windows": "x86_64", "linux": "x86_64", "macos": "Apple silicon"}
+
+
+def download_button_html(version, root, page):
+    """The hero's compound button. Without a script it links to the download page; prism.js points
+    the main part at the visitor's package and makes the caret open the menu of all three."""
+    base = "%s/releases/download/v%s/prismrt-%s-" % (GITHUB, version, version)
+    out = ['<div class="pr-dlbtn" data-page="%s">' % page,
+           '<div class="pr-dlbtn__top">',
+           '<a class="pr-dlbtn__main" href="%s"><span class="pr-dlbtn__label">Download v%s</span></a>' % (page, version),
+           '<button type="button" class="pr-dlbtn__caret" aria-haspopup="menu" aria-expanded="false" '
+           'aria-controls="pr-dlmenu" aria-label="Download for another system" hidden>%s</button>' % _icon(root, "chevron-down", 16, "pr-dlbtn__chevron"),
+           "</div>",
+           '<ul class="pr-dlbtn__menu" id="pr-dlmenu" role="menu" aria-label="Download for" hidden>']
+    for key, name, what, suffix in _PACKAGES:
+        out.append('<li role="none"><a role="menuitem" tabindex="-1" href="%s%s" data-os="%s" title="%s" aria-label="%s">%s'
+                   '<span>%s</span><em>usdview + CLI</em></a></li>'
+                   % (base, suffix, key, _label(version, key, name, suffix), _label(version, key, name, suffix),
+                      _icon(root, _ICONS[key], 18, "pr-dlbtn__icon"), name))
+    out.append('<li role="separator" class="pr-dlbtn__sep"></li>')
+    out.append('<li role="none"><a role="menuitem" tabindex="-1" class="pr-dlbtn__other" href="%s">Other downloads</a></li>' % page)
+    out.append("</ul>")
+    out.append("</div>")
+    return "\n".join(out)
+
+
+_DOWNLOADS_MARK = "{{ downloads }}"
+
+
+def _repo_root_of(config):
+    return os.path.dirname(os.path.abspath(config.config_file_path))
+
+
 def on_config(config):
+    root = os.path.dirname(os.path.abspath(config.config_file_path))
+    config.extra["version"] = release_version(root)
     # Fetch the pinned images, or check those already there (no network then).
     root = os.path.dirname(os.path.abspath(config.config_file_path))
     path = os.path.join(root, "tools", "docs", "fetch_images.py")
@@ -62,6 +162,8 @@ def on_config(config):
         from mkdocs.exceptions import PluginError
         raise PluginError("fetch_images.py: " + str(e))
     return config
+
+
 _INLINE = re.compile(r"(\]\()([^)\s]+)(\))")
 _REFDEF = re.compile(r"^(\s{0,3}\[[^\]]+\]:\s*)(\S+)", re.M)
 
@@ -76,6 +178,9 @@ def on_env(env, config, files):
         return highlight(text.strip(), get_lexer_by_name(language), HtmlFormatter(nowrap=True)).rstrip()
 
     env.filters["pr_code"] = code
+    env.globals["pr_downloads"] = lambda: downloads_html(config.extra["version"], _repo_root_of(config))
+    env.globals["pr_download_button"] = lambda page: download_button_html(
+        config.extra["version"], _repo_root_of(config), page)
     return env
 
 
@@ -238,6 +343,7 @@ def _from_root(target):
 
 def on_page_markdown(markdown, page, config, files):
     base = page.file.src_uri
+    markdown = markdown.replace(_DOWNLOADS_MARK, downloads_html(config.extra["version"], _repo_root_of(config)))
     if base in _ROOT_PAGES:
         # Read the file here, so that its links are rewritten with the page's.
         with open(os.path.join(_repo_root, _ROOT_PAGES[base]), encoding="utf-8") as fh:

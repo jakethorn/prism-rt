@@ -1595,3 +1595,8 @@ endif()
 add_test(NAME prism_check_dists_licences_test
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/packaging/check_dists_test.py")
 set_tests_properties(prism_check_dists_licences_test PROPERTIES PASS_REGULAR_EXPRESSION "licence check: ok")
+# The release's assets (tools/ci/release_assets.py): the version first, the
+# wheels of each platform in one zip, the checksums of every asset.
+add_test(NAME prism_release_assets_test
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/packaging/release_assets_test.py")
+set_tests_properties(prism_release_assets_test PROPERTIES PASS_REGULAR_EXPRESSION "release assets: ok")

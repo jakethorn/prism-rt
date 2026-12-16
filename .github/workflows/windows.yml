@@ -8,6 +8,11 @@ name: Windows
 # loads on every CPython 3.12 or later; wheel-test installs them on each
 # supported CPython.
 #
+# The package and the wheels are uploaded as artifacts and their build
+# provenance is attested (actions/attest-build-provenance); the artifacts of a
+# run on main are kept for 90 days, those of other runs for 14. The caller
+# must grant id-token and attestations write.
+#
 # Called by ci.yml and pypi-release.yml, or started by hand. Every dependency
 # version comes from tools/deps.json; each job's first step
 # (tools/ci/export_deps.ps1) exports the versions and the cache keys. The
@@ -58,6 +63,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -92,6 +101,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -151,6 +164,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -208,6 +225,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -253,6 +274,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
       - name: Versions and cache keys from tools/deps.json
         id: deps
         run: ./tools/ci/export_deps.ps1
@@ -283,6 +308,10 @@ jobs:
     needs: [images, usd, usd-wheel, mdl, oidn]
     runs-on: windows-2022
     timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write # the build provenance of the packages and wheels
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -290,6 +319,10 @@ jobs:
           fetch-depth: 0
       - name: Work paths
         run: ./tools/ci/set_windows_paths.ps1
+      # Logs Microsoft Defender's state; excludes the build folders only when
+      # real-time protection is on.
+      - name: Microsoft Defender
+        run: ./tools/ci/defender_exclusions.ps1
 
       - name: Versions from tools/deps.json
         id: deps
@@ -444,7 +477,7 @@ jobs:
           . ./prism_env.ps1
           $env:PRISM_DISABLE_VULKAN = "1"
           ctest --test-dir build -C RelWithDebInfo --output-on-failure --timeout 1800 `
-            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+            -j ${{ inputs.test-jobs }} -LE "gpu|ci_duplicate" -E "_vulkan|_metal"
           if ($LASTEXITCODE) { throw "ctest failed" }
 
       # The wheels from a second build against the OpenUSD without Python
@@ -485,21 +518,30 @@ jobs:
             --compare build\hydra\plugin\prism_compare_images.exe --work-dir "$env:OUT\wheel-test"
           if ($LASTEXITCODE) { throw "wheel install test failed" }
 
+      # The version in the package's name comes from the ref: the version for
+      # main and the release tag, <version>-dev-g<commit> elsewhere
+      # (tools/ci/package_version.py).
       - name: Package
+        env:
+          REF: ${{ github.ref }}
         run: |
+          $version = python -I tools/ci/package_version.py --ref $env:REF
+          if ($LASTEXITCODE -or -not $version) { throw "no package version" }
           # The package script reads the dependency roots from build\prism-runtime.json.
-          ./tools/package_windows.ps1 -OutputDir "$env:OUT\package"
+          ./tools/package_windows.ps1 -OutputDir "$env:OUT\package" -PackageVersion $version
           if ($LASTEXITCODE) { throw "packaging failed" }
-          $zip = Get-ChildItem "$env:OUT\package" -Filter "PrismRT-windows-x64-*.zip" | Select-Object -First 1
-          if (-not $zip) { throw "no zip" }
-          "ZIP=$($zip.FullName)" >> $env:GITHUB_ENV
+          $zip = Join-Path "$env:OUT\package" "prismrt-$version-windows-x86_64.zip"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "no $zip" }
+          "ZIP=$zip" >> $env:GITHUB_ENV
+          # The zip's top-level folder.
+          "PACKAGE_FOLDER=prismrt-$version" >> $env:GITHUB_ENV
 
       - name: Smoke-test the package from a clean environment
         run: |
           $dir = "$env:RUNNER_TEMP\package test"
           New-Item -ItemType Directory $dir | Out-Null
           tar -xf $env:ZIP -C $dir
-          $pkg = "$dir\PrismRT"
+          $pkg = "$dir\$env:PACKAGE_FOLDER"
           # The launchers must not rely on this runner: a minimal PATH and no
           # developer variables, run on the CPU device.
           $env:PRISM_DEVICE = "cpu"
@@ -515,13 +557,17 @@ jobs:
           cmd /c $smoke
           if ($LASTEXITCODE) { throw "package smoke test failed" }
           if (-not (Test-Path "$dir\smoke.png")) { throw "no image rendered" }
+          # VERSION.txt names the commit and the version (no dev suffix).
+          $expected = "$(git rev-parse --short=7 HEAD)`r`nversion $(python -I tools/ci/package_version.py --version-only)`r`n"
+          $actual = [IO.File]::ReadAllText("$pkg\VERSION.txt")
+          if ($actual -cne $expected) { throw "VERSION.txt is '$actual', expected '$expected'" }
 
       - name: Smoke-test usdview startup
         if: inputs.full-tests
         # Qt needs an OpenGL implementation; hosted runners may not have one.
         continue-on-error: true
         run: |
-          $pkg = "$env:RUNNER_TEMP\package test\PrismRT"
+          $pkg = "$env:RUNNER_TEMP\package test\$env:PACKAGE_FOLDER"
           $env:PRISM_DEVICE = "cpu"
           $smoke = "$env:RUNNER_TEMP\usdview.cmd"
           @"
@@ -536,17 +582,25 @@ jobs:
         with:
           name: package-windows
           path: ${{ env.ZIP }}
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0 # the zip is already compressed
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.ZIP }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels-windows
           path: ${{ env.OUT }}\wheels\*.whl
-          retention-days: 14
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 14 }}
           compression-level: 0
           if-no-files-found: error
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.OUT }}\wheels\*.whl
 
       - name: Logs of failed tests
         if: failure()

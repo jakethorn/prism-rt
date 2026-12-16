@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the relocatable PrismRT macOS package (a folder and a tarball).
 
-    python3 tools/package_macos.py [--build-dir build-mac] [--out <dir>] [--commit HEAD]
+    python3 tools/package_macos.py [--build-dir build-mac] [--out <dir>] [--commit HEAD] [--package-version V]
                                    [--python <python prefix>] [--site-packages <dir>] [--skip-archive]
 
 The macOS counterpart of tools/package_windows.ps1, with the same layout and
@@ -14,7 +14,8 @@ Python (a relocatable python-build-standalone
 install, ``--python``) with PySide6, PyOpenGL, NumPy and OpenColorIO
 (``--site-packages``, the versions tools/deps.json names), writes the
 launchers, README, VERSION.txt and the licences, and archives the folder as
-``PrismRT-macos-arm64-<version>.tar.gz``.
+``prismrt-<version>-macos-arm64.tar.gz``, whose top-level folder is
+``prismrt-<version>`` (the version as tools/ci/package_version.py gives it).
 
 Every Mach-O file outside the private Python is made relocatable as in the
 wheel (tools/wheel_macos.py): the libraries they need are found by walking
@@ -52,20 +53,20 @@ from wheel_macos import (CONVERTER, DXC_LIBRARY, MDL_LIBRARIES, LoadCommands, Wa
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def release_label(commit: str, sha: str) -> str:
-    """The version for the commit that is exactly the tag v<version>, else <version>-g<sha>."""
-    text = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:CMakeLists.txt"],
-                          check=True, capture_output=True, text=True).stdout
-    match = re.search(r"^\s*project\s*\(\s*PrismRT\s+VERSION\s+(\d+\.\d+\.\d+)", text, re.M | re.I)
-    if not match:
-        raise SystemExit("CMakeLists.txt names no project VERSION")
-    version = match.group(1)
-    tags = subprocess.run(["git", "-C", str(ROOT), "tag", "--points-at", f"{commit}^{{commit}}"],
-                          check=True, capture_output=True, text=True).stdout.split()
-    # A shallow CI clone may lack the tag; the workflow names it.
-    if f"v{version}" in tags or os.environ.get("GITHUB_REF_NAME") == f"v{version}":
-        return version
-    return f"{version}-g{sha}"
+def package_label(commit: str, given: str | None) -> tuple[str, str]:
+    """(version, label). The label names the archive and its top-level folder: the version for a
+    release build, else <version>-dev-g<sha> (tools/ci/package_version.py). CI passes it
+    (--package-version, from the workflow's ref: a shallow clone or a container cannot see the
+    tags); a local build takes it from the tags. VERSION.txt names the version only."""
+    sys.path.insert(0, str(ROOT / "tools/ci"))
+    import package_version
+    version = package_version.version_at(commit)
+    if given is None:
+        return version, package_version.label(commit, None)
+    sha = package_version.git("rev-parse", "--short=7", f"{commit}^{{commit}}").strip()
+    if given not in (version, f"{version}-dev-g{sha}"):
+        raise SystemExit(f"--package-version {given} is neither {version} nor {version}-dev-g{sha}")
+    return version, given
 TEMPLATES = ROOT / "tools/package/macos"
 LAUNCHERS = ("env_setup.sh", "usdview.sh", "prism_render.sh", "list_devices.sh", "python.sh", "README.txt")
 # The site-packages distributions usdview needs (PySide6's Essentials only).
@@ -212,6 +213,8 @@ def main() -> int:
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build-mac")
     parser.add_argument("--out", type=Path, help="output directory (default <build>/package)")
     parser.add_argument("--commit", default="HEAD", help="the commit the archive and VERSION.txt name")
+    parser.add_argument("--package-version", help="the version in the archive's name (tools/ci/package_version.py; "
+                        "default: from the commit's tags)")
     parser.add_argument("--python", type=Path, help="the private Python's prefix (default: the build's)")
     parser.add_argument("--site-packages", type=Path, required=True,
                         help="a site-packages holding " + ", ".join(DISTRIBUTIONS))
@@ -234,7 +237,7 @@ def main() -> int:
     # default length grows with the clone's objects, so a shallow clone would name it differently.
     sha = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=7", f"{args.commit}^{{commit}}"],
                          check=True, capture_output=True, text=True).stdout.strip()
-    label = release_label(args.commit, sha)
+    version, label = package_label(args.commit, args.package_version)
     python_root = (args.python or Path(runtime["pythonRoot"]).parent).resolve()
     usd_root = Path(runtime["usdRoot"]).resolve()
     mdl_root = Path(runtime["mdlSdkRoot"]).resolve()
@@ -330,7 +333,7 @@ def main() -> int:
     python_dirs = sorted((package / "python/lib").glob("python3.*"))
     if len(python_dirs) != 1:
         raise SystemExit(f"expected one python3.x library directory in {python_root / 'lib'}")
-    version = python_dirs[0].name
+    python_dir = python_dirs[0].name
     target_site = python_dirs[0] / "site-packages"
     files = distribution_files(venv_python, DISTRIBUTIONS)
     qt_files, qt_skipped = qt_selection(files)
@@ -416,14 +419,19 @@ def main() -> int:
         f"OpenSubdiv {version_of('opensubdiv')}",
         f"  oneTBB {version_of('onetbb')}, Embree {version_of('embree')}, MDL SDK {version_of('mdl_sdk')}"
         + (f", Open Image Denoise {version_of('oidn')}" if oidn else ""),
-        f"  Python {version[len('python'):]}, PySide6 {distribution_version(venv_python, 'PySide6')}"))
+        f"  Python {python_dir[len('python'):]}, PySide6 {distribution_version(venv_python, 'PySide6')}"))
     if "{" in versions or "'" in versions:
         raise SystemExit("the README's dependency versions are not plain versions:\n" + versions)
     for name in LAUNCHERS:
         text = (TEMPLATES / name).read_text(encoding="utf-8").replace("@PRISM_DEPENDENCY_VERSIONS@", versions)
         (package / name).write_text(text, encoding="utf-8")
         (package / name).chmod(0o755 if name.endswith(".sh") and name != "env_setup.sh" else 0o644)
-    (package / "VERSION.txt").write_text(f"{sha}\nversion {label}\n", encoding="ascii")
+    (package / "VERSION.txt").write_text(f"{sha}\nversion {version}\n", encoding="ascii")
+    # VERSION.txt names CMakeLists.txt's version, never another value held in `version`.
+    sys.path.insert(0, str(ROOT / "tools/ci"))
+    import package_version
+    if version != package_version.version_at(args.commit):
+        raise SystemExit(f"VERSION.txt would name {version!r}, not {package_version.version_at(args.commit)}")
     # prismrt's configuration: paths relative to lib/python/prismrt
     # (prismrt/_dll.py); env_setup.sh sets the same variables first.
     usd_version = tuple(int(v) for v in re.findall(r"\d+", f"0.{deps['openusd']['version']}"))
@@ -511,7 +519,7 @@ MSVC_RUNTIME_MINIMUM = None
     # Compiled into prismrt's extension modules.
     nanobind = Path(cache.get("nanobind_DIR", "")).parent.parent
     take("nanobind", *sorted(nanobind.glob("nanobind-*.dist-info/licenses/LICENSE")), nanobind / "LICENSE")
-    take("Python", python_root / "lib" / version / "LICENSE.txt", python_root / "LICENSE.txt")
+    take("Python", python_root / "lib" / python_dir / "LICENSE.txt", python_root / "LICENSE.txt")
     # Qt, PySide6 and shiboken6 (LGPL-3.0; their wheels carry no licence
     # files), Qt's third-party code and PyOpenGL (whose wheel has no licence
     # file). Qt on macOS does not use ICU.
@@ -539,9 +547,10 @@ MSVC_RUNTIME_MINIMUM = None
     size = sum(p.stat().st_size for p in package.rglob("*") if p.is_file() and not p.is_symlink())
     print(f"package: {package} ({size / 2**20:.0f} MiB)")
     if not args.skip_archive:
-        archive = out / f"PrismRT-macos-arm64-{label}.tar.gz"
+        # The top-level folder is prismrt-<label> on every platform.
+        archive = out / f"prismrt-{label}-macos-arm64.tar.gz"
         with tarfile.open(archive, "w:gz", compresslevel=6) as tar:
-            tar.add(package, arcname="PrismRT")
+            tar.add(package, arcname=f"prismrt-{label}")
         print(f"archive: {archive} ({archive.stat().st_size / 2**20:.0f} MiB)")
     if absent:
         print("licences not found: " + ", ".join(absent), file=sys.stderr)
