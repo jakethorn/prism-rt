@@ -926,7 +926,10 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
             if (target.StopRequested()) return Outcome::Stopped;
             publishDenoise();
             if (!denoiseInFlight()) {
-                const bool current = m_denoiseJob && m_denoisedSamples == samples.load() &&
+                // A job of another frame is dropped unpublished: it cannot
+                // stand for this accumulation's final denoise.
+                const bool current = m_denoiseJob && m_denoiseJob->frame == frame &&
+                    m_denoisedSamples == samples.load() &&
                     m_denoisedSettings == settings.denoiseSettings;
                 if (!current) launchDenoise(false);
                 else if (m_denoiseJob->published) break;
