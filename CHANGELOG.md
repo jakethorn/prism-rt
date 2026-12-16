@@ -10,7 +10,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Python 3.13 and newer.** `import prismrt.usd` failed on Python 3.13 and newer on Windows: the wheels' OpenUSD libraries were linked against Python 3.12. The wheels now carry an OpenUSD build without Python on every platform, so one wheel works on every CPython from 3.12, and each release tests the wheels on every supported Python version.
 - **Hydra: interactive previews.** In usdview and other Hydra hosts, previews could stay at a low resolution after switching scenes, and moving the camera soon after opening a scene could freeze the viewport for a few seconds while a GPU shader compiled. Previews are now sized from the tracing time of the device that renders and can grow to full resolution on a fast GPU, every preview shown before a camera change counts, the shader compiles in the background, and the CPU preview starts at once when the camera moves while the GPU is still being prepared.
-- Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
 - `oiio:BitsPerSample=16` now writes a real 16-bit PNG or TIFF with the display-view values; it was written as an 8-bit file.
 - Float TIFF output is scene-linear, like EXR, as documented.
 - **Exit status.** A host that exits while PrismRT's background work still runs keeps its own exit status; the exit waits for the work instead of ending the process with status 0. The command line tool still ends at once with its own status. `PRISM_GPU_PROGRAM_REPORT` no longer ends a process that renders through a session; only the command line tool honours it.
@@ -20,11 +19,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Default view of 8-bit and 16-bit outputs.** With the built-in OpenColorIO config and no view set, PNG, JPEG and other 8-bit outputs, and 16-bit PNG and TIFF, now use the `Un-tone-mapped` view of the display instead of ACES 2.0 SDR, in the command line, the Hydra delegate, the C++ SDK and Python. Written images now match usdview, which starts on the same view. This is an image-result change that makes the front ends agree. ACES 2.0 SDR stays one setting away (`--view "ACES 2.0 - SDR 100 nits (Rec.709)"`, `prism:color:view`, `view=`), a config of your own (`$OCIO`, `--ocio-config`) keeps its own default view, and EXR files are unchanged ([docs/color_management.md](docs/color_management.md)).
 - **Release file names.** The packages are named `prismrt-<version>-<os>-<arch>[-<variant>]`, version first and lower case, and extract to the folder `prismrt-<version>`: `prismrt-<version>-windows-x86_64.zip`, `prismrt-<version>-linux-x86_64.tar.gz`, `prismrt-<version>-linux-x86_64-cli.tar.gz` and `prismrt-<version>-macos-arm64.tar.gz`. A release also has the four wheels of each platform in one zip, `prismrt-<version>-python-<os>-<arch>.zip`, and `prismrt-<version>-SHA256SUMS.txt`. The wheels keep their names ([docs/site/get-started/install.md](docs/site/get-started/install.md)).
-- **Releases.** A release publishes the packages and wheels of the `main` CI run of the tagged commit after checking their build provenance, instead of building them again ([docs/deployment.md](docs/deployment.md#releasing)).
 
 ### Added
 
 - **Settings in usdview.** usdview's **Hydra Settings > More...** dialog, which has no scroll bar, shows only the everyday settings, because the usdview launchers set `PRISM_HYDRA_SETTINGS=basic`; **Prism > Render Settings...** shows every setting with one tab per group, search, choice lists and a per-setting default button, applied as it is edited. Other Hydra hosts see every setting, as in 1.0.0, unless `PRISM_HYDRA_SETTINGS=basic` is set; every setting keeps its key, type and default and works by its key in either list, and the read-only `prism:device:settingDescriptors` lists them all as JSON ([docs/hydra.md](docs/hydra.md)).
+
+### Build and CI
+
+- **OpenEXR 3.2 or newer.** OpenEXR 3.2 is now the minimum version, and configuring checks it.
+- **MDL SDK build script on Windows.** `tools/ci/build_mdl_sdk.ps1` takes `dumpbin.exe` from the folder of the build's linker, so it works with any Visual Studio 2022 or Build Tools location, including `Program Files (x86)` (#3).
+- **Package versions.** Linux packages built on a release tag in CI were named `<version>-g<commit>`. The workflow now gives every platform the version: builds of `main` and of the tag carry the version, other builds `<version>-dev-g<commit>`.
+- **Releases.** CI runs on every push to `main` and attests the build provenance of its packages and wheels. A release publishes the packages and wheels of the `main` CI run of the tagged commit after checking that provenance, instead of building them again ([docs/deployment.md](docs/deployment.md#releasing)).
+- **Wheel tests.** CI tests the wheels on every supported CPython (3.12 to 3.15) on Windows, Linux and macOS, and fails a wheel build when a bundled library depends on Python outside the extension modules.
 
 ## 1.0.0 - 2026-12-15
 
