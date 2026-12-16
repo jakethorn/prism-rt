@@ -37,6 +37,10 @@ STACKS = {
             ["tools/ci/build_usd_stack_macos.sh", "tools/ci/fetch_python_macos.sh"], ["base"],
             lambda d: [d['openusd']['version'], f"osd-{d['opensubdiv']['version']}",
                        f"mtlx-{d['materialx']['version']}", f"py{d['python']['macos_package']['cpython']}"]),
+    # OpenUSD without Python for the wheels; it links the usd stack's
+    # OpenSubdiv and MaterialX.
+    "usd_wheel": (["openusd"], ["tools/ci/build_usd_stack_macos.sh"], ["base", "usd"],
+                  lambda d: [d['openusd']['version'], "nopython"]),
     "mdl": (["mdl_sdk"], ["tools/build_mdl_sdk.sh", "tools/ci/fetch_clang_macos.sh"], ["base"],
             lambda d: [d['mdl_sdk']['version'], f"clang-{d['mdl_sdk']['clang_macos']['version']}"]),
     "oidn": (["oidn"], ["tools/ci/build_oidn_macos.sh"], ["base"],

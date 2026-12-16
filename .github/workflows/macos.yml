@@ -5,11 +5,12 @@ name: macOS
 # both from a clean environment (docs/building.md, docs/deployment.md). The
 # GPU tests run on machines with a GPU.
 #
-# Every dependency is built from the sources tools/deps.json pins, in four
+# Every dependency is built from the sources tools/deps.json pins, in five
 # cached stacks (keys from tools/ci/cache_key.py): base (oneTBB, Embree, the
 # image libraries, SPIRV-Cross), usd (the private Python, OpenSubdiv,
-# MaterialX, OpenUSD with usdview), mdl (the MDL SDK) and oidn (Open Image
-# Denoise with its Metal device). The caches are written by runs on the
+# MaterialX, OpenUSD with usdview), usd_wheel (OpenUSD without Python, for
+# the wheels), mdl (the MDL SDK) and oidn (Open Image Denoise with its Metal
+# device). The caches are written by runs on the
 # default branch, which every branch and tag can read; their keys name the
 # runner image and the Xcode version, so a new image or Xcode rebuilds them.
 #
@@ -52,6 +53,7 @@ env:
   # their own folders).
   BASE: ${{ github.workspace }}-deps/base
   USD: ${{ github.workspace }}-deps/usd
+  USD_WHEEL: ${{ github.workspace }}-deps/usd-wheel
   MDL: ${{ github.workspace }}-deps/mdl
   OIDN: ${{ github.workspace }}-deps/oidn
   PLUGINS: ${{ github.workspace }}-deps/plugins
@@ -71,6 +73,7 @@ jobs:
     outputs:
       base: ${{ steps.keys.outputs.base_key }}
       usd: ${{ steps.keys.outputs.usd_key }}
+      usd_wheel: ${{ steps.keys.outputs.usd_wheel_key }}
       mdl: ${{ steps.keys.outputs.mdl_key }}
       oidn: ${{ steps.keys.outputs.oidn_key }}
     steps:
@@ -174,6 +177,61 @@ jobs:
         with:
           path: ${{ env.USD }}
           key: ${{ needs.keys.outputs.usd }}
+
+  # OpenUSD for the wheels, without Python, so they load in every CPython from
+  # 3.12 on; it links the usd stack's OpenSubdiv and MaterialX.
+  usd-wheel:
+    name: OpenUSD without Python
+    needs: [keys, base, usd]
+    runs-on: macos-26
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look up cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD_WHEEL }}
+          key: ${{ needs.keys.outputs.usd_wheel }}
+          lookup-only: true
+      - name: Restore the base stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BASE }}
+          key: ${{ needs.keys.outputs.base }}
+          fail-on-cache-miss: true
+      - name: Restore Python and the OpenUSD stack
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD }}
+          key: ${{ needs.keys.outputs.usd }}
+          fail-on-cache-miss: true
+      - name: Xcode
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          xcodebuild -version
+      - name: Ninja
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: command -v ninja || brew install ninja
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          tbb_version=$(python3 -I -c "import json; print(json.load(open('tools/deps.json'))['onetbb']['version'])")
+          tools/ci/build_usd_stack_macos.sh --source-dir "$WORK/usd" --osd-prefix "$USD/osd" \
+            --materialx-prefix "$USD/mtlx" --usd-prefix "$USD_WHEEL" \
+            --tbb-root "$BASE/onetbb-$tbb_version" --ocio-root "$(echo "$BASE"/image-deps-*)" \
+            --jobs "$JOBS" --usd-only --no-python
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD_WHEEL }}
+          key: ${{ needs.keys.outputs.usd_wheel }}
 
   # The MDL SDK; its LLVM 12 bitcode is compiled by LLVM's x86_64 clang 12
   # release, which runs under Rosetta 2.
@@ -279,7 +337,7 @@ jobs:
 
   build:
     name: Build, test and package
-    needs: [keys, base, usd, mdl, oidn]
+    needs: [keys, base, usd, usd-wheel, mdl, oidn]
     runs-on: macos-26
     timeout-minutes: 350
     steps:
@@ -299,6 +357,12 @@ jobs:
         with:
           path: ${{ env.USD }}
           key: ${{ needs.keys.outputs.usd }}
+          fail-on-cache-miss: true
+      - name: Restore OpenUSD without Python
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.USD_WHEEL }}
+          key: ${{ needs.keys.outputs.usd_wheel }}
           fail-on-cache-miss: true
       - name: Restore the MDL SDK
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -366,6 +430,13 @@ jobs:
           echo "PRISM_USD_PBRT_ROOT=$(echo "$PLUGINS"/usd-pbrt-*)" >> "$GITHUB_ENV"
           echo "PRISM_USD_MITSUBA_ROOT=$(echo "$PLUGINS"/usd-mitsuba-*)" >> "$GITHUB_ENV"
 
+      # The wheels carry the scene plugins built against their OpenUSD.
+      - name: Build the scene plugins for the wheels
+        run: |
+          "$USD/venv/bin/python" tools/build_scene_plugins.py --fetch --root "$PLUGINS-wheel" \
+            --work-dir "$WORK/plugins-wheel" --usd-root "$USD_WHEEL" --python "$USD/venv/bin/python" \
+            --jobs "$JOBS"
+
       # The release packages and wheels must not contain or load Apple's
       # Metal shader converter: fail if its headers or library are anywhere
       # the build could find them.
@@ -411,17 +482,45 @@ jobs:
           ctest --test-dir build-mac --output-on-failure --timeout 1800 \
             -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
 
+      # The wheels come from their own build against the OpenUSD without Python
+      # and its scene plugins; they carry no Hydra delegate.
       - name: Wheels
         run: |
-          cmake --build build-mac --target prismrt_wheel
+          PRISM_OPENUSD_ROOT=$USD_WHEEL PRISM_USD_ROOT=$USD_WHEEL \
+          PRISM_USD_PBRT_ROOT=$(echo "$PLUGINS-wheel"/usd-pbrt-*) \
+          PRISM_USD_MITSUBA_ROOT=$(echo "$PLUGINS-wheel"/usd-mitsuba-*) \
+            cmake -S . -B build-wheel -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DPRISM_BUILD_HYDRA=OFF -DPRISM_EMBED_BUILD_PATHS=OFF -DPRISM_PYTHON_WHEEL_SPLIT=ON \
+            -DPRISM_METAL_SHADER_CONVERTER=OFF \
+            "-DPRISM_SPIRV_CROSS_ROOT=$PRISM_SPIRV_CROSS_ROOT" "-DPython3_EXECUTABLE=$USD/venv/bin/python" \
+            "-DPython3_ROOT_DIR=$PRISM_PYTHON_PREFIX"
+          cmake --build build-wheel --target prismrt_wheel --parallel "$JOBS"
           mkdir -p "$OUT/wheels"
-          cp build-mac/python_wheel/dist/*.whl "$OUT/wheels/"
+          cp build-wheel/python_wheel/dist/*.whl "$OUT/wheels/"
           python3 tools/ci/check_dists.py "$OUT/wheels" --platform macosx_14_0_arm64
 
       - name: Test the wheels
         run: |
           "$USD/venv/bin/python" tests/python/wheel_install_test.py --wheel-dir "$OUT/wheels" \
             --build-dir build-mac --compare build-mac/hydra/plugin/prism_compare_images --work-dir "$RUNNER_TEMP/wheel-test"
+
+      - name: Python versions for the wheel test
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.12
+            3.13
+            3.14
+            3.15
+
+      # Every CPython from 3.12 on: renders, the same pixels on each, and no
+      # Python library or symbol outside the extension modules.
+      - name: Test the wheels on every CPython
+        run: |
+          pythons=""
+          for version in 3.12 3.13 3.14 3.15; do pythons="$pythons $(command -v "python$version")"; done
+          # shellcheck disable=SC2086
+          sh tools/ci/test_wheels_macos.sh "$OUT/wheels" "$RUNNER_TEMP/wheel-versions" $pythons
 
       - name: Package
         run: |
