@@ -35,7 +35,7 @@ useradd --create-home --home-dir "$home" "$user" || exit 1
 find "$build" -type d -exec chown "$user:" {} + || exit 1
 runuser -u "$user" -- env HOME="$home" PATH="$(dirname "$python"):$PATH" \
     VK_DRIVER_FILES=/nonexistent.json VK_ICD_FILENAMES=/nonexistent.json \
-    ctest --test-dir "$build" --output-on-failure --timeout 1800 -j "$jobs" -LE gpu -E "_vulkan|_metal" \
+    ctest --test-dir "$build" --output-on-failure --timeout 1800 -j "$jobs" -LE "gpu|ci_duplicate" -E "_vulkan|_metal" \
     > "$build/ctest.log" 2>&1
 status=$?
 cp "$build/ctest.log" "$logs/"

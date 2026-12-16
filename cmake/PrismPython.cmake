@@ -309,9 +309,11 @@ if(TARGET prism_compare_images)
         ENVIRONMENT "PRISM_TEST_BUILD=${CMAKE_BINARY_DIR};PRISM_TEST_CONFIG=$<CONFIG>;PRISM_TEST_SOURCE=${CMAKE_CURRENT_SOURCE_DIR};PRISM_TEST_COMPARE=$<TARGET_FILE:prism_compare_images>;PRISM_TEST_USD=1;${_prism_wheel_env}")
     # The four split wheels (--split), installed as prismrt[denoise], then
     # without prismrt-denoiser. Both tests stage in <build>/python_wheel.
+    # Label ci_duplicate: CI leaves it out (-LE), since its wheel tests run
+    # the same script on the split wheels it ships.
     add_test(NAME prism_python_wheel_install_split
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/wheel_install_test.py")
-    set_tests_properties(prism_python_wheel_install_split PROPERTIES LABELS python TIMEOUT 1800 SKIP_RETURN_CODE 77
+    set_tests_properties(prism_python_wheel_install_split PROPERTIES LABELS "python;ci_duplicate" TIMEOUT 1800 SKIP_RETURN_CODE 77
         RESOURCE_LOCK python_wheel_stage
         ENVIRONMENT "PRISM_TEST_BUILD=${CMAKE_BINARY_DIR};PRISM_TEST_CONFIG=$<CONFIG>;PRISM_TEST_SOURCE=${CMAKE_CURRENT_SOURCE_DIR};PRISM_TEST_COMPARE=$<TARGET_FILE:prism_compare_images>;PRISM_TEST_USD=1;PRISM_TEST_SPLIT=1;${_prism_wheel_env}")
 endif()

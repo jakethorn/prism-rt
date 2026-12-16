@@ -489,7 +489,7 @@ jobs:
         if: inputs.full-tests
         run: |
           ctest --test-dir build-mac --output-on-failure --timeout 1800 \
-            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+            -j ${{ inputs.test-jobs }} -LE "gpu|ci_duplicate" -E "_vulkan|_metal"
 
       # The wheels come from their own build against the OpenUSD without Python
       # and its scene plugins; they carry no Hydra delegate.

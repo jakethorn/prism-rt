@@ -453,7 +453,7 @@ jobs:
           . ./prism_env.ps1
           $env:PRISM_DISABLE_VULKAN = "1"
           ctest --test-dir build -C RelWithDebInfo --output-on-failure --timeout 1800 `
-            -j ${{ inputs.test-jobs }} -LE gpu -E "_vulkan|_metal"
+            -j ${{ inputs.test-jobs }} -LE "gpu|ci_duplicate" -E "_vulkan|_metal"
           if ($LASTEXITCODE) { throw "ctest failed" }
 
       # The wheels from a second build against the OpenUSD without Python
