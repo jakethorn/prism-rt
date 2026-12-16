@@ -268,7 +268,11 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
         auto const previewStart = std::chrono::steady_clock::now();
         PreviewResult const preview = RenderPreview(scene, run.view, settings, previewMaxDimension, outputs, target,
                                                     frame, colorTracedPixels, *activeDevice);
-        if (target.StopRequested()) return Outcome::Stopped;
+        // A preview published before a stop is shown: it counts, it sizes
+        // the next one and its frame is the displayed one. The host's camera
+        // updates usually arrive while a preview publishes; ignoring those
+        // previews left the size at its first guess and the statistics short.
+        if (!preview.published && target.StopRequested()) return Outcome::Stopped;
         bool firstPreview = false;
         {
             std::lock_guard lock(m_mutex);
@@ -294,6 +298,7 @@ ProgressiveEngine::Outcome ProgressiveEngine::Run(ProgressiveRun const &run, Pro
                 load_profile::Mark("frame.first_preview", "generation=" + std::to_string(run.generation));
             target.FramePublished(frame);
         }
+        if (target.StopRequested()) return Outcome::Stopped;
         // Do not let full-resolution work contend with camera interaction.
         // Each new camera state cancels this wait in at most two milliseconds
         // and starts a fresh quiet period; refinement begins automatically

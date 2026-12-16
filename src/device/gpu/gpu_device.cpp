@@ -889,7 +889,9 @@ bool GpuRenderDevice::RenderPreview(SceneManager& scene, PreviewRequest const& r
     if (request.traceMilliseconds)
         *request.traceMilliseconds = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - traceStart).count();
-    return !(request.stopRequested && request.stopRequested());
+    // Every pixel is written: a stop that came while the preview traced does
+    // not discard it (the caller decides whether to show it).
+    return true;
 }
 
 void GpuRenderDevice::SettleWithFrame(GpuFrame const& frame, uint32_t mode, uint32_t pixels, int holdSample,

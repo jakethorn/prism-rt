@@ -241,6 +241,12 @@ add_executable(prism_opaque_occluders_test tests/unit/devices/opaque_occluders_t
 target_link_libraries(prism_opaque_occluders_test PRIVATE PrismRT::core)
 add_test(NAME prism_opaque_occluders_test COMMAND prism_opaque_occluders_test)
 
+add_executable(prism_progressive_preview_stop_test tests/unit/devices/preview_stop_test.cpp)
+target_include_directories(prism_progressive_preview_stop_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(prism_progressive_preview_stop_test PRIVATE prism)
+add_test(NAME prism_progressive_preview_stop_test COMMAND prism_progressive_preview_stop_test)
+set_tests_properties(prism_progressive_preview_stop_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
+
 add_executable(prism_ray_footprint_test tests/unit/camera/ray_footprint.cpp)
 target_link_libraries(prism_ray_footprint_test PRIVATE PrismRT::core)
 add_test(NAME prism_ray_footprint_test COMMAND prism_ray_footprint_test)
