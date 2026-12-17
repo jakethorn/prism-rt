@@ -911,6 +911,8 @@ TargetCode BackendCompiler::generate_target_code(const CompiledMaterial& compile
     program->sets_normals = setsNormals;
     program->dispersive = NativeTextureRuntime::DispersionWavelengthId(program->target_code.get()) != 0;
     program->texture_spaces = compiled.texture_spaces;
+    program->uses_transforms =
+        (program->target_code->get_render_state_usage() & mi::neuraylib::ITarget_code::SU_TRANSFORMS) != 0;
     program->emission_zero = emissionZero;
     program->backface_emission = backfaceEmission;
     program->backface_emission_matches_surface = backfaceEmissionMatchesSurface;
