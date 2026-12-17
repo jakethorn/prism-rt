@@ -691,6 +691,46 @@ TargetCode BackendCompiler::generate_target_code(const CompiledMaterial& compile
         return 0;
     };
 
+    // Whether the code reads the object transforms (state::coordinate_object). The render-state usage
+    // cannot tell: SU_TRANSFORMS counts every state::transform*() call, and MaterialX's world-space normal and
+    // tangent transform from the internal space, which is world space here. HLSL generated for the same
+    // functions reads the state's matrices only for transforms that may involve object space (a constant
+    // object space or a space chosen at run time); a translation that fails counts as reading them.
+    bool readsObjectSpace = true;
+    {
+        mi::base::Handle<mi::neuraylib::IMdl_backend> hlsl(
+            backend_api->get_backend(mi::neuraylib::IMdl_backend_api::MB_HLSL));
+        mi::base::Handle<mi::neuraylib::IMdl_execution_context> hlslContext(
+            m_ctx.get_factory()->create_execution_context());
+        if (hlsl && hlslContext) {
+            hlsl->set_option("num_texture_spaces", std::to_string(prism::material::kMaxTextureSpaces).c_str());
+            hlsl->set_option("num_texture_results", "128");
+            hlsl->set_option("enable_auxiliary", "off");
+            mi::base::Handle<mi::neuraylib::ILink_unit> unit(
+                hlsl->create_link_unit(compiled.transaction.get(), hlslContext.get()));
+            // Copies: add_material writes its results into the descriptions.
+            auto add = [&](std::vector<mi::neuraylib::Target_function_description> const& group) {
+                std::vector<mi::neuraylib::Target_function_description> functions;
+                for (auto const& description : group)
+                    functions.emplace_back(description.path, description.base_fname);
+                return functions.empty() ||
+                       unit->add_material(compiled.compiled_material.get(), functions.data(), functions.size(),
+                                          hlslContext.get()) == 0;
+            };
+            if (unit && add(descs) && add(cutoutDescs)) {
+                mi::base::Handle<const mi::neuraylib::ITarget_code> code(
+                    hlsl->translate_link_unit(unit.get(), hlslContext.get()));
+                if (code && code->get_code()) {
+                    const std::string_view text(code->get_code(), code->get_code_size());
+                    readsObjectSpace = text.find("world_to_object") != std::string_view::npos ||
+                                       text.find("object_to_world") != std::string_view::npos ||
+                                       text.find("object_id") != std::string_view::npos;
+                }
+            }
+        }
+        if (VerboseMdl()) std::cout << "  Reads object space: " << (readsObjectSpace ? "yes" : "no") << "\n";
+    }
+
     // Add the compiled material with all sub-expressions to the link unit
     mi::Sint32 add_result = addMaterial(link_unit.get());
 
@@ -911,7 +951,10 @@ TargetCode BackendCompiler::generate_target_code(const CompiledMaterial& compile
     program->sets_normals = setsNormals;
     program->dispersive = NativeTextureRuntime::DispersionWavelengthId(program->target_code.get()) != 0;
     program->texture_spaces = compiled.texture_spaces;
+    // The code calls state::transform*() (SU_TRANSFORMS), and one of those calls may involve object space
+    // (world-space normals and tangents transform from the internal space, which is world space here).
     program->uses_transforms =
+        readsObjectSpace &&
         (program->target_code->get_render_state_usage() & mi::neuraylib::ITarget_code::SU_TRANSFORMS) != 0;
     program->emission_zero = emissionZero;
     program->backface_emission = backfaceEmission;
