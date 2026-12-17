@@ -6,8 +6,20 @@
 #include "material/mdl/class_programs.h"
 #include "material/mdl/material_compiler_internal.h"
 #include "core/numeric_locale.h"
+#include "motion/motion_layer.h"
 
 #include <cstdio>
+
+bool ResolveObjectSpace(prism::ObjectSpace const& space, prism::ObjectTransform* out)
+{
+    if (space.moving && !space.moving->transform.empty()) {
+        *out = prism::ObjectTransformOf(space.moving->object * space.moving->transformAt(space.time));
+        return true;
+    }
+    if (!space.fixed) return false;
+    *out = *space.fixed;
+    return true;
+}
 
 class MDLMaterial::OutputPrograms final : public prism::MaterialOutputs {
 public:
@@ -105,7 +117,8 @@ private:
         mdl::TargetCode const& target = m_targets[k];
         const unsigned channels = m_infos[k].channels;
         ShadingStateData ss;
-        BuildShadingState(hit, ss, target.program->ro_data_segment, target.program->texture_spaces);
+        BuildShadingState(hit, ss, target.program->ro_data_segment, target.program->texture_spaces,
+                          target.program->uses_transforms);
         auto const& code = *target.program->target_code;
         auto const& functions = target.program->functions;
         mi::Float32_3 value(0.0f, 0.0f, 0.0f);

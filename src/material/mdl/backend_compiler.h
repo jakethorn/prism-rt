@@ -247,6 +247,9 @@ struct CompiledProgram {
     // The code reads the path's wavelength (scene data
     // prism::kDispersionWavelengthName): its IOR disperses.
     bool dispersive = false;
+    // The code transforms between spaces (state::transform_*(): object-space
+    // MaterialX nodes): its shading state carries the hit's object transforms.
+    bool uses_transforms = false;
     // The texture coordinate sets the code reads (1 .. kMaxTextureSpaces):
     // build_shading_state fills sets 1 .. texture_spaces - 1.
     int texture_spaces = prism::material::kMaxTextureSpaces;

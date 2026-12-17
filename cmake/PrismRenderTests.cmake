@@ -1949,6 +1949,50 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
                 FIXTURES_REQUIRED prism_parity_instance_primvars)
         endforeach()
     endif()
+    # ... object space: MaterialX position, normal, tangent and viewdirection
+    # with space "object" and the transformpoint, transformvector and
+    # transformnormal nodes, on rotated, non-uniformly scaled meshes (flattened
+    # into world space by the CLI), PointInstancer instances and spheres,
+    # checked against each object's transform; on the GPU device by both
+    # material layouts too (the megakernel and callable programs), each
+    # against the CPU's.
+    set(_prism_object_space_args --max-depth 1 --working-space lin_rec709)
+    prism_add_parity_fixture(NAME object_space SCENE tests/hydra/fixtures/object_space.usda
+        WIDTH 192 HEIGHT 224 SPP 16 ARGS ${_prism_object_space_args})
+    if(TARGET prism_scene_features_test)
+        foreach(_frontend cli hydra)
+            add_test(NAME prism_scene_features_object_space_${_frontend}
+                COMMAND prism_scene_features_test object_space "${prism_parity_object_space_dir}/${_frontend}/image.exr")
+            set_tests_properties(prism_scene_features_object_space_${_frontend} PROPERTIES
+                FIXTURES_REQUIRED prism_parity_object_space)
+        endforeach()
+        if(PRISM_ENABLE_VULKAN)
+            foreach(_layout kernel callables)
+                set(_callables 0)
+                if(_layout STREQUAL "callables")
+                    set(_callables 1)
+                endif()
+                set(_image "${prism_parity_object_space_dir}/vulkan_${_layout}/image.exr")
+                add_test(NAME prism_scene_features_object_space_render_${_layout}_vulkan
+                    COMMAND PrismRT --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/object_space.usda"
+                        --camera /World/Camera --width 192 --height 224 --spp 16 --device vulkan
+                        ${_prism_fixed_sampling} --seed 0 ${_prism_object_space_args} --output "${_image}")
+                set_tests_properties(prism_scene_features_object_space_render_${_layout}_vulkan PROPERTIES
+                    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=vulkan;PRISM_VULKAN_CALLABLES=${_callables}"
+                    FIXTURES_SETUP prism_object_space_${_layout}_vulkan
+                    FAIL_REGULAR_EXPRESSION "magenta error material;cannot render the scene on the GPU")
+                add_test(NAME prism_scene_features_object_space_${_layout}_vulkan
+                    COMMAND prism_scene_features_test object_space "${_image}")
+                set_tests_properties(prism_scene_features_object_space_${_layout}_vulkan PROPERTIES
+                    FIXTURES_REQUIRED prism_object_space_${_layout}_vulkan)
+                add_test(NAME prism_scene_features_object_space_${_layout}_vulkan_match
+                    COMMAND prism_compare_images "${prism_parity_object_space_dir}/cli/image.exr" "${_image}"
+                        --tolerance 0.01)
+                set_tests_properties(prism_scene_features_object_space_${_layout}_vulkan_match PROPERTIES
+                    FIXTURES_REQUIRED "prism_parity_object_space;prism_object_space_${_layout}_vulkan")
+            endforeach()
+        endif()
+    endif()
     # ... light and shadow linking (spatial light selection weighs the lights
     # at each shading point, so the loaders' slightly different geometry
     # picks lights differently: noise, the mean agrees), ...
