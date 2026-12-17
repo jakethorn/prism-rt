@@ -1093,6 +1093,20 @@ bool SceneBridge::_Prepare(CameraState const *cameraInput,
                                     result.prototypeUpdateFallback = true;
                                     result.updateFallbackReason = "tangent decision change requires full rebuild";
                                 }
+                                if (!batchNeedsFullSnapshot && !placementNeedsFullSnapshot &&
+                                    !cancel->load(std::memory_order_relaxed) &&
+                                    _BatchedSphereReadsObjectSpace(*bank)) {
+                                    bank = _BuildSnapshot(retained, result.materialService.get(),
+                                        jobSettings, jobMaterials, tags, device, prototypePool, [cancel] {
+                                            return cancel->load(std::memory_order_relaxed);
+                                        });
+                                    if (!bank) return result;
+                                    batchNeedsFullSnapshot = true;
+                                    placementRebuiltAll = true;
+                                    tangentsReconverted = false;
+                                    result.prototypeUpdateFallback = true;
+                                    result.updateFallbackReason = "a batched sphere's material reads object space";
+                                }
                             }
                             if (cancel->load(std::memory_order_relaxed))
                                 return result;

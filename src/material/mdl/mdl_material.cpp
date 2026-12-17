@@ -109,6 +109,13 @@ public:
     double seconds(size_t k) const { return m_seconds[k]; }
     // Keeps the compiler of outputs compiled without a render program.
     void own(std::unique_ptr<mdl::MaterialCompiler> compiler) { m_ownedCompiler = std::move(compiler); }
+    // Some output's program transforms between spaces (object space).
+    bool usesTransforms() const
+    {
+        return std::any_of(m_targets.begin(), m_targets.end(), [](mdl::TargetCode const& target) {
+            return target.program && target.program->uses_transforms;
+        });
+    }
 
 private:
     std::unique_ptr<mdl::MaterialCompiler> m_ownedCompiler;
@@ -139,6 +146,12 @@ private:
     std::vector<mdl::TargetCode> m_targets;
     std::vector<double> m_seconds;
 };
+
+bool MDLMaterial::readsObjectSpace() const
+{
+    return m_valid && ((m_target.program && m_target.program->uses_transforms) ||
+                       (m_outputs && m_outputs->usesTransforms()));
+}
 
 MDLMaterial::MDLMaterial(mdl::TargetCode boundTarget, prism::VaryingEmitterSignal* varyingEmitters)
     : m_target(std::move(boundTarget)), m_valid(m_target.success)
