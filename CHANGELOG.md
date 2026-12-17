@@ -4,7 +4,7 @@ All notable changes to PrismRT. 1.0.0 is the first public release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 1.0.1 - 2026-12-??
+## 1.0.1 - 2026-12-17
 
 ### Fixed
 
