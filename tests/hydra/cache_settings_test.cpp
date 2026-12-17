@@ -136,10 +136,17 @@ int main(int argc, char **argv)
         engine.SetRendererSetting(TfToken("prism:device:cacheBudgetGB"), VtValue(-2.0f));
         Check(Number(engine.GetRendererSetting(TfToken("prism:device:cacheBudgetGB"))) == 7.0,
               "an invalid value is refused");
+        // Markers on unbuffered stderr: if the process ends abnormally, they
+        // show whether the engine's teardown or the process exit ended it.
+        std::cerr << "checks done" << std::endl;
     } catch (std::exception const &error) {
         std::cerr << "FAIL: " << error.what() << '\n';
         return 1;
     }
+    std::cerr << "teardown done" << std::endl;
     if (failures == 0) std::puts("cache settings: ok");
+    // Redirected stdout is fully buffered and otherwise flushed only on the
+    // exit path, after the other DLLs unload.
+    std::fflush(stdout);
     return failures == 0 ? 0 : 1;
 }
