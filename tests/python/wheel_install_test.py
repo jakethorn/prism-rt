@@ -202,6 +202,13 @@ def main() -> int:
             print("patchelf not found: install it (pip install patchelf) or put it on PATH; skipping")
             return SKIP
         os.environ["PATH"] = str(Path(patchelf).parent) + os.pathsep + os.environ.get("PATH", "")
+    if WHEEL_DIR is None and WITH_USD and WINDOWS:
+        # tools/build_wheel.py refuses an OpenUSD built with Python (its DLLs
+        # link python3XX.dll), so a build tree against one cannot make a wheel.
+        usd_root = Path(json.loads((BUILD / "prism-runtime.json").read_text(encoding="utf-8"))["usdRoot"])
+        if (usd_root / "lib" / "usd_python.dll").is_file():
+            print(f"the build's OpenUSD ({usd_root}) is built with Python, which a wheel cannot carry; skipping")
+            return SKIP
     WORK.mkdir(parents=True, exist_ok=True)
     logs = WORK / "logs"
     logs.mkdir(exist_ok=True)

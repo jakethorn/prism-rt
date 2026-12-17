@@ -338,11 +338,12 @@ target_link_libraries(prism_hydra_cache_settings_test PRIVATE
     PrismRT::core usdImagingGL hd ${PXR_LIBRARIES})
 set_target_properties(prism_hydra_cache_settings_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/hydra/plugin>")
+# The exit status decides (no PASS_REGULAR_EXPRESSION, which would mask a
+# crash during teardown or exit): 0 only when every check passed.
 add_test(NAME prism_hydra_cache_settings_test
     COMMAND prism_hydra_cache_settings_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures")
 set_tests_properties(prism_hydra_cache_settings_test PROPERTIES
-    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/cache_settings_cache"
-    PASS_REGULAR_EXPRESSION "cache settings: ok")
+    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_CACHE_DIR=${CMAKE_BINARY_DIR}/hydra/cache_settings_cache")
 add_executable(prism_hydra_ext_computation_test
     tests/hydra/ext_computation_test.cpp)
 target_include_directories(prism_hydra_ext_computation_test PRIVATE ${PXR_INCLUDE_DIRS})
