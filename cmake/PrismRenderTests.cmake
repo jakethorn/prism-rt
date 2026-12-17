@@ -1956,8 +1956,8 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
     # checked against each object's transform; the same objects moving and
     # turning under motion blur (the values follow them over the shutter); and
     # on translated, uniformly scaled spheres with Hydra's sphere batching.
-    # On the GPU device by both material layouts too (the megakernel and
-    # callable programs), each against the CPU's.
+    # On Vulkan by both material layouts too (the megakernel and callable
+    # programs), and on Metal, each against the CPU's.
     set(_prism_object_space_args --max-depth 1 --working-space lin_rec709)
     prism_add_parity_fixture(NAME object_space SCENE tests/hydra/fixtures/object_space.usda
         WIDTH 192 HEIGHT 224 SPP 16 ARGS ${_prism_object_space_args})
@@ -1989,7 +1989,16 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
                 set_tests_properties(prism_scene_features_${_name}_${_frontend} PROPERTIES
                     FIXTURES_REQUIRED prism_parity_${_name})
             endforeach()
-            if(NOT PRISM_ENABLE_VULKAN)
+            # GPU variants: test-name suffix|device|image folder|PRISM_VULKAN_CALLABLES
+            # (Metal runs the megakernel layout only).
+            set(_gpu_variants)
+            if(PRISM_ENABLE_VULKAN)
+                list(APPEND _gpu_variants "kernel_vulkan|vulkan|vulkan_kernel|0" "callables_vulkan|vulkan|vulkan_callables|1")
+            endif()
+            if(PRISM_ENABLE_METAL)
+                list(APPEND _gpu_variants "metal|metal|metal|0")
+            endif()
+            if(NOT _gpu_variants)
                 continue()
             endif()
             # The GPU's reference: the CPU's image, for motion blur with the GPU's estimator
@@ -2007,13 +2016,18 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
                     ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_MOTION_TIME=pass"
                     FIXTURES_SETUP ${_reference_fixture})
             endif()
-            foreach(_layout kernel callables)
-                set(_callables 0)
-                if(_layout STREQUAL "callables")
-                    set(_callables 1)
+            foreach(_variant IN LISTS _gpu_variants)
+                string(REPLACE "|" ";" _variant_fields "${_variant}")
+                list(GET _variant_fields 0 _suffix)
+                list(GET _variant_fields 1 _device)
+                list(GET _variant_fields 2 _folder)
+                list(GET _variant_fields 3 _callables)
+                set(_environment "${_prism_test_environment};PRISM_DEVICE=${_device}")
+                if(_device STREQUAL "vulkan")
+                    string(APPEND _environment ";PRISM_VULKAN_CALLABLES=${_callables}")
                 endif()
-                set(_image "${_dir}/vulkan_${_layout}/image.exr")
-                set(_render prism_scene_features_${_name}_render_${_layout}_vulkan)
+                set(_image "${_dir}/${_folder}/image.exr")
+                set(_render prism_scene_features_${_name}_render_${_suffix})
                 if(_gpu_frontend STREQUAL "hydra")
                     add_test(NAME ${_render}
                         COMMAND prism_hydra_render "${_scene}" /World/Camera "${_image}" ${_width} ${_height} ${_spp}
@@ -2021,22 +2035,22 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
                 else()
                     add_test(NAME ${_render}
                         COMMAND PrismRT --scene "${_scene}" --camera /World/Camera --width ${_width} --height ${_height}
-                            --spp ${_spp} --device vulkan ${_prism_fixed_sampling} --seed 0
+                            --spp ${_spp} --device ${_device} ${_prism_fixed_sampling} --seed 0
                             ${_prism_object_space_args} ${_extra} --output "${_image}")
                 endif()
                 set_tests_properties(${_render} PROPERTIES
-                    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=vulkan;PRISM_VULKAN_CALLABLES=${_callables}"
-                    FIXTURES_SETUP prism_${_name}_${_layout}_vulkan
+                    ENVIRONMENT "${_environment}"
+                    FIXTURES_SETUP prism_${_name}_${_suffix}
                     FAIL_REGULAR_EXPRESSION
                         "magenta error material;cannot render the scene on the GPU;does not render motion blur")
-                add_test(NAME prism_scene_features_${_name}_${_layout}_vulkan
+                add_test(NAME prism_scene_features_${_name}_${_suffix}
                     COMMAND prism_scene_features_test ${_name} "${_image}")
-                set_tests_properties(prism_scene_features_${_name}_${_layout}_vulkan PROPERTIES
-                    FIXTURES_REQUIRED prism_${_name}_${_layout}_vulkan)
-                add_test(NAME prism_scene_features_${_name}_${_layout}_vulkan_match
+                set_tests_properties(prism_scene_features_${_name}_${_suffix} PROPERTIES
+                    FIXTURES_REQUIRED prism_${_name}_${_suffix})
+                add_test(NAME prism_scene_features_${_name}_${_suffix}_match
                     COMMAND prism_compare_images "${_reference}" "${_image}" --tolerance 0.01)
-                set_tests_properties(prism_scene_features_${_name}_${_layout}_vulkan_match PROPERTIES
-                    FIXTURES_REQUIRED "${_reference_fixture};prism_${_name}_${_layout}_vulkan")
+                set_tests_properties(prism_scene_features_${_name}_${_suffix}_match PROPERTIES
+                    FIXTURES_REQUIRED "${_reference_fixture};prism_${_name}_${_suffix}")
             endforeach()
         endforeach()
     endif()
