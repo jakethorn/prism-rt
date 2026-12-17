@@ -178,6 +178,10 @@ add_executable(prism_gpu_scene_reuse_test tests/unit/devices/gpu_scene_reuse_tes
 target_link_libraries(prism_gpu_scene_reuse_test PRIVATE PrismRT::core)
 add_test(NAME prism_gpu_scene_reuse_test COMMAND prism_gpu_scene_reuse_test)
 set_tests_properties(prism_gpu_scene_reuse_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
+add_executable(prism_gpu_scene_material_tables_test tests/unit/devices/gpu_scene_material_tables_test.cpp)
+target_link_libraries(prism_gpu_scene_material_tables_test PRIVATE PrismRT::core)
+add_test(NAME prism_gpu_scene_material_tables_test COMMAND prism_gpu_scene_material_tables_test)
+set_tests_properties(prism_gpu_scene_material_tables_test PROPERTIES ENVIRONMENT "${_prism_test_environment}")
 add_executable(prism_raygen_prewarm_test tests/unit/devices/raygen_prewarm.cpp)
 target_link_libraries(prism_raygen_prewarm_test PRIVATE PrismRT::core)
 add_test(NAME prism_raygen_prewarm_test COMMAND prism_raygen_prewarm_test

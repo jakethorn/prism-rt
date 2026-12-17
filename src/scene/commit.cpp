@@ -206,8 +206,8 @@ static SceneManager::PlacementMaterialBinding BindingOf(ShapeStorage* shape, std
     if (!shape) return binding;
     BufferView const& faceSlots = shape->faceSlots;
     if (!faceSlots.empty() || !shape->triangleSlots.empty()) {
-        if (shape->bindingMade && shape->bindingMaterials == materials) {
-            binding.triangles = shape->bindingTriangles;
+        if (auto made = shape->bindings.find(materials); made != shape->bindings.end()) {
+            binding.triangles = made->second;
             return binding;
         }
         const size_t triangles = shape->mesh->indices.size() / 3;
@@ -225,9 +225,7 @@ static SceneManager::PlacementMaterialBinding BindingOf(ShapeStorage* shape, std
             table[t] = material ? material : materials[0];
         }
         binding.triangles = TriangleMaterials(std::move(table));
-        shape->bindingMaterials = materials;
-        shape->bindingTriangles = binding.triangles;
-        shape->bindingMade = true;
+        shape->bindings.emplace(materials, binding.triangles);
     }
     return binding;
 }

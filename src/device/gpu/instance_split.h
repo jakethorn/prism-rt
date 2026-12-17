@@ -24,10 +24,12 @@
 
 #include "gpu_scene.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -143,6 +145,14 @@ inline InstanceSplit PlanInstanceSplit(GpuSceneData const& d, SplitOptions const
         if (inserted) split.parts.push_back({prototype, active});
         return found->second;
     };
+    // The triangle classes of an instance depend only on its prototype, its
+    // material table and which tests split it: records of equal keys (a
+    // prototype's instances with the same materials) classify once.
+    struct Classes {
+        uint32_t present = 0;             // bit c: some triangle has class c
+        std::array<uint32_t, 4> parts{};  // per class, when several are present
+    };
+    std::map<std::tuple<uint32_t, uint32_t, bool, bool>, Classes> classified;
     std::vector<uint8_t> classes, active;
     for (uint32_t i = 0; i < records; ++i) {
         GpuInstance const& instance = d.instances[i];
@@ -162,16 +172,28 @@ inline InstanceSplit PlanInstanceSplit(GpuSceneData const& d, SplitOptions const
         const bool byCulling = reversed.has_value();
         if (!byOpacity && !byCulling) continue;
         // Class bits: 1 blocks shadow rays, 2 culls back faces.
-        classes.assign(triangles, 0);
-        uint32_t present = 0;
-        for (uint32_t p = 0; p < triangles; ++p) {
-            const uint32_t entry = d.primitiveMaterials[instance.info.z + p];
-            uint8_t c = 0;
-            if (byOpacity && AlwaysBlocksShadows(d.materials[entry & kPrimitiveMaterialMask])) c |= 1;
-            if (byCulling && (entry & kPrimitiveCullBackFace) != 0u) c |= 2;
-            classes[p] = c;
-            present |= 1u << c;
+        auto [known, fresh] =
+            classified.try_emplace(std::make_tuple(instance.info.x, instance.info.z, byOpacity, byCulling));
+        Classes& kind = known->second;
+        if (fresh) {
+            classes.assign(triangles, 0);
+            for (uint32_t p = 0; p < triangles; ++p) {
+                const uint32_t entry = d.primitiveMaterials[instance.info.z + p];
+                uint8_t c = 0;
+                if (byOpacity && AlwaysBlocksShadows(d.materials[entry & kPrimitiveMaterialMask])) c |= 1;
+                if (byCulling && (entry & kPrimitiveCullBackFace) != 0u) c |= 2;
+                classes[p] = c;
+                kind.present |= 1u << c;
+            }
+            if ((kind.present & (kind.present - 1)) != 0)
+                for (uint8_t c : {uint8_t(1), uint8_t(0), uint8_t(3), uint8_t(2)}) {
+                    if ((kind.present & (1u << c)) == 0) continue;
+                    active.assign(triangles, 0);
+                    for (uint32_t p = 0; p < triangles; ++p) active[p] = classes[p] == c ? 1 : 0;
+                    kind.parts[c] = part(instance.info.x, active);
+                }
         }
+        const uint32_t present = kind.present;
         auto entryOf = [&](uint8_t c) {
             const bool hardware = byCulling && (c & 2) != 0;
             return InstanceSplit::Entry{i, InstanceSplit::kNone, byOpacity ? (c & 1) != 0 : opaque,
@@ -188,10 +210,8 @@ inline InstanceSplit PlanInstanceSplit(GpuSceneData const& d, SplitOptions const
         bool first = true;
         for (uint8_t c : {uint8_t(1), uint8_t(0), uint8_t(3), uint8_t(2)}) {
             if ((present & (1u << c)) == 0) continue;
-            active.assign(triangles, 0);
-            for (uint32_t p = 0; p < triangles; ++p) active[p] = classes[p] == c ? 1 : 0;
             InstanceSplit::Entry e = entryOf(c);
-            e.part = part(instance.info.x, active);
+            e.part = kind.parts[c];
             if (first) {
                 split.entries[i] = e;
                 first = false;

@@ -28,6 +28,9 @@ class Geometry {
 
         virtual unsigned int setupEmbree(RTCDevice &device, RTCScene &scene) = 0;
 
+        // The material of a primitive. Every instance of a geometry has the
+        // same materials: the result must not depend on `instid` (the GPU
+        // scene shares one material table among a prototype's instances).
         virtual Material* getMaterial(unsigned int primid, unsigned int instid) = 0;
 
         virtual bool analyticSphere(unsigned int, Float3 *, float *) const {
