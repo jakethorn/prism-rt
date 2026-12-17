@@ -29,6 +29,10 @@
 //   object_space       object_space.usda: MaterialX position, normal and
 //                      viewdirection in object space on rotated and scaled
 //                      meshes, instances and spheres.
+//   object_space_motion  object_space_motion.usda: the same on objects that
+//                      move and turn over the shutter (motion blur).
+//   object_space_spheres  object_space_spheres.usda: the same on translated,
+//                      uniformly scaled spheres (sphere batching).
 //   lobes_consistency  MIS BSDF: a light_lobes variant rendered with MIS and
 //                      with BSDF sampling only agrees on every card.
 //   textured_emitter   textured_emitter.usda: a scene lit only by a textured
@@ -423,31 +427,33 @@ void Normalize(double v[3])
     for (int i = 0; i < 3; ++i) v[i] /= length;
 }
 
-void ObjectSpace(Image const& image)
+enum Quantity { Position, Normal, Tangent, View, PointToObject, VectorToWorld, NormalToWorld };
+
+// An object of the object space fixtures: a unit cube (corners at +-0.5) or
+// a unit sphere, placed by `at` at a time in [0, 1] over the shutter.
+struct SpaceObject {
+    char const* what;
+    bool sphere;
+    Quantity quantity;
+    std::function<Affine(double)> at;
+};
+
+// The object space fixtures' pixels: under the orthographic camera of
+// object_space.usda, each pixel whose neighbourhood sees one face of one
+// object over the whole shutter is compared with the value the object's
+// transform gives there, averaged over `times` instants of the shutter (one:
+// a still object). `tolerance`: the largest error.
+void CheckObjectSpace(Image const& image, std::vector<SpaceObject> const& objects, int times, double tolerance)
 {
-    enum Quantity { Position, Normal, Tangent, View, PointToObject, VectorToWorld, NormalToWorld };
-    struct Object {
-        char const* what;
-        bool sphere;
-        Quantity quantity;
-        Affine m;
-    };
-    const double cube[3] = {1.2, 0.7, 0.9}, sphere[3] = {0.9, 0.5, 0.6};
     const char* names[7] = {"position", "normal", "tangent", "viewdirection", "transformpoint world to object",
                             "transformvector object to world", "transformnormal object to world"};
-    std::vector<Object> objects;
-    for (int q = 0; q < 7; ++q) {
-        const double row = 5.7 - 1.9 * q, tilt = q == 0 ? 0.0 : 30.0;
-        objects.push_back({"mesh cube", false, Quantity(q), UsdXform(-4.0, row, tilt, 90.0, cube)});
-        objects.push_back({"instanced cube", false, Quantity(q), UsdXform(0.0, row, tilt, 90.0, cube)});
-        objects.push_back({"sphere", true, Quantity(q), UsdXform(4.0, row, tilt, 90.0, sphere)});
-    }
     // The object space hit (face: the cube face's axis, 3 + axis for the
-    // negative side, 6 for the sphere) and the encoded value at world (x, y).
-    auto cast = [](Object const& o, double x, double y, double value[3]) -> int {
+    // negative side, 6 for the sphere) and the encoded value at world (x, y)
+    // with the object placed by `m`.
+    auto cast = [](SpaceObject const& o, Affine const& m, double x, double y, double value[3]) -> int {
         double inverse[3][3];
-        Invert(o.m.l, inverse);
-        const double rel[3] = {x - o.m.t[0], y - o.m.t[1], 10.0 - o.m.t[2]}, down[3] = {0.0, 0.0, -1.0};
+        Invert(m.l, inverse);
+        const double rel[3] = {x - m.t[0], y - m.t[1], 10.0 - m.t[2]}, down[3] = {0.0, 0.0, -1.0};
         double org[3], dir[3];
         Apply(inverse, rel, org);
         Apply(inverse, down, dir);
@@ -481,7 +487,7 @@ void ObjectSpace(Image const& image)
             for (int k = 0; k < 3; ++k) value[k] = p[k];
         } else if (o.quantity == VectorToWorld) {
             const double v[3] = {0.5, 0.3, -0.4};
-            Apply(o.m.l, v, value);
+            Apply(m.l, v, value);
         } else if (o.quantity == NormalToWorld) {
             // The inverse transpose, unnormalized.
             const double n0[3] = {0.4, 0.3, 0.5};
@@ -512,37 +518,53 @@ void ObjectSpace(Image const& image)
             double world[3];
             Apply(inverse, n, world, true);
             Normalize(world);
-            Apply(o.m.l, world, value, true);
+            Apply(m.l, world, value, true);
         }
         for (int k = 0; k < 3; ++k) value[k] = 0.5 + 0.5 * value[k];
         return face;
     };
     const double pixel = 12.0 / image.width;
     const double top = 0.5 * pixel * image.height;
-    for (Object const& o : objects) {
+    // The neighbourhood and linearity are checked at the shutter's ends and
+    // middle; the value is averaged over `times` instants.
+    const std::vector<double> probes = times > 1 ? std::vector<double>{0.0, 0.5, 1.0} : std::vector<double>{0.5};
+    for (SpaceObject const& o : objects) {
+        std::vector<Affine> placements(static_cast<size_t>(times));
+        for (int k = 0; k < times; ++k) placements[size_t(k)] = o.at(times > 1 ? (k + 0.5) / times : 0.5);
         int checked = 0;
         double worst = 0.0;
         char where[64] = "";
         for (int py = 0; py < image.height; ++py)
             for (int px = 0; px < image.width; ++px) {
                 const double x = -6.0 + (px + 0.5) * pixel, y = top - (py + 0.5) * pixel;
-                double expected[3];
-                const int face = cast(o, x, y, expected);
+                double expected[3] = {0.0, 0.0, 0.0}, value[3];
+                const int face = cast(o, placements[size_t(times / 2)], x, y, value);
                 if (face < 0) continue;
+                bool inside = true;
+                for (int k = 0; k < times && inside; ++k) {
+                    inside = cast(o, placements[size_t(k)], x, y, value) == face;
+                    for (int c = 0; c < 3; ++c) expected[c] += value[c] / times;
+                }
                 // The pixel's neighbourhood sees the same face, and the value
                 // is nearly linear over the pixel (opposite points average to
                 // the centre's), so the pixel's mean is the centre's value.
-                bool inside = true;
-                for (int j = -2; j <= 2 && inside; ++j)
-                    for (int i = -2; i <= 2 && inside; ++i) {
-                        double v[3], w[3];
-                        inside = cast(o, x + i * pixel, y + j * pixel, v) == face;
-                        if (!inside || std::abs(i) > 1 || std::abs(j) > 1) continue;
-                        const double h = 0.5 * pixel;
-                        inside = cast(o, x + i * h, y + j * h, v) == face && cast(o, x - i * h, y - j * h, w) == face;
-                        for (int k = 0; k < 3 && inside; ++k)
-                            inside = std::abs(0.5 * (v[k] + w[k]) - expected[k]) < 0.002;
-                    }
+                for (double time : probes) {
+                    if (!inside) break;
+                    const Affine m = o.at(time);
+                    double centre[3];
+                    cast(o, m, x, y, centre);
+                    for (int j = -2; j <= 2 && inside; ++j)
+                        for (int i = -2; i <= 2 && inside; ++i) {
+                            double v[3], w[3];
+                            inside = cast(o, m, x + i * pixel, y + j * pixel, v) == face;
+                            if (!inside || std::abs(i) > 1 || std::abs(j) > 1) continue;
+                            const double h = 0.5 * pixel;
+                            inside = cast(o, m, x + i * h, y + j * h, v) == face &&
+                                     cast(o, m, x - i * h, y - j * h, w) == face;
+                            for (int k = 0; k < 3 && inside; ++k)
+                                inside = std::abs(0.5 * (v[k] + w[k]) - centre[k]) < 0.002;
+                        }
+                }
                 if (!inside) continue;
                 ++checked;
                 for (int k = 0; k < 3; ++k) {
@@ -557,8 +579,66 @@ void ObjectSpace(Image const& image)
         char text[256];
         std::snprintf(text, sizeof(text), "%s %s: %d pixels, largest error %.4f %s", o.what, names[o.quantity],
                       checked, worst, where);
-        Check(checked >= 20 && worst <= 0.01, text);
+        Check(checked >= 20 && worst <= tolerance, text);
     }
+}
+
+void ObjectSpace(Image const& image)
+{
+    const double cube[3] = {1.2, 0.7, 0.9}, sphere[3] = {0.9, 0.5, 0.6};
+    std::vector<SpaceObject> objects;
+    for (int q = 0; q < 7; ++q) {
+        const double row = 5.7 - 1.9 * q, tilt = q == 0 ? 0.0 : 30.0;
+        auto still = [](Affine m) { return [m](double) { return m; }; };
+        objects.push_back({"mesh cube", false, Quantity(q), still(UsdXform(-4.0, row, tilt, 90.0, cube))});
+        objects.push_back({"instanced cube", false, Quantity(q), still(UsdXform(0.0, row, tilt, 90.0, cube))});
+        objects.push_back({"sphere", true, Quantity(q), still(UsdXform(4.0, row, tilt, 90.0, sphere))});
+    }
+    CheckObjectSpace(image, objects, 1, 0.01);
+}
+
+// object_space_motion.usda: object_space.usda's objects, each translated by
+// (0.5, 0.2, 0) and turned about the world Y axis through its centre by 40
+// degrees per time code, at time 1 with the shutter [0, 0.5]: the values
+// follow each object, so each pixel holds their mean over the shutter.
+void ObjectSpaceMotion(Image const& image)
+{
+    const double cube[3] = {1.2, 0.7, 0.9}, sphere[3] = {0.9, 0.5, 0.6};
+    std::vector<SpaceObject> objects;
+    for (int q = 0; q < 7; ++q) {
+        const double row = 5.7 - 1.9 * q, tilt = q == 0 ? 0.0 : 30.0;
+        auto moving = [row, tilt](double x, double const scale[3]) {
+            const Affine still = UsdXform(0.0, 0.0, tilt, 90.0, scale);
+            return [still, x, row](double shutter) {
+                const double elapsed = 0.5 * shutter;  // time codes after time 1
+                Affine m = Compose(Rotation(1, 20.0 + 40.0 * elapsed), still);
+                m.t[0] = x + 0.5 * elapsed;
+                m.t[1] = row + 0.2 * elapsed;
+                m.t[2] = 0.0;
+                return m;
+            };
+        };
+        objects.push_back({"moving mesh cube", false, Quantity(q), moving(-4.0, cube)});
+        objects.push_back({"moving instanced cube", false, Quantity(q), moving(0.0, cube)});
+        objects.push_back({"moving sphere", true, Quantity(q), moving(4.0, sphere)});
+    }
+    CheckObjectSpace(image, objects, 32, 0.01);
+}
+
+// object_space_spheres.usda: translated, uniformly scaled spheres (which
+// sphere batching may merge) in object space.
+void ObjectSpaceSpheres(Image const& image)
+{
+    std::vector<SpaceObject> objects;
+    for (Quantity q : {Position, Normal, PointToObject}) {
+        const double row = 5.7 - 1.9 * int(q);
+        const double place[3][3] = {{-4.0, 0.0, 0.6}, {0.0, 0.5, 0.9}, {4.0, -0.5, 0.75}};
+        for (auto const& [x, z, k] : place) {
+            const Affine m = {{{k, 0, 0}, {0, k, 0}, {0, 0, k}}, {x, row, z}};
+            objects.push_back({"translated, scaled sphere", true, q, [m](double) { return m; }});
+        }
+    }
+    CheckObjectSpace(image, objects, 1, 0.01);
 }
 
 // display_color_reader.usda: constant displayColor read by materials through
@@ -1196,6 +1276,8 @@ int main(int argc, char** argv)
         {"dome_visible", single(DomeVisible)},
         {"instance_primvars", single(InstancePrimvars)},
         {"object_space", single(ObjectSpace)},
+        {"object_space_motion", single(ObjectSpaceMotion)},
+        {"object_space_spheres", single(ObjectSpaceSpheres)},
         {"display_color_reader", single(DisplayColorReader)},
         {"sss_fallback", single(SssFallback)},
         {"glass_furnace", single(GlassFurnace)},

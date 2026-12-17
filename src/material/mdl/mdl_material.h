@@ -266,6 +266,7 @@ public:
             m_target.program->functions.displacement_function_index != ~mi::Size(0);
     }
     Float3 displacement(const RayHit& hit) const override;
+    PRISM_INTERNAL_API bool readsObjectSpace() const override;
 
     std::optional<SurfaceMedium> medium(const RayHit& hit, PreparedShadingContext& context) const override;
 

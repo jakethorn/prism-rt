@@ -592,6 +592,9 @@ bool _RefreshSphereBatches(
     MaterialService *materials, Snapshot *snapshot,
     TfTokenVector const &renderTags,
     std::unordered_set<SdfPath, SdfPath::Hash> *handledPaths, bool deferCommit = false);
+// A batched sphere's material reads object space (a material edit made it
+// so): the snapshot is built again, which places such spheres on their own.
+bool _BatchedSphereReadsObjectSpace(Snapshot const &snapshot);
 bool _AppendSphere(HdSceneIndexBaseRefPtr const &sceneIndex,
                    SdfPath const &path, HdSceneIndexPrim const &prim,
                    MaterialService *materials, Snapshot *snapshot,

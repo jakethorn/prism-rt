@@ -1953,45 +1953,92 @@ if(TARGET prism_hydra_render AND TARGET prism_compare_images)
     # with space "object" and the transformpoint, transformvector and
     # transformnormal nodes, on rotated, non-uniformly scaled meshes (flattened
     # into world space by the CLI), PointInstancer instances and spheres,
-    # checked against each object's transform; on the GPU device by both
-    # material layouts too (the megakernel and callable programs), each
-    # against the CPU's.
+    # checked against each object's transform; the same objects moving and
+    # turning under motion blur (the values follow them over the shutter); and
+    # on translated, uniformly scaled spheres with Hydra's sphere batching.
+    # On the GPU device by both material layouts too (the megakernel and
+    # callable programs), each against the CPU's.
     set(_prism_object_space_args --max-depth 1 --working-space lin_rec709)
     prism_add_parity_fixture(NAME object_space SCENE tests/hydra/fixtures/object_space.usda
         WIDTH 192 HEIGHT 224 SPP 16 ARGS ${_prism_object_space_args})
+    prism_add_parity_fixture(NAME object_space_motion SCENE tests/hydra/fixtures/object_space_motion.usda
+        WIDTH 384 HEIGHT 448 SPP 512 ARGS ${_prism_object_space_args} --time 1)
+    prism_add_parity_fixture(NAME object_space_spheres SCENE tests/hydra/fixtures/object_space_spheres.usda
+        WIDTH 192 HEIGHT 224 SPP 16 ARGS ${_prism_object_space_args} HYDRA_ARGS --sphere-batching)
     if(TARGET prism_scene_features_test)
-        foreach(_frontend cli hydra)
-            add_test(NAME prism_scene_features_object_space_${_frontend}
-                COMMAND prism_scene_features_test object_space "${prism_parity_object_space_dir}/${_frontend}/image.exr")
-            set_tests_properties(prism_scene_features_object_space_${_frontend} PROPERTIES
-                FIXTURES_REQUIRED prism_parity_object_space)
-        endforeach()
-        if(PRISM_ENABLE_VULKAN)
+        # name|width|height|samples|the GPU render's frontend (the motion
+        # fixture's pixels are smaller: enough of them see one face over the
+        # whole shutter)
+        foreach(_case IN ITEMS "object_space|192|224|16|cli" "object_space_motion|384|448|512|cli"
+                               "object_space_spheres|192|224|16|hydra")
+            string(REPLACE "|" ";" _fields "${_case}")
+            list(GET _fields 0 _name)
+            list(GET _fields 1 _width)
+            list(GET _fields 2 _height)
+            list(GET _fields 3 _spp)
+            list(GET _fields 4 _gpu_frontend)
+            set(_dir "${prism_parity_${_name}_dir}")
+            set(_scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/${_name}.usda")
+            set(_extra)
+            if(_name STREQUAL "object_space_motion")
+                set(_extra --time 1)
+            endif()
+            foreach(_frontend cli hydra)
+                add_test(NAME prism_scene_features_${_name}_${_frontend}
+                    COMMAND prism_scene_features_test ${_name} "${_dir}/${_frontend}/image.exr")
+                set_tests_properties(prism_scene_features_${_name}_${_frontend} PROPERTIES
+                    FIXTURES_REQUIRED prism_parity_${_name})
+            endforeach()
+            if(NOT PRISM_ENABLE_VULKAN)
+                continue()
+            endif()
+            # The GPU's reference: the CPU's image, for motion blur with the GPU's estimator
+            # (PRISM_MOTION_TIME=pass: every pixel of a sample index at one instant).
+            set(_reference "${_dir}/${_gpu_frontend}/image.exr")
+            set(_reference_fixture prism_parity_${_name})
+            if(_name STREQUAL "object_space_motion")
+                set(_reference "${_dir}/cpu_pass/image.exr")
+                set(_reference_fixture prism_${_name}_cpu_pass)
+                add_test(NAME prism_scene_features_${_name}_render_cpu_pass
+                    COMMAND PrismRT --scene "${_scene}" --camera /World/Camera --width ${_width} --height ${_height}
+                        --spp ${_spp} --device cpu ${_prism_fixed_sampling} --seed 0
+                        ${_prism_object_space_args} ${_extra} --output "${_reference}")
+                set_tests_properties(prism_scene_features_${_name}_render_cpu_pass PROPERTIES
+                    ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=cpu;PRISM_MOTION_TIME=pass"
+                    FIXTURES_SETUP ${_reference_fixture})
+            endif()
             foreach(_layout kernel callables)
                 set(_callables 0)
                 if(_layout STREQUAL "callables")
                     set(_callables 1)
                 endif()
-                set(_image "${prism_parity_object_space_dir}/vulkan_${_layout}/image.exr")
-                add_test(NAME prism_scene_features_object_space_render_${_layout}_vulkan
-                    COMMAND PrismRT --scene "${CMAKE_CURRENT_SOURCE_DIR}/tests/hydra/fixtures/object_space.usda"
-                        --camera /World/Camera --width 192 --height 224 --spp 16 --device vulkan
-                        ${_prism_fixed_sampling} --seed 0 ${_prism_object_space_args} --output "${_image}")
-                set_tests_properties(prism_scene_features_object_space_render_${_layout}_vulkan PROPERTIES
+                set(_image "${_dir}/vulkan_${_layout}/image.exr")
+                set(_render prism_scene_features_${_name}_render_${_layout}_vulkan)
+                if(_gpu_frontend STREQUAL "hydra")
+                    add_test(NAME ${_render}
+                        COMMAND prism_hydra_render "${_scene}" /World/Camera "${_image}" ${_width} ${_height} ${_spp}
+                            ${_prism_fixed_sampling} --seed 0 ${_prism_object_space_args} ${_extra} --sphere-batching)
+                else()
+                    add_test(NAME ${_render}
+                        COMMAND PrismRT --scene "${_scene}" --camera /World/Camera --width ${_width} --height ${_height}
+                            --spp ${_spp} --device vulkan ${_prism_fixed_sampling} --seed 0
+                            ${_prism_object_space_args} ${_extra} --output "${_image}")
+                endif()
+                set_tests_properties(${_render} PROPERTIES
                     ENVIRONMENT "${_prism_test_environment};PRISM_DEVICE=vulkan;PRISM_VULKAN_CALLABLES=${_callables}"
-                    FIXTURES_SETUP prism_object_space_${_layout}_vulkan
-                    FAIL_REGULAR_EXPRESSION "magenta error material;cannot render the scene on the GPU")
-                add_test(NAME prism_scene_features_object_space_${_layout}_vulkan
-                    COMMAND prism_scene_features_test object_space "${_image}")
-                set_tests_properties(prism_scene_features_object_space_${_layout}_vulkan PROPERTIES
-                    FIXTURES_REQUIRED prism_object_space_${_layout}_vulkan)
-                add_test(NAME prism_scene_features_object_space_${_layout}_vulkan_match
-                    COMMAND prism_compare_images "${prism_parity_object_space_dir}/cli/image.exr" "${_image}"
-                        --tolerance 0.01)
-                set_tests_properties(prism_scene_features_object_space_${_layout}_vulkan_match PROPERTIES
-                    FIXTURES_REQUIRED "prism_parity_object_space;prism_object_space_${_layout}_vulkan")
+                    FIXTURES_SETUP prism_${_name}_${_layout}_vulkan
+                    FAIL_REGULAR_EXPRESSION
+                        "magenta error material;cannot render the scene on the GPU;does not render motion blur")
+                add_test(NAME prism_scene_features_${_name}_${_layout}_vulkan
+                    COMMAND prism_scene_features_test ${_name} "${_image}")
+                set_tests_properties(prism_scene_features_${_name}_${_layout}_vulkan PROPERTIES
+                    FIXTURES_REQUIRED prism_${_name}_${_layout}_vulkan)
+                add_test(NAME prism_scene_features_${_name}_${_layout}_vulkan_match
+                    COMMAND prism_compare_images "${_reference}" "${_image}" --tolerance 0.01)
+                set_tests_properties(prism_scene_features_${_name}_${_layout}_vulkan_match PROPERTIES
+                    FIXTURES_REQUIRED "${_reference_fixture};prism_${_name}_${_layout}_vulkan")
             endforeach()
-        endif()
+        endforeach()
     endif()
     # ... light and shadow linking (spatial light selection weighs the lights
     # at each shading point, so the loaders' slightly different geometry
